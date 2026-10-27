@@ -1,0 +1,22 @@
+# Remplacer chaque @role-X par l'identifiant git du membre qui tient ce rôle (voir docs/planning).
+*                      @role-A
+/contracts/            @role-A
+/services/orders/      @role-B
+/services/inventory/   @role-B
+/services/payments/    @role-B
+/infra/postgres/       @role-B
+/lake/                 @role-B @role-E
+/services/auth/        @role-C
+/services/logs/        @role-C
+/services/dashboard/   @role-C
+/libs/python/          @role-C
+/infra/fluent-bit/     @role-C
+/infra/loki/           @role-C
+/infra/traefik/        @role-C
+/services/catalog/     @role-D
+/libs/php/             @role-D
+/infra/mongo/          @role-D
+/frontend/             @role-D
+/streaming/            @role-E
+/infra/kafka/          @role-E
+/docs/adr/             @role-A @role-B @role-C @role-D @role-E
