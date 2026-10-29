@@ -16,10 +16,17 @@ feat(contracts)!: orders v2
 chore(infra): ajout de Loki
 ```
 
+## Vérifications avant commit (pre-commit)
+
+Une fois par clone : `make hooks` (il faut `pre-commit`, par exemple `pipx install pre-commit`). Chaque commit lance
+alors la version rapide de la CI (`.pre-commit-config.yaml`) : gitleaks (aucun secret), ruff, validité des contrats
+OpenAPI et GraphQL, configuration Docker Compose, YAML et JSON valides, pas de clé privée ni de fichier de plus d'1 Mo.
+Tout le dépôt d'un coup : `pre-commit run --all-files`. Les tests, Maven et le build du front restent en CI.
+
 ## Pull requests
 
-Vers `develop`. Une PR = une tâche du planning (identifiant dans le titre). Relue par le responsable du
-dossier (CODEOWNERS). Fusion seulement si la CI est verte et si la définition de fini de la tâche est remplie.
+Vers `develop`. Une PR = une tâche du planning (identifiant dans le titre). Relue par l'autre membre de l'équipe
+(CODEOWNERS) : c'est aussi le moyen de connaître sa partie. Fusion seulement si la CI est verte et si la définition de fini de la tâche est remplie.
 
 ## Définition de fini (pour toute tâche)
 
@@ -33,5 +40,5 @@ dossier (CODEOWNERS). Fusion seulement si la CI est verte et si la définition d
 
 Point quotidien de 15 minutes (fait hier, fait aujourd'hui, ce qui bloque). Revue le vendredi :
 démonstration du jalon de la semaine, mise à jour du planning, fusion `develop` vers `main`.
-Chaque semaine, chacun présente à un autre membre une partie qu'il n'a pas codée : le jury
-attend que tout le monde sache expliquer l'ensemble du projet.
+Chaque vendredi, chacun explique à l'autre ce qu'il a fait dans la semaine : le jury attend que
+chacun sache défendre l'ensemble du projet, pas seulement sa moitié.

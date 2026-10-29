@@ -1,0 +1,96 @@
+openapi: 3.1.0
+info:
+  title: WatchStore Payments API
+  version: 1.0.0
+  description: |
+    Service Paiement simulé. Règle de démonstration : refus si le montant dépasse
+    PAYMENT_LIMIT_CENTS (variable d'environnement). Une carte se terminant par 0000
+    est toujours refusée, ce qui permet de déclencher la Saga à la demande.
+servers:
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /payments:
+    get:
+      summary: Paiements d'une commande (utilisé par la réconciliation des commandes)
+      description: "Rôles : admin, service_account (scope payments:charge). Les analystes n'ont pas accès aux paiements."
+      parameters:
+        - { name: order_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK (liste vide si aucun paiement)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { description: order_id absent ou invalide, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    post:
+      summary: Encaisser une commande (idempotent)
+      description: "Rôles : service_account (svc-orders), admin"
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, amount_cents, method]
+              properties:
+                order_id: { type: string, format: uuid }
+                amount_cents: { type: integer, minimum: 1 }
+                currency: { type: string, default: EUR }
+                method: { type: string, enum: [card, paypal, transfer] }
+                card_last4: { type: string, pattern: '^[0-9]{4}$' }
+      responses:
+        '201': { description: Encaissé, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '402': { description: Refusé, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '200': { description: 'Rejeu : même résultat qu''au premier appel' }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Rôle insuffisant }
+  /payments/{payment_id}:
+    get:
+      summary: Lire un paiement
+      description: "Rôles : admin, service_account (scope payments:charge). Les analystes n'ont pas accès aux paiements."
+      parameters: [ { name: payment_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '404': { description: 'Inconnu (code NOT_FOUND)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { description: payment_id n'est pas un UUID, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Unauthorized:
+      description: Jeton absent ou invalide
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Rôle ou scope insuffisant
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      required: [code, message, trace_id]
+      properties:
+        code: { type: string, example: NOT_FOUND }
+        message: { type: string }
+        trace_id: { type: string }
+    Payment:
+      type: object
+      properties:
+        payment_id: { type: string, format: uuid }
+        order_id: { type: string, format: uuid }
+        amount_cents: { type: integer }
+        currency: { type: string, example: EUR }
+        method: { type: string, enum: [card, paypal, transfer] }
+        status: { type: string, enum: [authorized, captured, refused, refunded] }
+        refusal_reason: { type: [string, 'null'], example: AMOUNT_OVER_LIMIT }
+        created_at: { type: string, format: date-time }

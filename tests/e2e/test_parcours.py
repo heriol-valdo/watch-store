@@ -1,0 +1,72 @@
+"""Parcours de bout en bout sur la pile lancée (make up). Ce sont les preuves demandées par le sujet."""
+import os
+import uuid
+
+import httpx
+import pytest
+
+GW = os.environ.get("GATEWAY_URL", "http://localhost:8080")
+PWD = os.environ.get("DEMO_PASSWORD", "changeme-12-caracteres")
+
+
+def login(role: str) -> dict:
+    r = httpx.post(f"{GW}/v1/auth/login", json={"email": f"{role}@watchstore.local", "password": PWD})
+    r.raise_for_status()
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def service_token() -> dict:
+    r = httpx.post(f"{GW}/v1/auth/token", json={"client_id": "svc-web", "api_key": os.environ.get("SVC_WEB_API_KEY", "changeme")})
+    r.raise_for_status()
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_sans_jeton_401():
+    assert httpx.get(f"{GW}/v1/orders").status_code == 401
+
+
+def test_jeton_invalide_401():
+    assert httpx.get(f"{GW}/v1/orders", headers={"Authorization": "Bearer abc.def.ghi"}).status_code == 401
+
+
+def test_analyst_ne_cree_pas_de_commande_403():
+    r = httpx.post(f"{GW}/v1/orders", headers={**login("analyst"), "Idempotency-Key": "e2e-forbidden-1"},
+                   json={"customer_id": str(uuid.uuid4()), "lines": [{"product_id": "WS-000002", "quantity": 1}], "payment": {"method": "card"}})
+    assert r.status_code == 403
+
+
+def test_analyst_lit_les_commandes_200():
+    assert httpx.get(f"{GW}/v1/orders", headers=login("analyst")).status_code == 200
+
+
+@pytest.fixture(scope="module")
+def customer():
+    h = service_token()
+    r = httpx.post(f"{GW}/v1/customers", headers=h, json={"email": f"e2e-{uuid.uuid4().hex[:6]}@exemple.fr", "first_name": "E2E", "last_name": "Test"})
+    return r.json()["customer_id"]
+
+
+def _order(customer, last4, key):
+    return httpx.post(f"{GW}/v1/orders", headers={**service_token(), "Idempotency-Key": key}, timeout=10,
+                      json={"customer_id": customer, "lines": [{"product_id": "WS-000002", "quantity": 1}],
+                            "payment": {"method": "card", "card_last4": last4}})
+
+
+def test_commande_payee_201(customer):
+    r = _order(customer, "4242", f"e2e-ok-{uuid.uuid4()}")
+    assert r.status_code == 201 and r.json()["status"] == "paid"
+
+
+def test_paiement_refuse_stock_rendu_402(customer):
+    stock_before = httpx.get(f"{GW}/v1/inventory/WS-000002", headers=login("admin")).json()
+    r = _order(customer, "0000", f"e2e-ko-{uuid.uuid4()}")
+    assert r.status_code == 402 and r.json()["status"] == "payment_failed"
+    assert httpx.get(f"{GW}/v1/inventory/WS-000002", headers=login("admin")).json() == stock_before
+
+
+def test_idempotence_meme_cle_meme_commande(customer):
+    key = f"e2e-idem-{uuid.uuid4()}"
+    a, b = _order(customer, "4242", key), _order(customer, "4242", key)
+    # Rejeu : même code et même corps que la première réponse, signalé par l'en-tête Idempotent-Replayed
+    assert b.status_code == a.status_code == 201 and b.headers.get("Idempotent-Replayed") == "true"
+    assert a.json()["order_id"] == b.json()["order_id"]

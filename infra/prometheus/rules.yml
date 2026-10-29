@@ -1,0 +1,43 @@
+# Statut « dégradé » (ADR-015). Seuils de départ repris du sujet, à ajuster après mesure.
+# Pas d'Alertmanager : aucune notification n'est envoyée. Les alertes se lisent dans Prometheus
+# (http://localhost:${PROMETHEUS_PORT}/alerts) et dans Grafana (Alerting > Alert rules, règles de la
+# source de données Prometheus), ainsi que par la requête ALERTS{alertstate="firing"}.
+groups:
+  - name: watchstore
+    rules:
+      - record: service:error_ratio:5m      # lue par le service Dashboard pour le statut OK / dégradé
+        expr: sum by (instance, service) (rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum by (instance, service) (rate(http_requests_total[5m])), 1e-9)
+      - alert: ServiceDown
+        expr: up{job=~"watchstore|pushgateway"} == 0
+        for: 10s
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.service }} ne répond plus" }
+      - alert: ServiceErrorRateHigh
+        expr: sum by (service) (rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum by (service) (rate(http_requests_total[5m])), 1e-9) > 0.01
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "Taux d'erreur supérieur à 1 % sur {{ $labels.service }}" }
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 1000
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "Lag supérieur à 1000 messages pour {{ $labels.consumergroup }}" }
+      # Chaîne de logs : Fluent Bit absent ou muet, ou envoi vers Loki qui n'avance plus (docs/logging.md).
+      # Métriques de Fluent Bit (port 2020, /api/v1/metrics/prometheus) : entrée forward.0, sortie loki.0.
+      - alert: LogPipelineStalled
+        expr: |
+          up{job="watchstore", service="fluent-bit"} == 0
+          or absent(up{job="watchstore", service="fluent-bit"})
+          or (sum(rate(fluentbit_input_records_total[5m])) > 0
+              and sum(rate(fluentbit_output_proc_records_total{name=~"loki.*"}[5m])) == 0)
+          or sum(rate(fluentbit_output_retries_failed_total{name=~"loki.*"}[5m])) > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "Les logs n'arrivent plus dans Loki (Fluent Bit arrêté, muet ou en échec d'envoi)" }
+      # Jobs batch du lake : dernier succès poussé vers la Pushgateway il y a plus de 26 h (cron quotidien + marge).
+      # Un job jamais réussi depuis le démarrage de la Pushgateway (pas de persistance) n'a pas de série : pas d'alerte.
+      - alert: BatchJobNotSucceeded
+        expr: time() - max by (job_name) (watchstore_batch_last_success_timestamp_seconds) > 26 * 3600
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Job batch {{ $labels.job_name }} sans succès depuis plus de 26 h" }

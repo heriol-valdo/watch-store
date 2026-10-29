@@ -1,0 +1,7 @@
+# Règles communes à tout le code Python du monorepo (services, libs, lake, outils)
+line-length = 180
+target-version = "py311"
+exclude = ["**/contract_models.py"]   # fichiers générés depuis les contrats
+[lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B008"]                     # Depends(...) en valeur par défaut : idiome FastAPI

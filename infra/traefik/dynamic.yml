@@ -1,0 +1,11 @@
+# Middlewares réutilisables par tous les services (labels : <nom>@file).
+http:
+  middlewares:
+    jwt-auth:                     # 401 si le jeton est absent, invalide ou expiré
+      forwardAuth:
+        address: http://auth:8000/v1/auth/verify
+        authResponseHeaders: [X-User-Sub, X-User-Roles]
+    rate-limit:                   # valeurs de départ, à ajuster après le test de charge
+      rateLimit: { average: 50, burst: 100 }
+    api-chain:                    # protection standard d'une API métier
+      chain: { middlewares: [rate-limit, jwt-auth] }

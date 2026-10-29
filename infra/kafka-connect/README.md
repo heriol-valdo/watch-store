@@ -2,4 +2,4 @@
 
 Connecteurs Debezium (outbox PostgreSQL, change stream MongoDB).
 
-**Rôle responsable** : A (voir `docs/planning/` et `.github/CODEOWNERS`).
+**Responsable** : P2 (voir `docs/planning/`).

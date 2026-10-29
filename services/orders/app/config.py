@@ -1,0 +1,23 @@
+from watchstore_common.app_factory import BaseServiceSettings
+
+
+class Settings(BaseServiceSettings):
+    service_name: str = "orders"
+    catalog_url: str = "http://catalog:8000"
+    inventory_url: str = "http://inventory:8000"
+    payments_url: str = "http://payments:8000"
+    auth_url: str = "http://auth:8000"
+    svc_client_id: str = "svc-orders"
+    svc_api_key: str = ""
+    # Résilience : valeurs de départ, ajustées après mesure (ADR-012)
+    connect_timeout_s: float = 0.5
+    read_timeout_s: float = 2.0
+    max_retries: int = 2
+    breaker_failure_threshold: int = 5
+    breaker_reset_timeout_s: float = 15.0
+    bulkhead_max_concurrency: int = 20
+    # Réconciliation (ADR-012) : intervalle en secondes (0 = désactivée) ; âge minimal d'une commande pending
+    # (au-delà de la durée maximale d'une Saga, en deçà du TTL de 15 min des réservations).
+    reconcile_interval_s: float = 60.0
+    reconcile_pending_after_s: float = 120.0
+    reconcile_batch_size: int = 50

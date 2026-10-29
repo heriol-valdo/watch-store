@@ -1,0 +1,15 @@
+# Gateway : configuration statique. Les routes sont déclarées par les labels de chaque service.
+entryPoints:
+  web: { address: ":8080" }
+  traefik: { address: ":8081" }         # tableau de bord Traefik (local uniquement)
+  metrics: { address: ":8082" }
+providers:
+  docker: { exposedByDefault: false }   # seuls les services avec traefik.enable=true sont exposés
+  file: { filename: /etc/traefik/dynamic.yml }
+api: { dashboard: true, insecure: true }
+metrics:
+  prometheus: { entryPoint: metrics, addRoutersLabels: true, addServicesLabels: true }
+tracing:
+  otlp: { grpc: { endpoint: "otel-collector:4317", insecure: true } }
+accessLog: { format: json }
+log: { level: INFO, format: json }

@@ -1,0 +1,14 @@
+# PySpark + Delta Lake pour le lakehouse. Image officielle Apache Spark. Contexte = racine du dépôt.
+ARG SPARK_IMAGE=spark:3.5.2-python3
+FROM ${SPARK_IMAGE}
+USER root
+RUN pip3 install --no-cache-dir delta-spark==3.2.0 pyyaml prometheus-client 2>/dev/null \
+ || pip3 install --no-cache-dir --break-system-packages delta-spark==3.2.0 pyyaml prometheus-client
+WORKDIR /opt/lake
+COPY lake/ ./
+COPY docker/images/spark/run-job.sh /opt/lake/run-job.sh
+RUN chmod +x /opt/lake/run-job.sh && mkdir -p /opt/lake/out /tmp/.ivy2 && chown -R spark:spark /opt/lake /tmp/.ivy2
+# Paquets JVM résolus au premier lancement : Kafka, Delta, S3A (MinIO/Silo), JDBC PostgreSQL, MongoDB
+ENV SPARK_PACKAGES="io.delta:delta-spark_2.12:3.2.0,org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.2,org.apache.hadoop:hadoop-aws:3.3.4,org.postgresql:postgresql:42.7.4,org.mongodb.spark:mongo-spark-connector_2.12:10.4.0"
+USER spark
+ENTRYPOINT []

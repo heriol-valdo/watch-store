@@ -1,0 +1,278 @@
+openapi: 3.1.0
+info:
+  title: WatchStore Orders API
+  version: 1.0.0
+  description: |
+    Service Commandes (orchestrateur de la Saga commande -> stock -> paiement).
+    Contract-first : ce fichier est écrit avant le code et testé en CI (schemathesis).
+servers:
+  - url: http://localhost:8080/v1   # via la gateway Traefik, routage par préfixe de chemin
+security:
+  - bearerAuth: []
+tags:
+  - name: orders
+  - name: customers
+paths:
+  /orders:
+    get:
+      tags: [orders]
+      summary: Liste paginée des commandes récentes (onglet Commandes)
+      description: "Rôles : admin, analyst, logistics, service_account"
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: customer_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+                  next_cursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [orders]
+      summary: Créer une commande (déclenche la Saga)
+      description: |
+        Rôles : admin, service_account (le site marchand appelle avec un compte technique).
+        La commande et ses lignes sont enregistrées dans une seule transaction.
+        Étapes : prix (Catalogue) -> réservation (Stock) -> paiement (Paiement).
+        Si le paiement échoue, la réservation est libérée et le statut passe à payment_failed.
+
+        Idempotence : un rejeu avec la même Idempotency-Key et le même corps renvoie le code HTTP et le
+        corps de la PREMIÈRE réponse (201, 202, 402, 409 ou 503), avec l'en-tête Idempotent-Replayed: true.
+        Une requête concurrente reçue pendant le traitement de la première reçoit 409 IDEMPOTENCY_IN_PROGRESS
+        (avec Retry-After) : elle ne patiente pas et ne crée rien. Seule exception au « code d'origine » : une
+        réponse 202 est remplacée par le résultat final dès que la réconciliation a finalisé la commande.
+        Une erreur survenue avant l'enregistrement de la commande (catalogue indisponible, produit inactif)
+        n'est pas mémorisée : la même clé peut être réessayée.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Même clé = même résultat, la commande n'est jamais créée deux fois.
+          schema: { type: string, minLength: 8, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrderRequest' }
+            example:
+              customer_id: 3f1c2b8e-6c1d-4c3e-9a51-2b7b0f8f2a10
+              lines: [ { product_id: WS-000001, quantity: 1 } ]
+              payment: { method: card, card_last4: '4242' }
+      responses:
+        '201':
+          description: Commande payée (ou rejeu d'une commande payée)
+          headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } }
+        '202':
+          description: |
+            Paiement capturé mais confirmation du stock en attente (Stock injoignable). La commande reste
+            pending ; la réconciliation la passe à paid dans les minutes qui suivent.
+          headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } }
+        '402':
+          description: Paiement refusé. La commande existe avec le statut payment_failed et le stock a été rendu.
+          headers: { Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } }
+        '409':
+          description: |
+            Codes : INSUFFICIENT_STOCK (stock insuffisant, commande cancelled), PRODUCT_UNAVAILABLE (produit inconnu
+            ou inactif, rien n'est créé), IDEMPOTENCY_IN_PROGRESS (une requête avec la même clé est en cours ;
+            réessayer après Retry-After secondes), RESERVATION_EXPIRED (rejeu d'une commande annulée par la réconciliation).
+          headers: { Retry-After: { schema: { type: integer }, description: Seulement avec IDEMPOTENCY_IN_PROGRESS } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422':
+          description: Corps invalide, ou IDEMPOTENCY_KEY_REUSED (même clé déjà utilisée avec un autre corps)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503':
+          description: |
+            Un service dépendant est indisponible (circuit breaker ouvert). Rien n'a été débité ; si la commande
+            était déjà enregistrée elle est cancelled ou payment_failed, et la réservation éventuelle est rendue.
+          headers: { Retry-After: { schema: { type: integer } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  /orders/{order_id}:
+    get:
+      tags: [orders]
+      summary: Détail d'une commande avec ses lignes et l'historique des statuts
+      parameters:
+        - { name: order_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /orders/{order_id}/status:
+    patch:
+      tags: [orders]
+      summary: Faire avancer le statut (preparing, shipped, delivered) ou annuler
+      description: |
+        Rôles : admin, logistics. Transitions contrôlées (machine à états) :
+        paid -> preparing | cancelled ; preparing -> shipped | cancelled ; shipped -> delivered.
+        pending, paid et payment_failed sont posés par la Saga (ou la réconciliation), jamais à la main ;
+        delivered, cancelled et payment_failed sont terminaux. Une annulation exige un motif (reason) ; elle
+        publie order_cancelled avec refund_required=true (le remboursement et le retour en stock se traitent hors API).
+        Statut, historique et événements sont écrits dans une seule transaction (outbox) : order_status_changed
+        (ou order_cancelled) vers watchstore.orders.v1 et, au passage à shipped, shipment_created vers
+        watchstore.shipments.v1. Action journalisée dans l'audit.
+      parameters:
+        - { name: order_id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusChangeRequest' }
+            example: { to_status: shipped, reason: 'Colis remis au transporteur' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: INVALID_STATUS_TRANSITION (transition interdite depuis le statut courant)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422':
+          description: Corps invalide, ou REASON_REQUIRED (annulation sans motif)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /order-lines/exists:
+    get:
+      tags: [orders]
+      summary: Un produit a-t-il déjà été commandé ? (appelé par le Catalogue avant une suppression)
+      description: "Rôles : service_account (svc-catalog), admin"
+      parameters:
+        - { name: product_id, in: query, required: true, schema: { type: string, pattern: '^WS-[0-9]{6}$' } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { ordered: { type: boolean } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /customers:
+    post:
+      tags: [customers]
+      summary: Créer un client du site
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, first_name, last_name]
+              properties:
+                email: { type: string, format: email }
+                first_name: { type: string }
+                last_name: { type: string }
+                phone: { type: string }
+                country_code: { type: string, minLength: 2, maxLength: 2 }
+      responses:
+        '201': { description: Créé }
+        '409': { description: Email déjà utilisé }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT de 15 minutes émis par POST /v1/auth/login (claims sub, roles, exp).
+  headers:
+    IdempotentReplayed:
+      description: Présent (true) quand la réponse est le rejeu d'une requête déjà traitée avec la même Idempotency-Key
+      schema: { type: boolean }
+  responses:
+    Unauthorized:
+      description: Jeton absent, invalide ou expiré
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Jeton valide mais rôle insuffisant
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Ressource introuvable
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ValidationError:
+      description: Corps de requête invalide
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [pending, paid, preparing, shipped, delivered, payment_failed, cancelled]
+    CreateOrderRequest:
+      type: object
+      required: [customer_id, lines, payment]
+      properties:
+        customer_id: { type: string, format: uuid }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [product_id, quantity]
+            properties:
+              product_id: { type: string, pattern: '^WS-[0-9]{6}$' }
+              quantity: { type: integer, minimum: 1, maximum: 10 }
+        payment:
+          type: object
+          required: [method]
+          properties:
+            method: { type: string, enum: [card, paypal, transfer] }
+            card_last4: { type: string, pattern: '^[0-9]{4}$' }
+    StatusChangeRequest:
+      type: object
+      required: [to_status]
+      properties:
+        to_status: { type: string, enum: [preparing, shipped, delivered, cancelled] }
+        reason: { type: string, maxLength: 500, description: 'Motif libre, obligatoire pour cancelled' }
+    OrderLine:
+      type: object
+      properties:
+        product_id: { type: string }
+        product_name: { type: string }
+        unit_price_cents: { type: integer }
+        quantity: { type: integer }
+        line_total_cents: { type: integer }
+    StatusChange:
+      type: object
+      properties:
+        from_status: { type: [string, 'null'] }
+        to_status: { type: string }
+        reason: { type: [string, 'null'] }
+        changed_at: { type: string, format: date-time }
+    OrderSummary:
+      type: object
+      required: [order_id, order_ref, status, total_cents, created_at]
+      properties:
+        order_id: { type: string, format: uuid }
+        order_ref: { type: string, example: WS-2026-000123 }
+        customer_name: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        total_cents: { type: integer }
+        currency: { type: string, example: EUR }
+        created_at: { type: string, format: date-time }
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/OrderSummary'
+        - type: object
+          properties:
+            lines: { type: array, items: { $ref: '#/components/schemas/OrderLine' } }
+            history: { type: array, items: { $ref: '#/components/schemas/StatusChange' } }
+            reservation_id: { type: [string, 'null'], format: uuid }
+            payment_id: { type: [string, 'null'], format: uuid }
+    Error:
+      type: object
+      required: [code, message, trace_id]
+      properties:
+        code: { type: string, example: INSUFFICIENT_STOCK }
+        message: { type: string }
+        trace_id: { type: string, description: Identifiant OpenTelemetry pour retrouver l'appel dans Jaeger }

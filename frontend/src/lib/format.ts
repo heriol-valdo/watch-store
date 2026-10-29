@@ -1,0 +1,23 @@
+export const euros = (cents: number | null | undefined) =>
+  cents == null ? "-" : (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+export const dateTime = (iso: string) => new Date(iso).toLocaleString("fr-FR");
+export const pct = (v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
+export const int = (v: number | null | undefined) => (v == null ? "-" : v.toLocaleString("fr-FR"));
+
+/** « à l'instant », « il y a 12 s », « il y a 3 min », « il y a 2 h », puis la date. */
+export function ago(iso: string, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 5) return "à l'instant";
+  if (s < 60) return `il y a ${s} s`;
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+  if (s < 86_400) return `il y a ${Math.floor(s / 3600)} h`;
+  return dateTime(iso);
+}
+
+export const ORDER_STATUS: Record<string, string> = { pending: "en attente", paid: "payée", preparing: "en préparation", shipped: "expédiée",
+  delivered: "livrée", payment_failed: "paiement en échec", cancelled: "annulée" };
+
+// Types émis par les jobs Flink (streaming/jobs) et niveaux de gravité
+export const ALERT_TYPE: Record<string, string> = { low_stock: "Stock bas", payment_failure_spike: "Pic d'échecs de paiement",
+  abandoned_cart: "Panier abandonné", warehouse_saturation: "Entrepôt saturé" };
+export const SEVERITY: Record<string, string> = { critical: "Critique", warning: "Attention", info: "Info" };

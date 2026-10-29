@@ -1,0 +1,32 @@
+# Remplacer @personne-1 et @personne-2 par les identifiants git (voir docs/planning).
+*                      @personne-1 @personne-2
+/contracts/            @personne-1 @personne-2
+/docs/                 @personne-1 @personne-2
+# P1 : volets 1 et 3
+/services/orders/      @personne-1
+/services/inventory/   @personne-1
+/services/payments/    @personne-1
+/services/dashboard/   @personne-1
+/services/auth/        @personne-1
+/services/catalog/     @personne-1
+/libs/                 @personne-1
+/frontend/             @personne-1
+/infra/postgres/       @personne-1
+/infra/mongo/          @personne-1
+/infra/traefik/        @personne-1
+/tests/                @personne-1
+# P2 : volets 2 et 4, infrastructure, observabilité, logs
+/streaming/            @personne-2
+/lake/                 @personne-2
+/services/logs/        @personne-2
+/tools/                @personne-2
+/.github/              @personne-2
+/infra/kafka/          @personne-2
+/infra/kafka-connect/  @personne-2
+/infra/minio/          @personne-2
+/infra/prometheus/     @personne-2
+/infra/grafana/        @personne-2
+/infra/otel/           @personne-2
+/infra/fluent-bit/     @personne-2
+/infra/loki/           @personne-2
+/infra/cron/           @personne-2

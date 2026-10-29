@@ -1,0 +1,49 @@
+-- =====================================================================
+-- Schéma analytics : couche de service des résultats temps réel Apache Flink
+-- Écrit par les jobs Flink (streaming/jobs, sink JDBC en upsert idempotent),
+-- lu par l'API dashboard (services/dashboard).
+-- La clé naturelle (window_start, metric) rend la réécriture d'une fenêtre
+-- rejouée après une reprise sans effet : c'est la base de l'exactly-once de
+-- bout en bout (ADR-009).
+-- =====================================================================
+SET ROLE svc_analytics;
+SET search_path = analytics;
+
+-- Métriques écrites par KpiRealtimeJob : orders_count, revenue_cents, payment_failures (fenêtre fixe d'1 min)
+-- et stockout_rate (instantané à la fin de chaque minute où le stock a bougé, entre 0 et 1).
+-- avg_basket_cents est autorisée mais JAMAIS écrite : l'API calcule le panier moyen (CA / commandes).
+CREATE TABLE kpi_windows (
+  window_start timestamptz NOT NULL,
+  window_end   timestamptz NOT NULL,
+  metric       text NOT NULL CHECK (metric IN ('orders_count','revenue_cents','avg_basket_cents','stockout_rate','payment_failures')),
+  value        numeric NOT NULL,
+  batch_id     bigint NOT NULL,                  -- réservé : vestige du numéro de micro-batch Spark ; Flink écrit toujours 0
+  computed_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (window_start, metric)
+);
+
+CREATE TABLE alerts (
+  alert_id     text PRIMARY KEY,                 -- hash déterministe (type + clé + fenêtre) => pas de doublon
+  alert_type   text NOT NULL CHECK (alert_type IN ('low_stock','payment_failure_spike','order_peak','abandoned_cart','warehouse_saturation')),
+  severity     text NOT NULL CHECK (severity IN ('info','warning','critical')),
+  subject_id   text NOT NULL,                    -- product_id, warehouse_id, session_id, ou « payments » / « orders » (alertes globales)
+  message      text NOT NULL,
+  event_time   timestamptz NOT NULL,
+  detected_at  timestamptz NOT NULL DEFAULT now(),
+  acknowledged boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE warehouse_fill (
+  warehouse_id text NOT NULL,
+  window_start timestamptz NOT NULL,
+  units        int NOT NULL,
+  capacity     int NOT NULL,
+  fill_pct     numeric(5,2) NOT NULL,
+  status       text NOT NULL CHECK (status IN ('normal','saturation_proche')),
+  PRIMARY KEY (warehouse_id, window_start)
+);
+
+CREATE INDEX idx_alerts_recent ON alerts (detected_at DESC);
+CREATE INDEX idx_kpi_metric    ON kpi_windows (metric, window_start DESC);
+
+RESET ROLE;

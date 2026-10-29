@@ -1,0 +1,32 @@
+# Porte d'entrée unique et documentation des contrats. Toujours démarré.
+x-logging: &logging
+  driver: fluentd
+  options: { fluentd-address: "localhost:${FLUENT_BIT_PORT:-24224}", fluentd-async: "true", tag: "docker.{{.Name}}" }
+
+services:
+  traefik:
+    image: traefik:${TRAEFIK_VERSION}
+    restart: unless-stopped
+    logging: *logging
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports: ["${BIND_ADDRESS}:${GATEWAY_PORT}:8080", "${BIND_ADDRESS}:${TRAEFIK_DASHBOARD_PORT}:8081"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro      # découverte des services par leurs labels
+      - ./infra/traefik:/etc/traefik:ro
+    labels:
+      prometheus.scrape: "true"
+      prometheus.port: "8082"
+
+  swagger-ui:          # « Toutes les API » (fusion de contracts/) puis chaque fichier de contracts/openapi/
+    build:
+      context: .
+      dockerfile: docker/images/swagger/Dockerfile
+      args: { SWAGGER_UI_VERSION: "${SWAGGER_UI_VERSION}", PYTHON_VERSION: "${PYTHON_VERSION}" }
+    image: watchstore/swagger-ui:dev
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ["/bin/sh", "/contracts-entrypoint.sh"]
+    volumes:
+      - ./contracts/openapi:/usr/share/nginx/html/contracts:ro
+      - ./infra/swagger/contracts-entrypoint.sh:/contracts-entrypoint.sh:ro
+    ports: ["${BIND_ADDRESS}:${SWAGGER_PORT}:8080"]

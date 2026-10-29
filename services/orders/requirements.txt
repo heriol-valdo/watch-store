@@ -1,0 +1,2 @@
+# La bibliothèque commune libs/python (FastAPI, httpx, asyncpg, JWT, OpenTelemetry, Prometheus) est installée par l'image.
+uvicorn[standard]>=0.30,<0.32
