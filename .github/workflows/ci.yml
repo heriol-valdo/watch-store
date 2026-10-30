@@ -129,7 +129,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: make up
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      # Le runner n'a pas l'uid 1000 : sans HOST_UID, auth ne peut pas lire la clé JWT (chmod 600).
+      - run: HOST_UID=$(id -u) make up
       - run: pip install pytest httpx && sleep 60 && make test-e2e
       - if: always()
         run: docker compose logs --tail=200
