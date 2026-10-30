@@ -16,7 +16,10 @@ final class AttributeTemplates
         $this->templates = $data;
     }
 
-    /** @param array<string, mixed> $attributes @return list<string> erreurs (vide si valide) */
+    /**
+     * @param array<string, mixed> $attributes
+     * @return list<string> erreurs (vide si valide)
+     */
     public function validate(string $category, array $attributes): array
     {
         $tpl = $this->templates[$category] ?? null;

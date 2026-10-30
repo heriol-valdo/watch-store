@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App\Catalog;
 
-use GraphQL\Error\UserError;
+use App\GraphQL\ClientError;
 use MongoDB\BSON\UTCDateTime;
 use WatchStore\Common\ResilientClient;
 
@@ -70,23 +70,36 @@ final class Resolvers
         ];
     }
 
-    /** Résolution de l'union : le type GraphQL dépend de la catégorie de la montre. */
+    /**
+     * Résolution de l'union : le type GraphQL dépend de la catégorie de la montre.
+     *
+     * @param array<string, mixed> $attrs
+     */
     public static function attributesType(array $attrs): string
     {
         return self::UNION[$attrs['__category']];
     }
 
-    /** Les attributs Mongo sont en snake_case, le contrat GraphQL en camelCase. */
+    /**
+     * Les attributs Mongo sont en snake_case, le contrat GraphQL en camelCase.
+     *
+     * @param array<string, mixed> $attrs
+     */
     public static function attributeField(array $attrs, string $field): mixed
     {
         return $attrs[strtolower(preg_replace('/(?<!^)[A-Z]/', '_$0', $field))] ?? null;
     }
 
+    /**
+     * @param array<string, mixed> $in
+     * @param array<string, mixed> $ctx
+     * @return array<string, mixed>
+     */
     private function create(array $in, array $ctx): array
     {
         $category = strtolower($in['category']);
         if ($errors = $this->templates->validate($category, $in['attributes'])) {
-            throw new UserError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
+            throw new ClientError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
         }
         $id = $this->repo->nextProductId();
         $this->repo->insert([
@@ -103,6 +116,10 @@ final class Resolvers
         return $this->repo->find($id);
     }
 
+    /**
+     * @param array<string, mixed> $in
+     * @return array<string, mixed>
+     */
     private function update(string $id, array $in): array
     {
         $map = ['name' => 'name', 'description' => 'description', 'priceCents' => 'price_cents', 'images' => 'images', 'attributes' => 'attributes', 'tags' => 'tags'];
@@ -110,35 +127,45 @@ final class Resolvers
         foreach ($map as $gql => $mongo) {
             if (array_key_exists($gql, $in)) { $set[$mongo] = $in[$gql]; }
         }
-        $current = $this->repo->find($id) ?? throw new UserError('Produit introuvable', extensions: ['code' => 'NOT_FOUND']);
+        $current = $this->repo->find($id) ?? throw new ClientError('Produit introuvable', extensions: ['code' => 'NOT_FOUND']);
         if (isset($set['attributes']) && ($errors = $this->templates->validate($current['category'], $set['attributes']))) {
-            throw new UserError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
+            throw new ClientError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
         }
         if (!$this->repo->update($id, $in['expectedVersion'], $set)) {
-            throw new UserError('Le produit a été modifié entre-temps', extensions: ['code' => 'VERSION_CONFLICT']);
+            throw new ClientError('Le produit a été modifié entre-temps', extensions: ['code' => 'VERSION_CONFLICT']);
         }
         return $this->repo->find($id);
     }
 
+    /** @return array<string, mixed> */
     private function status(string $id, string $status): array
     {
-        $this->repo->find($id) ?? throw new UserError('Produit introuvable', extensions: ['code' => 'NOT_FOUND']);
+        $this->repo->find($id) ?? throw new ClientError('Produit introuvable', extensions: ['code' => 'NOT_FOUND']);
         $this->repo->setStatus($id, $status);
         return $this->repo->find($id);
     }
 
-    /** Produit déjà commandé : on refuse la suppression, il faut archiver (sujet, slide 5). */
+    /**
+     * Produit déjà commandé : on refuse la suppression, il faut archiver (sujet, slide 5).
+     *
+     * @param array<string, mixed> $ctx
+     * @return array<string, mixed>
+     */
     private function delete(string $id, array $ctx): array
     {
         $r = $this->orders->request('GET', '/v1/order-lines/exists', ['query' => ['product_id' => $id], 'headers' => $ctx['service_headers']]);
         if ($r->toArray()['ordered']) {
-            throw new UserError('Produit déjà commandé : archivez-le au lieu de le supprimer', extensions: ['code' => 'PRODUCT_HAS_ORDERS']);
+            throw new ClientError('Produit déjà commandé : archivez-le au lieu de le supprimer', extensions: ['code' => 'PRODUCT_HAS_ORDERS']);
         }
         $this->repo->delete($id);
         return ['deleted' => true, 'archivedInstead' => false, 'product' => null];
     }
 
-    /** Marques distinctes des produits actifs, ordre alphabétique sans tenir compte de la casse. */
+    /**
+     * Marques distinctes des produits actifs, ordre alphabétique sans tenir compte de la casse.
+     *
+     * @return list<string>
+     */
     private function brands(): array
     {
         $brands = $this->repo->activeBrands();
@@ -149,6 +176,9 @@ final class Resolvers
     /**
      * Promotion groupée (bonus de la matrice des droits). Le prix catalogue (price_cents) ne change pas :
      * seule la promotion est posée, et currentPrice() l'applique pendant sa période de validité.
+     *
+     * @param array<string, mixed> $in
+     * @return array<string, mixed>
      */
     private function launchBlackFriday(array $in): array
     {
@@ -184,7 +214,7 @@ final class Resolvers
             $errors[] = 'indiquez au moins un critère : category, productIds ou launchedBefore';
         }
         if ($errors) {
-            throw new UserError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
+            throw new ClientError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
         }
         $promotion = ['code' => $code, 'percent' => $percent,
                       'starts_at' => new UTCDateTime($startsAt), 'ends_at' => new UTCDateTime($endsAt)];
@@ -203,6 +233,10 @@ final class Resolvers
         }
     }
 
+    /**
+     * @param array<string, mixed> $a
+     * @return array<string, mixed>
+     */
     private function connection(array $a): array
     {
         $first = min($a['first'] ?? 20, 100);
@@ -218,12 +252,17 @@ final class Resolvers
                 'pageInfo' => ['hasNextPage' => $hasNext, 'endCursor' => $edges ? end($edges)['cursor'] : null]];
     }
 
+    /**
+     * @param array<string, mixed> $ctx
+     * @return list<array{warehouseId: string, available: int}>
+     */
     private function stock(string $productId, array $ctx): array
     {
         $rows = $this->inventory->request('GET', "/v1/inventory/$productId", ['headers' => $ctx['service_headers']])->toArray(false);
         return array_map(fn ($r) => ['warehouseId' => $r['warehouse_id'], 'available' => $r['available']], $rows);
     }
 
+    /** @param array<string, mixed> $p */
     public static function currentPrice(array $p): int
     {
         $promo = $p['promotion'] ?? null;
@@ -234,6 +273,7 @@ final class Resolvers
         return $p['price_cents'];
     }
 
+    /** @return array{cents: int, currency: string, formatted: string} */
     private static function money(int $cents): array
     {
         return ['cents' => $cents, 'currency' => 'EUR', 'formatted' => number_format($cents / 100, 2, ',', ' ') . ' €'];

@@ -35,13 +35,20 @@ final class ProductRepository
         return $this->products->findOne(['product_id' => $productId]);
     }
 
-    /** @param list<string> $ids @return list<array<string, mixed>> */
+    /**
+     * @param list<string> $ids
+     * @return list<array<string, mixed>>
+     */
     public function findMany(array $ids): array
     {
         return $this->products->find(['product_id' => ['$in' => $ids]])->toArray();
     }
 
-    /** @param array<string, mixed> $filter @return list<array<string, mixed>> */
+    /**
+     * @param array<string, mixed> $filter
+     * @param array<string, int> $sort
+     * @return list<array<string, mixed>>
+     */
     public function search(array $filter, array $sort, int $limit, ?string $afterId): array
     {
         $q = [];
@@ -63,7 +70,11 @@ final class ProductRepository
         $this->products->insertOne($doc + ['created_at' => $now, 'updated_at' => $now, 'version' => 1, 'promotion' => null]);
     }
 
-    /** Verrou optimiste : la mise à jour échoue si la version a changé entre la lecture et l'écriture. */
+    /**
+     * Verrou optimiste : la mise à jour échoue si la version a changé entre la lecture et l'écriture.
+     *
+     * @param array<string, mixed> $set
+     */
     public function update(string $productId, int $expectedVersion, array $set): bool
     {
         $r = $this->products->updateOne(['product_id' => $productId, 'version' => $expectedVersion],

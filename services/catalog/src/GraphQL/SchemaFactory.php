@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace App\GraphQL;
 
 use App\Catalog\Resolvers;
-use GraphQL\Error\UserError;
 use GraphQL\Language\AST\DirectiveNode;
+use GraphQL\Language\AST\EnumValueNode;
 use GraphQL\Language\AST\ListValueNode;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Schema;
@@ -26,7 +26,7 @@ final class SchemaFactory
     public function build(): Schema
     {
         $map = $this->resolvers->map();
-        $schema = BuildSchema::build((string) file_get_contents($this->sdlPath), function (array $config) use ($map) {
+        $schema = BuildSchema::build((string) file_get_contents($this->sdlPath), function (array $config) {
             $name = $config['name'];
             if ($name === 'ProductAttributes') {
                 $config['resolveType'] = fn (array $v) => Resolvers::attributesType($v);
@@ -50,7 +50,7 @@ final class SchemaFactory
                     try {
                         $this->jwt->requireRole($ctx['principal'], $roles, null, 'GRAPHQL', $info->parentType->name . '.' . $info->fieldName);
                     } catch (AccessDenied $e) {
-                        throw new UserError('Accès refusé', extensions: ['code' => 'FORBIDDEN']);
+                        throw new ClientError('Accès refusé', extensions: ['code' => 'FORBIDDEN']);
                     }
                     return $resolver($root, $args, $ctx, $info);
                 };
@@ -59,13 +59,21 @@ final class SchemaFactory
         return $schema;
     }
 
-    /** @param iterable<DirectiveNode> $directives @return list<string>|null rôles en minuscules, ou null si pas de @auth */
+    /**
+     * @param iterable<DirectiveNode> $directives
+     * @return list<string>|null rôles en minuscules, ou null si pas de @auth
+     */
     private function authRoles(iterable $directives): ?array
     {
         foreach ($directives as $d) {
             if ($d->name->value === 'auth') {
                 $list = $d->arguments[0]->value;
-                return $list instanceof ListValueNode ? array_map(fn ($v) => strtolower($v->value), iterator_to_array($list->values)) : [];
+                if (!$list instanceof ListValueNode) { return []; }
+                $roles = [];
+                foreach ($list->values as $v) {
+                    if ($v instanceof EnumValueNode) { $roles[] = strtolower($v->value); }
+                }
+                return $roles;
             }
         }
         return null;
