@@ -1,5 +1,8 @@
 .env
-secrets/
+.env.*
+!.env.example
+secrets/*
+!secrets/README.md
 __pycache__/
 *.pyc
 .venv/

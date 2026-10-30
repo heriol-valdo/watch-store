@@ -2,4 +2,4 @@
 
 Création des topics.
 
-**Rôle responsable** : E (voir `docs/planning/` et `.github/CODEOWNERS`).
+**Responsable** : P2 (voir `docs/planning/`).

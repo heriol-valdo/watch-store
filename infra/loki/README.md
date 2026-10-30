@@ -2,4 +2,4 @@
 
 Stockage des logs (rétention).
 
-**Rôle responsable** : C (voir `docs/planning/` et `.github/CODEOWNERS`).
+**Responsable** : P2 (voir `docs/planning/`).

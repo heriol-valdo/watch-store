@@ -1,0 +1,40 @@
+"""Preuve d'exactly-once (ADR-009) : après un arrêt brutal de Flink, on compare
+le nombre de paiements encaissés dans Kafka et la somme calculée par Flink dans PostgreSQL. Écart attendu : 0."""
+import asyncio
+import json
+import os
+
+import asyncpg
+from confluent_kafka import Consumer, TopicPartition
+
+
+def kafka_count() -> int:
+    c = Consumer({"bootstrap.servers": "kafka:9092", "group.id": f"count-{os.getpid()}", "auto.offset.reset": "earliest",
+                  "enable.auto.commit": False, "isolation.level": "read_committed"})
+    meta = c.list_topics("watchstore.payments.v1").topics["watchstore.payments.v1"]
+    parts = [TopicPartition("watchstore.payments.v1", p, 0) for p in meta.partitions]
+    c.assign(parts)
+    ends = {p.partition: c.get_watermark_offsets(p)[1] for p in parts}
+    done, n = set(), 0
+    while len(done) < len(parts):
+        m = c.poll(2.0)
+        if m is None:
+            break
+        if not m.error() and json.loads(m.value())["event_type"] == "payment_captured":
+            n += 1
+        if m.offset() + 1 >= ends[m.partition()]:
+            done.add(m.partition())
+    c.close()
+    return n
+
+
+async def flink_count() -> int:
+    conn = await asyncpg.connect(os.environ["ANALYTICS_DSN"])
+    v = await conn.fetchval("SELECT COALESCE(SUM(value), 0)::bigint FROM analytics.kpi_windows WHERE metric = 'orders_count'")
+    await conn.close()
+    return v
+
+
+if __name__ == "__main__":
+    k, f = kafka_count(), asyncio.run(flink_count())
+    print(f"Kafka (payment_captured) : {k}\nFlink (orders_count)      : {f}\nÉcart                     : {k - f}")

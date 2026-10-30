@@ -1,0 +1,83 @@
+import { createResource, createSignal, For, Show } from "solid-js";
+import { gql } from "../api/client";
+import { RoleGuard } from "../components/RoleGuard";
+import { ProductForm } from "../components/ProductForm";
+import { euros } from "../lib/format";
+
+type Product = {
+  productId: string; name: string; brand: string; category: string; status: string; totalAvailable: number;
+  price: { cents: number }; currentPrice: { cents: number };
+  attributes: Record<string, unknown> & { __typename: string };
+};
+
+// L'écran demande exactement les champs utiles à chaque type de montre (union GraphQL du contrat)
+const LIST = `query($search: String, $category: Category) {
+  products(filter: { search: $search, category: $category, status: ACTIVE }, first: 50) { edges { node {
+    productId name brand category status totalAvailable price { cents } currentPrice { cents }
+    attributes { __typename
+      ... on AutomaticAttributes { calibre reserveMarcheH diametreMm }
+      ... on QuartzAttributes { typePile diametreMm }
+      ... on SmartAttributes { autonomieJours capteurs }
+      ... on StrapAttributes { largeurMm matiere } } } } } }`;
+
+const CATEGORIES = [["", "Toutes"], ["AUTOMATIQUE", "Automatique"], ["QUARTZ", "Quartz"], ["CONNECTEE", "Connectée"], ["BRACELET", "Bracelets"]] as const;
+const LOW_STOCK = 5;   // affichage seulement : la vraie alerte vient du service Inventory
+
+/** Onglet 3 : catalogue (service PHP, GraphQL), formulaire de création et modification. */
+export default function Catalog() {
+  const [search, setSearch] = createSignal("");
+  const [category, setCategory] = createSignal("");
+  const [editing, setEditing] = createSignal<string | null>(null);
+  const [data, { refetch }] = createResource(() => ({ s: search(), c: category() }),
+    ({ s, c }) => gql<{ products: { edges: { node: Product }[] } }>(LIST, { search: s || null, category: c || null }));
+  const summary = (a: Product["attributes"]) =>
+    Object.entries(a).filter(([k]) => k !== "__typename").map(([k, v]) => `${k} : ${Array.isArray(v) ? v.join(", ") : v}`).join(" · ");
+  const products = () => data()?.products.edges.map((e) => e.node) ?? [];
+
+  return (
+    <section>
+      <h2>Catalogue <span class="attrs mono">{products().length} montres actives</span>
+        <RoleGuard roles={["admin", "catalog_manager"]}>
+          <button style={{ "margin-left": "auto" }} onClick={() => setEditing("new")}>+ Nouvelle montre</button>
+        </RoleGuard>
+      </h2>
+      <div class="toolbar">
+        <input type="search" aria-label="Rechercher une montre" placeholder="> automatique acier, connectée GPS…" onChange={(e) => setSearch(e.currentTarget.value)} />
+        <div class="chips" role="group" aria-label="Catégorie">
+          <For each={CATEGORIES}>{([id, label]) =>
+            <button aria-pressed={category() === id} onClick={() => setCategory(id)}>{label}</button>}</For>
+        </div>
+      </div>
+      <Show when={editing()}>
+        <ProductForm productId={editing() === "new" ? null : editing()} onDone={() => { setEditing(null); refetch(); }} />
+      </Show>
+      <div class="products">
+        <For each={products()} fallback={<p class="empty">Aucune montre ne correspond.</p>}>{(p) => {
+          const promo = p.currentPrice.cents < p.price.cents;
+          const low = p.totalAvailable <= LOW_STOCK;
+          return (
+            <article class="product">
+              <header>{p.productId}<span class="tag">{CATEGORIES.find(([id]) => id === p.category)?.[1] ?? p.category}</span></header>
+              <div>
+                <span class="brandname">{p.brand}</span>
+                <h4>{p.name}</h4>
+                <span class="attrs">{summary(p.attributes)}</span>
+              </div>
+              <div class="price">
+                {euros(p.currentPrice.cents)}
+                <Show when={promo}><s>{euros(p.price.cents)}</s><em>−{Math.round(100 * (1 - p.currentPrice.cents / p.price.cents))} %</em></Show>
+              </div>
+              <div class={`meter ${low ? "low" : ""}`}>
+                <div><span>STOCK</span><b>{low ? `${p.totalAvailable} · BAS` : `${p.totalAvailable} pièces`}</b></div>
+                <div class="gauge"><div style={{ width: `${Math.min(100, (100 * p.totalAvailable) / 40)}%` }} /></div>
+              </div>
+              <RoleGuard roles={["admin", "catalog_manager"]}>
+                <button class="ghost" onClick={() => setEditing(p.productId)}>Modifier</button>
+              </RoleGuard>
+            </article>
+          );
+        }}</For>
+      </div>
+    </section>
+  );
+}
