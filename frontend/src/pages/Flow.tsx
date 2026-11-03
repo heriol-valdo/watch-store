@@ -2,6 +2,7 @@ import { createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi } from "../api/client";
 import { ago, int } from "../lib/format";
 import { DataTable, Person, Pill } from "../components/DataTable";
+import { Empty, pending } from "../components/Loader";
 
 type Pipeline = {
   services: { service: string; language: string | null; up: boolean; rps: number; error_ratio: number }[];
@@ -51,13 +52,13 @@ export default function Flow() {
       <div class="pipeline">
         <div class="stage">
           <span class="stagehead">1 · API</span>
-          <For each={api()} fallback={<p class="empty">Aucune donnée.</p>}>{(s) =>
+          <For each={api()} fallback={<Empty loading={pending(p)}>Aucune donnée.</Empty>}>{(s) =>
             <div class={`node ${s.up ? "" : "down"}`}><b>{s.service}</b><small>{s.rps.toFixed(1)} req/s{s.error_ratio > 0.01 ? ` · ${(100 * s.error_ratio).toFixed(1)} % err.` : ""}</small></div>}</For>
         </div>
         <div class={`pipe ${apiRps() > 0 ? "on" : ""}`} aria-hidden="true"><span>outbox</span></div>
         <div class="stage">
           <span class="stagehead">2 · Capture (Debezium)</span>
-          <For each={p()?.connectors ?? []} fallback={<p class="empty">Kafka Connect injoignable.</p>}>{(c) =>
+          <For each={p()?.connectors ?? []} fallback={<Empty loading={pending(p)}>Kafka Connect injoignable.</Empty>}>{(c) =>
             <div class={`node ${c.state === "RUNNING" && c.tasks.every((t) => t === "RUNNING") ? "" : "down"}`}>
               <b>{c.name.replace(/^watchstore-/, "")}</b><small>{c.state.toLowerCase()} · {c.tasks.length} tâche{c.tasks.length > 1 ? "s" : ""}</small></div>}</For>
           <div class="node ghost"><b>générateur</b><small>clickstream direct</small></div>
@@ -65,7 +66,7 @@ export default function Flow() {
         <div class={`pipe ${busRate() > 0 ? "on" : ""}`} aria-hidden="true"><span>publie</span></div>
         <div class="stage wide">
           <span class="stagehead">3 · Kafka</span>
-          <For each={topics()} fallback={<p class="empty">Aucun topic (exporteur Kafka arrêté ?).</p>}>{(t) =>
+          <For each={topics()} fallback={<Empty loading={pending(p)}>Aucun topic (exporteur Kafka arrêté ?).</Empty>}>{(t) =>
             <div class="topic">
               <div><b>{short(t.topic)}</b><small>{t.per_second.toFixed(1)}/s · {int(t.messages)}</small></div>
               <div class="gauge"><div style={{ width: `${Math.max(2, (100 * t.per_second) / maxRate())}%` }} /></div>
@@ -75,7 +76,7 @@ export default function Flow() {
         <div class={`pipe ${busRate() > 0 ? "on" : ""}`} aria-hidden="true"><span>consomme</span></div>
         <div class="stage">
           <span class="stagehead">4 · Traitement</span>
-          <For each={p()?.flink ?? []} fallback={<p class="empty">Flink injoignable.</p>}>{(j) =>
+          <For each={p()?.flink ?? []} fallback={<Empty loading={pending(p)}>Flink injoignable.</Empty>}>{(j) =>
             <div class={`node ${j.state === "RUNNING" ? "" : "down"}`}>
               <b>{j.name}</b><small>{FLINK_READS[j.name] ? `lit ${FLINK_READS[j.name]} · ` : ""}{j.state === "RUNNING" ? `${j.checkpoints} checkpoints` : j.state.toLowerCase()}{j.checkpoint_failures ? ` · ${j.checkpoint_failures} échecs` : ""}</small></div>}</For>
           <div class="node"><b>lake-ingest (Spark)</b><small>Kafka → zone raw, chaque minute</small></div>

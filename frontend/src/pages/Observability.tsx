@@ -2,6 +2,7 @@ import { createResource, createSignal, For, onCleanup, onMount, Show } from "sol
 import { dashboardApi, logsApi } from "../api/client";
 import { ago, dateTime } from "../lib/format";
 import { DataTable, ICON, IconAction, Person, Pill } from "../components/DataTable";
+import { Loading } from "../components/Loader";
 
 type Health = { target: string; job: string; service: string; language: string | null; status: "ok" | "degraded" };
 type Line = { ts: string; service?: string; language?: string; level?: string; line: string };
@@ -43,18 +44,20 @@ export default function Observability() {
       </header>
       <DataTable
         rows={health()}
+        loading={health.loading}
         rowKey={(h) => h.target}
         searchText={(h) => `${h.service} ${h.language ?? ""} ${h.target}`}
         searchPlaceholder="Service…"
         defaultSort={{ key: "status", dir: "asc" }}
         pageSizes={[25, 50]}
         empty="Prometheus ne répond pas (profil obs arrêté ?)."
+        exportName="sante-services"
         columns={[
-          { key: "service", label: "Service", sort: (a, b) => a.service.localeCompare(b.service), render: (h) => <Person name={h.service} sub={h.target} /> },
-          { key: "status", label: "Statut", sort: (a, b) => a.status.localeCompare(b.status),
+          { key: "service", label: "Service", csv: (h) => h.service, sort: (a, b) => a.service.localeCompare(b.service), render: (h) => <Person name={h.service} sub={h.target} /> },
+          { key: "status", label: "Statut", help: "Vu par Prometheus : « Dégradé » si le service ne répond plus à /healthz ou /metrics.", csv: (h) => h.status, sort: (a, b) => a.status.localeCompare(b.status),
             render: (h) => <Pill tone={h.status === "ok" ? "ok" : "warn"}>{h.status === "ok" ? "Opérationnel" : "Dégradé"}</Pill> },
           { key: "lang", label: "Technologie", render: (h) => <span class="tag">{h.language ?? "infra"}</span> },
-          { key: "job", label: "Collecte", render: (h) => <span class="mono">{h.job}</span> },
+          { key: "job", label: "Collecte", help: "Nom du job Prometheus qui collecte les métriques de ce service.", csv: (h) => h.job, render: (h) => <span class="mono">{h.job}</span> },
         ]}
       />
 
@@ -65,15 +68,16 @@ export default function Observability() {
         const v = (k: string) => (String(f.get(k) ?? "").trim() || undefined);
         setFilters({ service: v("service"), level: v("level"), text: v("text"), trace_id: v("trace_id") });
       }}>
-        <select name="service"><option value="">Tous les services</option><For each={services() ?? []}>{(s) => <option>{s}</option>}</For></select>
-        <select name="level"><option value="">Tous les niveaux</option><For each={["critical", "error", "warning", "info", "debug"]}>{(l) => <option selected={l === "error"}>{l}</option>}</For></select>
-        <input name="text" placeholder="Texte" maxLength={200} />
-        <input name="trace_id" placeholder="trace_id (32 caractères)" value={filters().trace_id ?? ""} />
+        <select name="service" title="Limiter aux logs d'un service"><option value="">Tous les services</option><For each={services() ?? []}>{(s) => <option>{s}</option>}</For></select>
+        <select name="level" title="Niveau minimal des logs affichés"><option value="">Tous les niveaux</option><For each={["critical", "error", "warning", "info", "debug"]}>{(l) => <option selected={l === "error"}>{l}</option>}</For></select>
+        <input name="text" placeholder="Texte" maxLength={200} title="Mot ou expression cherché dans le message (filtre Loki)" />
+        <input name="trace_id" placeholder="trace_id (32 caractères)" title="Identifiant OpenTelemetry : suit une requête à travers tous les services" value={filters().trace_id ?? ""} />
         <button type="submit">Rechercher</button>
       </form>
       <Show when={logs()?.error}><p class="error">{logs()!.error}</p></Show>
       <p class="attrs">Requête générée : <code>{logs()?.query}</code></p>
-      <div class="loglines"><For each={logs()?.lines ?? []}>{(l) =>
+      <Show when={logs.loading}><Loading label="Recherche dans les logs…" /></Show>
+      <div class={`loglines ${logs.loading ? "dimmed" : ""}`}><For each={logs()?.lines ?? []}>{(l) =>
         <div class={`logline ${l.level}`}>
           <small>{dateTime(l.ts)}</small> <b>{l.service}</b> <span class="badge">{l.language}</span> <span>{l.line}</span>
           <Show when={traceOf(l.line)}>{(t) =>
@@ -83,18 +87,20 @@ export default function Observability() {
       <h3>Journal d'audit <button onClick={checkChain}>Vérifier l'intégrité</button> <Show when={integrity()}><span class="badge">{integrity()}</span></Show></h3>
       <DataTable
         rows={audit()}
+        loading={audit.loading}
         rowKey={(a) => String(a.id)}
         searchText={(a) => `${a.service} ${a.action} ${a.user_sub ?? ""} ${a.path ?? ""}`}
         searchPlaceholder="Service, action, compte, chemin…"
         defaultSort={{ key: "when", dir: "desc" }}
         empty="Journal d'audit vide (le profil stream est-il lancé ?)."
+        exportName="audit"
         columns={[
-          { key: "action", label: "Action", sort: (a, b) => a.action.localeCompare(b.action), render: (a) => <Person name={a.action} sub={a.service} /> },
-          { key: "code", label: "Résultat", sort: (a, b) => (a.http_code ?? 0) - (b.http_code ?? 0),
+          { key: "action", label: "Action", help: "Événement de sécurité enregistré (connexion, changement de rôle, accès refusé…).", csv: (a) => `${a.action} (${a.service})`, sort: (a, b) => a.action.localeCompare(b.action), render: (a) => <Person name={a.action} sub={a.service} /> },
+          { key: "code", label: "Résultat", csv: (a) => a.http_code ?? "événement", sort: (a, b) => (a.http_code ?? 0) - (b.http_code ?? 0),
             render: (a) => a.http_code == null ? <Pill tone="info">événement</Pill> : <Pill tone={a.http_code >= 400 ? "bad" : "ok"}>{a.http_code}</Pill> },
-          { key: "who", label: "Compte", render: (a) => <span class="mono">{a.user_sub ?? "-"}</span> },
+          { key: "who", label: "Compte", csv: (a) => a.user_sub ?? "", render: (a) => <span class="mono">{a.user_sub ?? "-"}</span> },
           { key: "path", label: "Chemin", render: (a) => <span class="mono">{a.path ?? ""}</span> },
-          { key: "when", label: "Quand", sort: (a, b) => a.occurred_at.localeCompare(b.occurred_at),
+          { key: "when", label: "Quand", csv: (a) => dateTime(a.occurred_at), sort: (a, b) => a.occurred_at.localeCompare(b.occurred_at),
             render: (a) => <span class="cell2"><b>{ago(a.occurred_at)}</b><small>{dateTime(a.occurred_at)}</small></span> },
         ]}
         actions={(a) => <Show when={a.path}><IconAction icon={ICON.view} label="Voir les logs de ce service" onClick={() => setFilters({ service: a.service })} /></Show>}

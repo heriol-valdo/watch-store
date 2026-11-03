@@ -1,5 +1,6 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 import { gql } from "../api/client";
+import { Hint } from "./Loader";
 
 // Champs du formulaire par catégorie : reflet de contracts/catalog/attribute_templates.json
 const FIELDS: Record<string, { key: string; label: string; type: "text" | "number" | "list" }[]> = {
@@ -48,14 +49,14 @@ export function ProductForm(props: { productId: string | null; onDone: () => voi
     <form class="card form" onSubmit={submit}>
       <h3>{props.productId ? `Modifier ${props.productId}` : "Nouvelle montre"}</h3>
       <Show when={!props.productId}>
-        <label>Catégorie<select onChange={(e) => setCategory(e.currentTarget.value)}>
+        <label>Catégorie <Hint text="Détermine les caractéristiques à saisir (calibre, pile, capteurs…). Non modifiable ensuite." /><select onChange={(e) => setCategory(e.currentTarget.value)}>
           <For each={Object.keys(FIELDS)}>{(c) => <option value={c}>{c.toLowerCase()}</option>}</For></select></label>
-        <label>SKU<input name="sku" required /></label>
-        <label>Marque<input name="brand" required /></label>
-        <label>Stock initial (Reims)<input name="stock" type="number" min="0" value="0" /></label>
+        <label>SKU <Hint text="Référence unique du produit, ex. SEI-SRPB41. Sert d'identifiant au stock et aux commandes." /><input name="sku" required title="Référence unique du produit" /></label>
+        <label>Marque<input name="brand" required title="Fabricant, ex. Seiko, Tissot" /></label>
+        <label>Stock initial (Reims) <Hint text="Pièces déposées dans l'entrepôt de Reims à la création. Les autres entrepôts se gèrent ensuite dans Stock." /><input name="stock" title="Nombre de pièces" type="number" min="0" value="0" /></label>
       </Show>
       <label>Nom<input name="name" value={existing()?.product?.name ?? ""} required /></label>
-      <label>Prix (€)<input name="price" type="number" step="0.01" min="0.01" value={existing() ? existing()!.product.priceCents.cents / 100 : ""} required /></label>
+      <label>Prix (€) <Hint text="Prix de vente TTC. La Saga relit ce prix au moment de la commande." /><input name="price" title="Prix TTC en euros" type="number" step="0.01" min="0.01" value={existing() ? existing()!.product.priceCents.cents / 100 : ""} required /></label>
       <label>Description<textarea name="description">{existing()?.product?.description ?? ""}</textarea></label>
       <For each={FIELDS[props.productId ? existing()?.product?.category ?? "AUTOMATIQUE" : category()]}>{(fld) =>
         <label>{fld.label}<input name={fld.key} type={fld.type === "number" ? "number" : "text"}

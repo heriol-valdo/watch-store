@@ -54,6 +54,7 @@ export default function Orders() {
         searchPlaceholder="Référence ou nom du client…"
         defaultSort={{ key: "date", dir: "desc" }}
         empty="Aucune commande pour ces filtres."
+        exportName="commandes"
         filters={<>
           <Select label="Statut" value={status()} onChange={setStatus}
             options={[["", "Tous les statuts"], ...Object.entries(LABELS).map(([k, v]) => [k, v[0]!.toUpperCase() + v.slice(1)] as [string, string])]} />
@@ -61,13 +62,14 @@ export default function Orders() {
             options={[["0", "Aujourd'hui"], ["7", "7 derniers jours"], ["30", "30 derniers jours"]]} />
         </>}
         columns={[
-          { key: "client", label: "Client", sort: (a, b) => a.customer_name.localeCompare(b.customer_name),
+          { key: "client", label: "Client", help: "Nom du client et référence de la commande.", csv: (o) => `${o.customer_name} (${o.order_ref})`, sort: (a, b) => a.customer_name.localeCompare(b.customer_name),
             render: (o) => <Person name={o.customer_name} sub={<span class="mono">{o.order_ref}</span>} /> },
-          { key: "status", label: "Statut", sort: (a, b) => a.status.localeCompare(b.status),
+          { key: "status", label: "Statut", help: "Avancement : en attente → payée → en préparation → expédiée → livrée. La Saga gère le paiement.", csv: (o) => LABELS[o.status] ?? o.status,
+            sort: (a, b) => a.status.localeCompare(b.status),
             render: (o) => <Pill tone={TONE[o.status] ?? "muted"}>{LABELS[o.status] ?? o.status}</Pill> },
-          { key: "date", label: "Date", sort: (a, b) => a.created_at.localeCompare(b.created_at),
+          { key: "date", label: "Date", help: "Date et heure de création de la commande.", csv: (o) => new Date(o.created_at).toLocaleString("fr-FR"), sort: (a, b) => a.created_at.localeCompare(b.created_at),
             render: (o) => <span class="cell2"><b>{new Date(o.created_at).toLocaleDateString("fr-FR")}</b><small>{new Date(o.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · {ago(o.created_at)}</small></span> },
-          { key: "total", label: "Montant", align: "right", sort: (a, b) => a.total_cents - b.total_cents,
+          { key: "total", label: "Montant", align: "right", help: "Total TTC de la commande.", csv: (o) => (o.total_cents / 100).toFixed(2).replace(".", ","), sort: (a, b) => a.total_cents - b.total_cents,
             render: (o) => <b class="amount-cell">{euros(o.total_cents)}</b> },
         ]}
         actions={canChange ? (o) => <>{(NEXT[o.status] ?? []).map((n) => <IconAction icon={n.icon} label={n.label} danger={n.danger} onClick={() => change(o, n.to)} />)}</> : undefined}

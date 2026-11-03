@@ -8,6 +8,10 @@ export type Column<T> = {
   sort?: (a: T, b: T) => number;
   align?: "right";
   width?: string;
+  /** Explication affichée au survol de l'en-tête. */
+  help?: string;
+  /** Valeur exportée en CSV ; sans elle, la colonne n'est pas exportée. */
+  csv?: (row: T) => string | number | null | undefined;
 };
 
 type Props<T> = {
@@ -25,7 +29,21 @@ type Props<T> = {
   pageSizes?: number[];
   empty?: string;
   loading?: boolean;
+  /** Nom du fichier CSV (sans extension) : affiche le bouton « Exporter ». */
+  exportName?: string;
 };
+
+const cell = (v: string | number | null | undefined) => { const s = String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+/** Télécharge les lignes en CSV (séparateur « ; » et BOM : Excel en français l'ouvre directement). */
+function downloadCsv<T>(name: string, columns: Column<T>[], rows: T[]) {
+  const cols = columns.filter((c) => c.csv);
+  const lines = [cols.map((c) => cell(c.label)).join(";"), ...rows.map((r) => cols.map((c) => cell(c.csv!(r))).join(";"))];
+  const url = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${name}-${new Date().toISOString().slice(0, 10)}.csv` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /** Tableau de la console : carte avec barre de filtres, recherche, tri par colonne, pagination et actions par ligne. */
 export function DataTable<T>(props: Props<T>) {
@@ -53,8 +71,8 @@ export function DataTable<T>(props: Props<T>) {
   };
 
   return (
-    <div class="dt card">
-      <Show when={props.filters || props.searchText}>
+    <div class={`dt card ${props.loading ? "busy" : ""}`} aria-busy={!!props.loading}>
+      <Show when={props.filters || props.searchText || props.exportName}>
         <div class="dt-filters">
           {props.filters}
           <label class="select">
@@ -70,6 +88,13 @@ export function DataTable<T>(props: Props<T>) {
               <input type="search" placeholder={props.searchPlaceholder ?? "Rechercher…"} value={q()} onInput={(e) => { setQ(e.currentTarget.value); setPage(0); }} />
             </label>
           </Show>
+          <Show when={props.exportName}>
+            <button type="button" class="dt-export" disabled={!filtered().length} onClick={() => downloadCsv(props.exportName!, props.columns, filtered())}
+              data-tip={`Télécharger les ${filtered().length} lignes filtrées (CSV, ouvrable dans Excel)`}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+              Exporter
+            </button>
+          </Show>
         </div>
       </Show>
       <div class="dt-scroll">
@@ -79,16 +104,26 @@ export function DataTable<T>(props: Props<T>) {
               <For each={props.columns}>{(c) =>
                 <th class={`${c.align === "right" ? "num" : ""} ${c.sort ? "sortable" : ""} ${sort()?.key === c.key ? "sorted" : ""}`} style={c.width ? { width: c.width } : {}}
                   aria-sort={sort()?.key === c.key ? (sort()!.dir === "asc" ? "ascending" : "descending") : undefined}>
-                  <Show when={c.sort} fallback={c.label}>
-                    <button onClick={() => toggle(c)}>{c.label}<span class="arrow" aria-hidden="true">{sort()?.key === c.key ? (sort()!.dir === "asc" ? "↑" : "↓") : "↕"}</span></button>
-                  </Show>
+                  <span class="th-in">
+                    <Show when={c.sort} fallback={c.label}>
+                      <button onClick={() => toggle(c)} title={`Trier par « ${c.label} »`}>{c.label}<span class="arrow" aria-hidden="true">{sort()?.key === c.key ? (sort()!.dir === "asc" ? "↑" : "↓") : "↕"}</span></button>
+                    </Show>
+                    <Show when={c.help}><span class="hint-i tip-below" tabindex="0" role="img" aria-label={c.help} data-tip={c.help}>i</span></Show>
+                  </span>
                 </th>}</For>
               <Show when={props.actions}><th class="num"><span class="sr-only">Actions</span></th></Show>
             </tr>
           </thead>
           <tbody>
             <For each={visible()} fallback={
-              <tr><td class="dt-empty" colspan={props.columns.length + (props.actions ? 1 : 0)}>{props.loading ? "Chargement…" : props.empty ?? "Aucune ligne."}</td></tr>}>{(r) =>
+              <Show when={props.loading} fallback={
+                <tr><td class="dt-empty" colspan={props.columns.length + (props.actions ? 1 : 0)}>{props.empty ?? "Aucune ligne."}</td></tr>}>
+                <For each={[0, 1, 2, 3, 4]}>{() =>
+                  <tr class="dt-skeleton" aria-hidden="true">
+                    <For each={props.columns}>{() => <td><span class="skeleton" /></td>}</For>
+                    <Show when={props.actions}><td /></Show>
+                  </tr>}</For>
+              </Show>}>{(r) =>
               <tr class={props.rowClass?.(r) ?? ""}>
                 <For each={props.columns}>{(c) => <td class={c.align === "right" ? "num" : ""}>{c.render(r)}</td>}</For>
                 <Show when={props.actions}><td class="num"><div class="dt-actions">{props.actions!(r)}</div></td></Show>
@@ -97,7 +132,7 @@ export function DataTable<T>(props: Props<T>) {
         </table>
       </div>
       <div class="dt-footer">
-        <span>{filtered().length ? `${current() * size() + 1}–${Math.min((current() + 1) * size(), filtered().length)} sur ${filtered().length}` : "0 ligne"}</span>
+        <span role="status">{filtered().length ? `${current() * size() + 1}–${Math.min((current() + 1) * size(), filtered().length)} sur ${filtered().length}` : props.loading ? "Chargement…" : "0 ligne"}</span>
         <div class="dt-pages">
           <button class="icon" disabled={current() === 0} onClick={() => setPage(current() - 1)} aria-label="Page précédente">‹</button>
           <span>{current() + 1} / {pages()}</span>

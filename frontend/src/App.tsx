@@ -1,9 +1,11 @@
-import { Router, Route, A, Navigate, useLocation, useNavigate, type RouteSectionProps } from "@solidjs/router";
+import { Router, Route, A, Navigate, useIsRouting, useLocation, useNavigate, type RouteSectionProps } from "@solidjs/router";
 import { For, type JSX, Show, createMemo, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import { authApi } from "./api/client";
 import { liveAlerts, playAlert, resetAlerts } from "./lib/alerts";
 import { session, logout, hasRole, type Role } from "./lib/auth";
 import { ago, ALERT_TYPE, dateTime, SEVERITY } from "./lib/format";
+import { Logo, ThemeButton } from "./components/Brand";
+import { stored } from "./lib/theme";
 import { resetTodo, todo } from "./lib/todo";
 import Login from "./pages/Login";
 
@@ -37,20 +39,20 @@ const SOUND_ON = "M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1
 const SOUND_OFF = "M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6";
 
 // Sections et rôles : reflet de la matrice des droits (docs/security/rbac_matrix.md) ; badge = compteur « À traiter »
-const SECTIONS: { title: string; tabs: { path: string; label: string; icon: () => JSX.Element; roles: Role[]; badge?: (c: Counts) => number; tone?: string }[] }[] = [
+const SECTIONS: { title: string; tabs: { path: string; label: string; icon: () => JSX.Element; roles: Role[]; badge?: (c: Counts) => number; tone?: string; badgeHelp?: string }[] }[] = [
   { title: "Pilotage", tabs: [
-    { path: "/", label: "Vue d'ensemble", icon: ICONS.overview, roles: ["admin", "catalog_manager", "analyst", "logistics"], badge: (c) => c.critical, tone: "bad" },
+    { path: "/", label: "Vue d'ensemble", icon: ICONS.overview, roles: ["admin", "catalog_manager", "analyst", "logistics"], badge: (c) => c.critical, tone: "bad", badgeHelp: "Alertes critiques de la dernière heure" },
   ] },
   { title: "Ventes", tabs: [
-    { path: "/commandes", label: "Commandes", icon: ICONS.orders, roles: ["admin", "analyst", "logistics"], badge: (c) => c.failedPayments, tone: "bad" },
+    { path: "/commandes", label: "Commandes", icon: ICONS.orders, roles: ["admin", "analyst", "logistics"], badge: (c) => c.failedPayments, tone: "bad", badgeHelp: "Paiements refusés aujourd'hui" },
     { path: "/catalogue", label: "Catalogue", icon: ICONS.catalog, roles: ["admin", "catalog_manager", "analyst", "logistics"] },
   ] },
   { title: "Opérations", tabs: [
-    { path: "/logistique", label: "Logistique", icon: ICONS.logistics, roles: ["admin", "analyst", "logistics"], badge: (c) => c.lowStock, tone: "warn" },
+    { path: "/logistique", label: "Logistique", icon: ICONS.logistics, roles: ["admin", "analyst", "logistics"], badge: (c) => c.lowStock, tone: "warn", badgeHelp: "Produits sous leur seuil de réapprovisionnement" },
   ] },
   { title: "Plateforme", tabs: [
     { path: "/flux", label: "Flux & orchestration", icon: ICONS.flow, roles: ["admin"] },
-    { path: "/observabilite", label: "Observabilité", icon: ICONS.observability, roles: ["admin"], badge: (c) => c.degraded, tone: "warn" },
+    { path: "/observabilite", label: "Observabilité", icon: ICONS.observability, roles: ["admin"], badge: (c) => c.degraded, tone: "warn", badgeHelp: "Services dégradés selon Prometheus" },
     { path: "/outils", label: "Outils", icon: ICONS.tools, roles: ["admin"] },
     { path: "/admin", label: "Comptes & accès", icon: ICONS.admin, roles: ["admin"] },
   ] },
@@ -106,12 +108,12 @@ function AccountMenu(props: { me: Me | undefined; onLogout: () => void }) {
     onCleanup(() => document.removeEventListener("click", close));
   });
   return (
-    <div class="account">
+    <div class="account anchor">
       <button class="account-btn" aria-expanded={open()} aria-haspopup="menu" onClick={() => setOpen(!open())}>
         <span class="avatar">{initials(name())}</span><span class="account-name">{name()}</span>{svg("m6 9 6 6 6-6", 16)}
       </button>
       <Show when={open()}>
-        <div class="account-panel" role="menu">
+        <div class="popover pad" role="menu">
           <div class="account-id"><span class="avatar big">{initials(name())}</span>
             <span><b>{name()}</b><small>{props.me?.email ?? props.me?.sub}</small></span></div>
           <div class="rolechips"><For each={props.me?.roles ?? session()!.roles}>{(r) => <span class="rolechip on">{ROLE_LABELS[r] ?? r}</span>}</For></div>
@@ -129,54 +131,124 @@ function AccountMenu(props: { me: Me | undefined; onLogout: () => void }) {
   );
 }
 
+/** Cloche : alertes temps réel (non lues = arrivées depuis la dernière ouverture), lien vers le journal. */
+function Bell() {
+  const { alerts } = liveAlerts();
+  const [open, setOpen] = createSignal(false);
+  const [seen, setSeen] = stored("watchstore.alerts.seen", 0);
+  const time = (a: { detected_at: string }) => new Date(a.detected_at).getTime();
+  const important = () => alerts().filter((a) => a.severity !== "info");
+  const unread = () => important().filter((a) => time(a) > seen()).length;
+  const close = () => { setSeen(Date.now()); setOpen(false); };
+  onMount(() => {
+    const outside = (e: MouseEvent) => { if (open() && !(e.target as HTMLElement).closest(".bell-wrap")) close(); };
+    document.addEventListener("click", outside);
+    onCleanup(() => document.removeEventListener("click", outside));
+  });
+  return (
+    <div class="anchor bell-wrap">
+      <button class="icon bell tip-below" onClick={() => (open() ? close() : setOpen(true))} aria-expanded={open()} aria-haspopup="dialog"
+        aria-label={`Notifications${unread() ? ` : ${unread()} non lues` : ""}`} data-tip={open() ? undefined : "Alertes temps réel : rupture, fraude, entrepôts"}>
+        {svg("M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0")}
+        <Show when={unread()}><span class="count">{unread() > 99 ? "99+" : unread()}</span></Show>
+      </button>
+      <Show when={open()}>
+        <div class="popover" role="dialog" aria-label="Notifications">
+          <header><b>Notifications</b><Show when={unread()}><button class="ghost" onClick={() => setSeen(Date.now())}>Tout marquer lu</button></Show></header>
+          <ul class="notif-list">
+            <For each={important().slice(0, 20)} fallback={<li class="empty">Aucune alerte pour l'instant.</li>}>{(a) =>
+              <li class={`${a.severity} ${time(a) > seen() ? "unread" : ""}`}>
+                <span class="dot" />
+                <span><b>{ALERT_TYPE[a.alert_type] ?? a.alert_type}</b>{a.message}</span>
+                <time title={dateTime(a.detected_at)}>{ago(a.detected_at)}</time>
+              </li>}</For>
+          </ul>
+          <footer><A href="/" onClick={close}>Voir le journal des alertes</A></footer>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 function Shell(props: { children: JSX.Element }) {
   const location = useLocation();
   const { counts } = todo();
   const { latest, dismiss, muted, toggleMute } = liveAlerts();
   const [me] = createResource(async () => (await authApi.GET("/auth/me")).data as unknown as Me);
   const [palette, setPalette] = createSignal(false);
+  const [rail, setRail] = stored("watchstore.sidebar.rail", false);
+  const [closedGroups, setClosedGroups] = stored<string[]>("watchstore.sidebar.closed", []);
+  const [drawer, setDrawer] = createSignal(false);
+  const routing = useIsRouting();   // vrai pendant le chargement d'une page (code découpé par onglet)
   const sections = () => SECTIONS.map((s) => ({ ...s, tabs: s.tabs.filter((t) => hasRole(...t.roles)) })).filter((s) => s.tabs.length);
   const flat = () => sections().flatMap((s) => s.tabs.map((t) => ({ path: t.path, label: t.label, section: s.title })));
   const current = () => flat().find((t) => t.path === location.pathname) ?? flat()[0];
+  // Accordéon : une section reste ouverte si elle contient la page affichée ; le choix est mémorisé
+  const isOpen = (s: { title: string; tabs: { path: string }[] }) => !closedGroups().includes(s.title) || s.tabs.some((t) => t.path === location.pathname);
+  const toggleGroup = (title: string) =>
+    setClosedGroups(closedGroups().includes(title) ? closedGroups().filter((t) => t !== title) : [...closedGroups(), title]);
+  const name = () => me()?.display_name ?? ROLE_LABELS[session()!.roles[0]!] ?? "Compte";
   const signOut = () => { resetTodo(); resetAlerts(); logout(); };
   onMount(() => {
-    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); } };
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }
+      if (e.key === "Escape") setDrawer(false);
+    };
     window.addEventListener("keydown", key);
     onCleanup(() => window.removeEventListener("keydown", key));
   });
   return (
-    <div class="shell">
-      <aside class="sidebar">
-        <span class="brand">WATCHSTORE<i>//</i>OPS</span>
-        <nav aria-label="Navigation principale">
+    <div class="shell" classList={{ rail: rail(), drawer: drawer() }}>
+      <div class="backdrop" onClick={() => setDrawer(false)} aria-hidden="true" />
+      <aside class="sidebar" aria-label="Navigation">
+        <div class="sb-head">
+          <A href="/" class="brand" onClick={() => setDrawer(false)}><Logo /><span>WatchStore</span></A>
+          <button class="sb-btn sb-collapse tip-right" onClick={() => setRail(!rail())} aria-label={rail() ? "Déplier le menu" : "Replier le menu"}
+            data-tip={rail() ? "Déplier le menu" : "Replier le menu"}>
+            {svg(rail() ? "m13 17 5-5-5-5M6 17l5-5-5-5" : "m11 17-5-5 5-5M18 17l-5-5 5-5", 14)}
+          </button>
+        </div>
+        <nav class="sb-nav" aria-label="Navigation principale">
           <For each={sections()}>{(s) =>
-            <div class="navgroup">
-              <span class="navtitle">{s.title}</span>
-              <For each={s.tabs}>{(t) =>
-                <A href={t.path} end={t.path === "/"} activeClass="active">
-                  {t.icon()}<span>{t.label}</span>
-                  <Show when={t.badge && counts() && t.badge(counts()!) > 0}>
-                    <b class={`pill ${t.tone ?? ""}`}>{t.badge!(counts()!)}</b>
-                  </Show>
-                </A>}</For>
+            <div>
+              <button class="sb-group-btn" aria-expanded={isOpen(s)} onClick={() => toggleGroup(s.title)}>
+                <span>{s.title}</span>{svg("m6 9 6 6 6-6", 12)}
+              </button>
+              <div class="sb-items" classList={{ closed: !isOpen(s) }}>
+                <div>
+                  <For each={s.tabs}>{(t) =>
+                    <A href={t.path} end={t.path === "/"} class="sb-link tip-right" activeClass="active" data-tip={t.label}
+                      onClick={() => setDrawer(false)} tabindex={isOpen(s) || rail() ? 0 : -1}>
+                      {t.icon()}<span class="sb-label">{t.label}</span>
+                      <Show when={t.badge && counts() && t.badge(counts()!) > 0}>
+                        <b class={`pill ${t.tone ?? ""}`} title={t.badgeHelp}>{t.badge!(counts()!)}</b>
+                      </Show>
+                    </A>}</For>
+                </div>
+              </div>
             </div>}</For>
         </nav>
-        <div class="me">
-          <span class="avatar">{initials(me()?.display_name ?? ROLE_LABELS[session()!.roles[0]!] ?? "?")}</span>
-          <span class="who"><b>{me()?.display_name ?? ROLE_LABELS[session()!.roles[0]!]}</b><small>{session()!.roles.map((r) => ROLE_LABELS[r] ?? r).join(" · ")}</small></span>
+        <div class="sb-foot">
+          <span class="avatar">{initials(name())}</span>
+          <span class="who"><b>{name()}</b><small>{session()!.roles.map((r) => ROLE_LABELS[r] ?? r).join(" · ")}</small></span>
+          <button class="ghost-icon tip-right" onClick={signOut} aria-label="Se déconnecter" data-tip="Se déconnecter">{svg("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10", 16)}</button>
         </div>
       </aside>
       <div class="content">
         <header class="topbar">
+          <button class="icon burger" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu" aria-expanded={drawer()}>{svg("M4 7h16M4 12h16M4 17h16")}</button>
           <nav class="crumbs" aria-label="Fil d'Ariane"><span>{current()?.section}</span><span aria-hidden="true">›</span><b>{current()?.label}</b></nav>
-          <button class="search" onClick={() => setPalette(true)}>
-            {svg("M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4.5 4.5", 16)}Aller à…<kbd>Ctrl K</kbd>
+          <button class="search" onClick={() => setPalette(true)} aria-label="Aller à un écran (Ctrl K)">
+            {svg("M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4.5 4.5", 16)}<span>Aller à…</span><kbd>Ctrl K</kbd>
           </button>
-          <span class="live">LIVE</span>
-          <Clock />
-          <button class="icon" onClick={toggleMute} aria-pressed={!muted()} aria-label={muted() ? "Activer le son des alertes" : "Couper le son des alertes"}
-            title={muted() ? "Son des alertes coupé" : "Son des alertes activé"}>{svg(muted() ? SOUND_OFF : SOUND_ON)}</button>
+          <span class="live tip-below" data-tip="Les alertes arrivent en direct (Server-Sent Events)">LIVE</span>
+          <span class="clock"><Clock /></span>
+          <button class="icon tip-below" onClick={toggleMute} aria-pressed={!muted()} aria-label={muted() ? "Activer le son des alertes" : "Couper le son des alertes"}
+            data-tip={muted() ? "Son des alertes coupé : cliquer pour l'activer" : "Son des alertes activé : cliquer pour le couper"}>{svg(muted() ? SOUND_OFF : SOUND_ON)}</button>
+          <ThemeButton />
+          <Bell />
           <AccountMenu me={me()} onLogout={signOut} />
+          <Show when={routing()}><span class="route-progress" role="progressbar" aria-label="Chargement de la page" /></Show>
         </header>
         <main>{props.children}</main>
       </div>
