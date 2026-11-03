@@ -71,7 +71,8 @@ class OrderSaga:
         try:                                                                    # étape 4
             p = await self.payments.request("POST", "/v1/payments", idempotent=True,
                                             headers={"Idempotency-Key": f"pay-{oid}"},
-                                            json={"order_id": str(oid), "amount_cents": total, **req.payment.model_dump(mode="json")})
+                                            json={"order_id": str(oid), "amount_cents": total, "customer_id": str(req.customer_id),
+                                                  **req.payment.model_dump(mode="json", exclude_none=True)})
         except ApiError as e:
             await self._compensate(oid, reservation_id, "payment_unavailable", e.status, error=_error(e.code, e.message))
             raise

@@ -1,0 +1,37 @@
+# Service shop (Python / FastAPI) : API publique de la boutique, appelée par storefront (nginx, /api). Pas de route Traefik :
+# le navigateur n'atteint jamais les API internes. Créé depuis docker/templates ; inclus par compose.yaml à la racine.
+# Chemins relatifs à la racine du dépôt (project_directory: . dans l'inclusion).
+x-logging: &logging
+  driver: fluentd
+  options: { fluentd-address: "localhost:${FLUENT_BIT_PORT:-24224}", fluentd-async: "true", tag: "docker.{{.Name}}" }
+
+services:
+  shop:
+    build:
+      context: .
+      dockerfile: docker/images/python/Dockerfile
+      args: { SERVICE_DIR: services/shop, PYTHON_VERSION: "${PYTHON_VERSION}", PHP_FRANKENPHP_VERSION: "${PHP_FRANKENPHP_VERSION}" }
+    image: watchstore/shop:dev
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      fluent-bit: { condition: service_started }
+      orders: { condition: service_started }
+      postgres: { condition: service_healthy }
+    environment:
+      SERVICE_NAME: shop
+      LOG_LEVEL: ${LOG_LEVEL}
+      TZ: ${TZ}
+      DATABASE_URL: postgresql://svc_shop:${SHOP_DB_PWD}@postgres:5432/${POSTGRES_DB}
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public.pem
+      OTLP_ENDPOINT: ${OTLP_ENDPOINT}
+      AUTH_URL: ${AUTH_URL}
+      SVC_API_KEY: ${SVC_WEB_API_KEY}            # compte technique svc-web, gardé côté serveur
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}   # vide = paiement simulé
+    volumes:
+      - ./secrets/jwt_public.pem:/run/secrets/jwt_public.pem:ro
+    labels:
+      watchstore.language: python
+      # Prometheus découvre le service grâce à ces labels
+      prometheus.scrape: "true"
+      prometheus.port: "8000"

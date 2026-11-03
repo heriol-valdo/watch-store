@@ -1,0 +1,43 @@
+import { useParams, useSearchParams } from "@solidjs/router";
+import { createResource, For, Show } from "solid-js";
+import { api } from "../api";
+import { CATEGORIES } from "../format";
+import { CardSkeletons, ProductCard } from "../ProductCard";
+
+const SORTS = [["nouveautes", "Nouveautés"], ["prix-croissant", "Prix croissant"], ["prix-decroissant", "Prix décroissant"], ["nom", "Nom (A à Z)"]] as const;
+
+export default function Listing() {
+  const params = useParams();
+  const [query, setQuery] = useSearchParams();
+  const cat = () => CATEGORIES.find((c) => c.id === params.category);
+  const [list] = createResource(() => ({ category: cat()?.api, search: (query.q as string) || undefined, sort: (query.tri as string) || "nouveautes" }), api.products);
+  return (
+    <section class="section">
+      <nav class="crumbs" aria-label="Fil d'Ariane"><a href="/">Accueil</a> / <span>{cat()?.label ?? "Toutes les montres"}</span></nav>
+      <header class="listing-head">
+        <div>
+          <h1>{query.q ? `« ${query.q} »` : cat()?.label ?? "Toutes les montres"}</h1>
+          <p class="muted">{cat()?.blurb ?? "Notre sélection complète, livrée gratuitement."}</p>
+        </div>
+        <label class="sort" title="Changer l'ordre des montres">
+          <span>Trier par</span>
+          <select value={(query.tri as string) || "nouveautes"} onChange={(e) => setQuery({ tri: e.currentTarget.value })}>
+            <For each={SORTS}>{([v, l]) => <option value={v}>{l}</option>}</For>
+          </select>
+        </label>
+      </header>
+      <div class="chips" role="group" aria-label="Catégorie">
+        <a href="/montres" class={!cat() ? "on" : ""} title="Toutes les catégories">Toutes</a>
+        <For each={CATEGORIES}>{(c) => <a href={`/montres/${c.id}`} class={cat()?.id === c.id ? "on" : ""} title={c.blurb}>{c.label}</a>}</For>
+      </div>
+      <p class="count muted" aria-live="polite">{list.loading ? "Chargement…" : `${list()?.items.length ?? 0} montre${(list()?.items.length ?? 0) > 1 ? "s" : ""}`}</p>
+      <div class="grid">
+        <Show when={!list.loading} fallback={<CardSkeletons n={8} />}>
+          <Show when={!list.error} fallback={<p class="muted">Le catalogue est momentanément indisponible. Réessayez dans un instant.</p>}>
+            <For each={list()?.items} fallback={<p class="muted">Aucune montre ne correspond à votre recherche.</p>}>{(p) => <ProductCard p={p} />}</For>
+          </Show>
+        </Show>
+      </div>
+    </section>
+  );
+}

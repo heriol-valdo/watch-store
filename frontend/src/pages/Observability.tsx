@@ -2,7 +2,7 @@ import { createResource, createSignal, For, onCleanup, onMount, Show } from "sol
 import { dashboardApi, logsApi } from "../api/client";
 import { ago, dateTime } from "../lib/format";
 import { DataTable, ICON, IconAction, Person, Pill } from "../components/DataTable";
-import { Loading } from "../components/Loader";
+import { Loading, Hint } from "../components/Loader";
 
 type Health = { target: string; job: string; service: string; language: string | null; status: "ok" | "degraded" };
 type Line = { ts: string; service?: string; language?: string; level?: string; line: string };
@@ -38,7 +38,7 @@ export default function Observability() {
     <section>
       <header class="pagehead">
         <div>
-          <h2>Observabilité</h2>
+          <h2>Observabilité <Hint text="Santé des services (Prometheus), recherche dans les logs (Loki) et journal d'audit chaîné." below /></h2>
           <p>Santé des services (Prometheus), recherche dans les logs de tout le système (Loki) et journal d'audit chaîné. Consoles : onglet Outils.</p>
         </div>
       </header>
@@ -61,7 +61,7 @@ export default function Observability() {
         ]}
       />
 
-      <h3>Logs de tout le système</h3>
+      <h3>Logs de tout le système <Hint text="Recherche dans Loki : filtrez par service, niveau, texte ou trace_id pour suivre une requête." /></h3>
       <form class="card logfilters" onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
@@ -84,7 +84,7 @@ export default function Observability() {
             <button type="button" onClick={() => setFilters({ trace_id: t() })}>suivre la requête</button>}</Show>
         </div>}</For></div>
 
-      <h3>Journal d'audit <button onClick={checkChain}>Vérifier l'intégrité</button> <Show when={integrity()}><span class="badge">{integrity()}</span></Show></h3>
+      <h3>Journal d'audit <Hint text="Événements de sécurité chaînés par empreinte : toute modification après coup casse la chaîne." /><button onClick={checkChain} title="Recalcule la chaîne d'empreintes pour vérifier qu'aucune ligne n'a été modifiée">Vérifier l'intégrité</button> <Show when={integrity()}><span class="badge">{integrity()}</span></Show></h3>
       <DataTable
         rows={audit()}
         loading={audit.loading}

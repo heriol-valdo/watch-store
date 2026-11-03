@@ -2,7 +2,7 @@ import { createResource, createSignal, For, Show } from "solid-js";
 import { gql } from "../api/client";
 import { RoleGuard } from "../components/RoleGuard";
 import { ProductForm } from "../components/ProductForm";
-import { Empty, pending, SkeletonCards } from "../components/Loader";
+import { Empty, pending, SkeletonCards, Hint } from "../components/Loader";
 import { euros } from "../lib/format";
 
 type Product = {
@@ -37,7 +37,7 @@ export default function Catalog() {
 
   return (
     <section>
-      <h2>Catalogue <span class="attrs mono">{pending(data) ? "chargement…" : `${products().length} montres actives`}</span>
+      <h2>Catalogue <Hint text="Montres actives du site (service Catalogue, GraphQL sur MongoDB). Le stock affiché est la somme de tous les entrepôts." below /><span class="attrs mono">{pending(data) ? "chargement…" : `${products().length} montres actives`}</span>
         <RoleGuard roles={["admin", "catalog_manager"]}>
           <button style={{ "margin-left": "auto" }} onClick={() => setEditing("new")}>+ Nouvelle montre</button>
         </RoleGuard>

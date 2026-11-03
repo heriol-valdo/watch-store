@@ -1,6 +1,7 @@
 """Service Dashboard (Python / FastAPI). Lit ce que Flink a calculé (schéma analytics) : il n'écrit rien.
 Contrat : contracts/openapi/dashboard.v1.yaml."""
 import asyncio
+from datetime import timedelta
 import json
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,8 @@ class Settings(BaseServiceSettings):
     kafka_connect_url: str = "http://kafka-connect:8083"
     flink_url: str = "http://flink-jobmanager:8081"
     ofelia_config: str = "/config/ofelia.ini"
+    # Un client visé par une alerte de fraude critique est bloqué ce nombre de minutes (lu par la boutique)
+    fraud_block_minutes: int = 30
 
 
 settings = Settings()
@@ -71,6 +74,19 @@ async def hourly(day_offset: int = 0):
         "AND window_start < date_trunc('day', now()) - make_interval(days => $1) + interval '1 day' "
         "GROUP BY 1 ORDER BY 1", max(0, min(day_offset, 30)))
     return [dict(r) for r in rows]
+
+
+@app.get("/v1/fraud/customers/{customer_id}", dependencies=[require_role("admin", "service_account", scope="fraud:read")])
+async def fraud_status(customer_id: str):
+    """État de fraude d'un client (alertes fraud_* du job Flink FraudDetectionJob, sujet = customer_id).
+    blocked = au moins une alerte critique récente : la boutique refuse alors le paiement sans appeler la Saga."""
+    rows = await app.state.pool.fetch(
+        "SELECT alert_type, severity, message, detected_at FROM alerts WHERE subject_id = $1 AND alert_type LIKE 'fraud\_%' "
+        "AND detected_at > now() - make_interval(mins => $2) ORDER BY detected_at DESC LIMIT 20",
+        customer_id, settings.fraud_block_minutes)
+    critical = [r for r in rows if r["severity"] == "critical"]
+    until = (critical[0]["detected_at"] + timedelta(minutes=settings.fraud_block_minutes)) if critical else None
+    return {"customer_id": customer_id, "blocked": bool(critical), "blocked_until": until, "alerts": [dict(r) for r in rows]}
 
 
 @app.get("/v1/dashboard/alerts", dependencies=[require_role(*ALL_READERS)])

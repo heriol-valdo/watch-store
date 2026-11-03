@@ -19,5 +19,7 @@ export const ORDER_STATUS: Record<string, string> = { pending: "en attente", pai
 
 // Types émis par les jobs Flink (streaming/jobs) et niveaux de gravité
 export const ALERT_TYPE: Record<string, string> = { low_stock: "Stock bas", payment_failure_spike: "Pic d'échecs de paiement",
-  abandoned_cart: "Panier abandonné", warehouse_saturation: "Entrepôt saturé" };
+  abandoned_cart: "Panier abandonné", warehouse_saturation: "Entrepôt saturé",
+  fraud_repeated_refusals: "Fraude : refus répétés", fraud_multiple_cards: "Fraude : cartes multiples",
+  fraud_abnormal_amount: "Fraude : montant anormal", fraud_order_burst: "Fraude : rafale de commandes" };
 export const SEVERITY: Record<string, string> = { critical: "Critique", warning: "Attention", info: "Info" };

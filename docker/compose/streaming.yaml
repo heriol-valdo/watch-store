@@ -14,6 +14,7 @@ x-flink-env: &flink-env
     com.watchstore.streaming.jobs.AbandonedCartJob
     com.watchstore.streaming.jobs.WarehouseFillJob
     com.watchstore.streaming.jobs.OrderPeakJob
+    com.watchstore.streaming.jobs.FraudDetectionJob
   ANALYTICS_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=analytics
   FLINK_PROPERTIES: |
     jobmanager.rpc.address: flink-jobmanager

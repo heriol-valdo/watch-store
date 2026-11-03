@@ -2,7 +2,7 @@ import { createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi } from "../api/client";
 import { ago, int } from "../lib/format";
 import { DataTable, Person, Pill } from "../components/DataTable";
-import { Empty, pending } from "../components/Loader";
+import { Empty, pending, Hint } from "../components/Loader";
 
 type Pipeline = {
   services: { service: string; language: string | null; up: boolean; rps: number; error_ratio: number }[];
@@ -40,7 +40,7 @@ export default function Flow() {
     <section class="flow">
       <header class="pagehead">
         <div>
-          <h2>Flux & orchestration</h2>
+          <h2>Flux & orchestration <Hint text="Le trajet d'une donnée en direct : de l'API à Kafka, puis Flink et le lake. Rafraîchi toutes les 5 s." below /></h2>
           <p>Le chemin des données en direct : une commande passe par l'API, l'outbox est capturée par Debezium, Kafka la distribue, Flink en tire les indicateurs et le lake la garde.</p>
           <span class="updated">Instantané toutes les 5 s<Show when={p()}> · {apiRps().toFixed(1)} req/s sur les API · {busRate().toFixed(1)} msg/s sur Kafka</Show></span>
         </div>
@@ -51,13 +51,13 @@ export default function Flow() {
 
       <div class="pipeline">
         <div class="stage">
-          <span class="stagehead">1 · API</span>
+          <span class="stagehead" title="Requêtes par seconde reçues par chaque API, et taux d'erreur">1 · API</span>
           <For each={api()} fallback={<Empty loading={pending(p)}>Aucune donnée.</Empty>}>{(s) =>
             <div class={`node ${s.up ? "" : "down"}`}><b>{s.service}</b><small>{s.rps.toFixed(1)} req/s{s.error_ratio > 0.01 ? ` · ${(100 * s.error_ratio).toFixed(1)} % err.` : ""}</small></div>}</For>
         </div>
         <div class={`pipe ${apiRps() > 0 ? "on" : ""}`} aria-hidden="true"><span>outbox</span></div>
         <div class="stage">
-          <span class="stagehead">2 · Capture (Debezium)</span>
+          <span class="stagehead" title="Debezium lit le WAL PostgreSQL (tables outbox) et le change stream MongoDB, puis publie dans Kafka">2 · Capture (Debezium)</span>
           <For each={p()?.connectors ?? []} fallback={<Empty loading={pending(p)}>Kafka Connect injoignable.</Empty>}>{(c) =>
             <div class={`node ${c.state === "RUNNING" && c.tasks.every((t) => t === "RUNNING") ? "" : "down"}`}>
               <b>{c.name.replace(/^watchstore-/, "")}</b><small>{c.state.toLowerCase()} · {c.tasks.length} tâche{c.tasks.length > 1 ? "s" : ""}</small></div>}</For>
@@ -65,7 +65,7 @@ export default function Flow() {
         </div>
         <div class={`pipe ${busRate() > 0 ? "on" : ""}`} aria-hidden="true"><span>publie</span></div>
         <div class="stage wide">
-          <span class="stagehead">3 · Kafka</span>
+          <span class="stagehead" title="Débit de chaque topic Kafka (messages par seconde) et nombre total de messages">3 · Kafka</span>
           <For each={topics()} fallback={<Empty loading={pending(p)}>Aucun topic (exporteur Kafka arrêté ?).</Empty>}>{(t) =>
             <div class="topic">
               <div><b>{short(t.topic)}</b><small>{t.per_second.toFixed(1)}/s · {int(t.messages)}</small></div>
@@ -75,7 +75,7 @@ export default function Flow() {
         </div>
         <div class={`pipe ${busRate() > 0 ? "on" : ""}`} aria-hidden="true"><span>consomme</span></div>
         <div class="stage">
-          <span class="stagehead">4 · Traitement</span>
+          <span class="stagehead" title="Jobs Flink (KPI, alertes, fraude) et ingestion Spark dans le lake">4 · Traitement</span>
           <For each={p()?.flink ?? []} fallback={<Empty loading={pending(p)}>Flink injoignable.</Empty>}>{(j) =>
             <div class={`node ${j.state === "RUNNING" ? "" : "down"}`}>
               <b>{j.name}</b><small>{FLINK_READS[j.name] ? `lit ${FLINK_READS[j.name]} · ` : ""}{j.state === "RUNNING" ? `${j.checkpoints} checkpoints` : j.state.toLowerCase()}{j.checkpoint_failures ? ` · ${j.checkpoint_failures} échecs` : ""}</small></div>}</For>
@@ -83,7 +83,7 @@ export default function Flow() {
         </div>
         <div class={`pipe ${flinkOk() > 0 ? "on" : ""}`} aria-hidden="true"><span>écrit</span></div>
         <div class="stage">
-          <span class="stagehead">5 · Lecture</span>
+          <span class="stagehead" title="Où les résultats sont lus : schéma analytics, service Dashboard, lake Delta">5 · Lecture</span>
           <div class="node"><b>analytics</b><small>KPI · alertes · entrepôts</small></div>
           <div class="node"><b>dashboard</b><small>REST + SSE → console</small></div>
           <div class="node"><b>lake Delta</b><small>raw → staging → curated → consumption</small></div>
@@ -92,7 +92,7 @@ export default function Flow() {
 
       <div class="bento">
         <article class="card">
-          <h3>Retard des consommateurs <span class="label">{int(lag())} messages en attente</span></h3>
+          <h3>Retard des consommateurs <Hint text="Messages publiés mais pas encore lus par chaque groupe. Un retard qui grossit signale un job bloqué." /><span class="label">{int(lag())} messages en attente</span></h3>
           <DataTable
             rows={p()?.consumers}
             rowKey={(c) => `${c.group}/${c.topic}`}
@@ -109,7 +109,7 @@ export default function Flow() {
         </article>
 
         <article class="card span2">
-          <h3>Jobs du lake <span class="label">planifiés par Ofelia (cron)</span></h3>
+          <h3>Jobs du lake <Hint text="Jobs PySpark planifiés : raw vers staging, curated puis consumption." /><span class="label">planifiés par Ofelia (cron)</span></h3>
           <DataTable
             rows={p()?.lake}
             rowKey={(j) => j.job}
@@ -130,7 +130,7 @@ export default function Flow() {
         </article>
 
         <article class="card full">
-          <h3>Santé des services <span class="label">{(p()?.services ?? []).filter((s) => s.up).length} / {(p()?.services ?? []).length} répondent</span></h3>
+          <h3>Santé des services <Hint text="Services qui répondent à Prometheus." /><span class="label">{(p()?.services ?? []).filter((s) => s.up).length} / {(p()?.services ?? []).length} répondent</span></h3>
           <div class="tiles">
             <For each={[...api(), ...infra()]}>{(s) =>
               <div class={`tile ${s.up && s.error_ratio <= 0.01 ? "" : "degraded"}`}>

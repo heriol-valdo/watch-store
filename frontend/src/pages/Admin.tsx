@@ -78,17 +78,17 @@ export default function Admin() {
     <section class="admin">
       <header class="pagehead">
         <div>
-          <h2>Comptes & accès</h2>
+          <h2>Comptes & accès <Hint text="Créer et gérer les comptes de la console, leurs rôles, les comptes techniques des services et les accès refusés." below /></h2>
           <p>Qui peut se connecter, avec quels rôles, et ce que chaque rôle a le droit de faire. Chaque action est inscrite au journal d'audit.</p>
         </div>
         <button onClick={() => { setTab("users"); setCreating(true); }}>+ Nouveau compte</button>
       </header>
 
       <div class="kpis4">
-        <article class="card kpi-card"><h3>Comptes</h3><div class="kpi-value"><b>{stats().total}</b></div><p class="kpi-sub">{stats().active} actifs</p></article>
-        <article class="card kpi-card"><h3>Administrateurs</h3><div class="kpi-value"><b>{stats().admins}</b></div><p class="kpi-sub">comptes actifs avec le rôle admin</p></article>
-        <article class="card kpi-card"><h3>Connectés sur 24 h</h3><div class="kpi-value"><b>{stats().recent}</b></div><p class="kpi-sub">dernière connexion de moins d'un jour</p></article>
-        <article class="card kpi-card"><h3>Accès refusés</h3><div class="kpi-value"><b>{(denials() ?? []).length}</b></div><p class="kpi-sub">401 et 403 récents</p></article>
+        <article class="card kpi-card"><h3>Comptes <Hint text="Nombre total de comptes de la console, actifs ou désactivés." /></h3><div class="kpi-value"><b>{stats().total}</b></div><p class="kpi-sub">{stats().active} actifs</p></article>
+        <article class="card kpi-card"><h3>Administrateurs <Hint text="Comptes actifs ayant le rôle admin (tous les droits)." /></h3><div class="kpi-value"><b>{stats().admins}</b></div><p class="kpi-sub">comptes actifs avec le rôle admin</p></article>
+        <article class="card kpi-card"><h3>Connectés sur 24 h <Hint text="Comptes qui se sont connectés au moins une fois ces dernières 24 heures." /></h3><div class="kpi-value"><b>{stats().recent}</b></div><p class="kpi-sub">dernière connexion de moins d'un jour</p></article>
+        <article class="card kpi-card"><h3>Accès refusés <Hint text="Requêtes rejetées par les API : 401 sans jeton valide, 403 avec un rôle insuffisant." /></h3><div class="kpi-value"><b>{(denials() ?? []).length}</b></div><p class="kpi-sub">401 et 403 récents</p></article>
       </div>
 
       <div class="tabs" role="tablist">
@@ -150,7 +150,7 @@ export default function Admin() {
               <p class="kpi-sub">{r.description}</p><p class="rolecount"><b>{r.active_members}</b> compte{r.active_members > 1 ? "s" : ""} actif{r.active_members > 1 ? "s" : ""}</p></article>}</For>
         </div>
         <div class="card tablebox">
-          <h3>Matrice des permissions <span class="label">L = lire · E = écrire · — = refusé (403)</span></h3>
+          <h3>Matrice des permissions <Hint text="Ce que chaque rôle peut lire ou écrire, API par API (docs/security/rbac_matrix.md)." /><span class="label">L = lire · E = écrire · — = refusé (403)</span></h3>
           <table class="matrix">
             <thead><tr><th>Action (API)</th><For each={["admin", "catalog_manager", "analyst", "logistics", "service_account"]}>{(r) => <th class="num">{ROLE_NAMES[r]}</th>}</For></tr></thead>
             <tbody><For each={MATRIX}>{([action, ...cells]) =>
@@ -215,7 +215,7 @@ function CreateUser(props: { onDone: (text: string | null) => void }) {
       const r = await authApi.POST("/admin/users", { body: { email: String(f.get("email")), display_name: String(f.get("name")), password: pwd(), roles: roles() as never } });
       if (r.error) setError(apiError(r.error)); else props.onDone(`Compte ${f.get("email")} créé`);
     }}>
-      <h3>Nouveau compte</h3>
+      <h3>Nouveau compte <Hint text="Le compte peut se connecter immédiatement avec le mot de passe choisi." /></h3>
       <label>Nom affiché<input name="name" required placeholder="Prénom Nom" /></label>
       <label>E-mail<input name="email" type="email" required placeholder="prenom.nom@watchstore.local" /></label>
       <label>Mot de passe (12 caractères min.) <Hint text="Communiquez-le à la personne : il n'est plus affiché ensuite." />
