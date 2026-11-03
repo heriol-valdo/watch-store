@@ -2,6 +2,7 @@ import { createResource, createSignal, For, Show } from "solid-js";
 import { gql } from "../api/client";
 import { RoleGuard } from "../components/RoleGuard";
 import { ProductForm } from "../components/ProductForm";
+import { Empty, pending, SkeletonCards } from "../components/Loader";
 import { euros } from "../lib/format";
 
 type Product = {
@@ -36,13 +37,13 @@ export default function Catalog() {
 
   return (
     <section>
-      <h2>Catalogue <span class="attrs mono">{products().length} montres actives</span>
+      <h2>Catalogue <span class="attrs mono">{pending(data) ? "chargement…" : `${products().length} montres actives`}</span>
         <RoleGuard roles={["admin", "catalog_manager"]}>
           <button style={{ "margin-left": "auto" }} onClick={() => setEditing("new")}>+ Nouvelle montre</button>
         </RoleGuard>
       </h2>
       <div class="toolbar">
-        <input type="search" aria-label="Rechercher une montre" placeholder="> automatique acier, connectée GPS…" onChange={(e) => setSearch(e.currentTarget.value)} />
+        <input type="search" aria-label="Rechercher une montre" title="Recherche plein texte sur le nom, la marque et la description (Entrée pour lancer)" placeholder="> automatique acier, connectée GPS…" onChange={(e) => setSearch(e.currentTarget.value)} />
         <div class="chips" role="group" aria-label="Catégorie">
           <For each={CATEGORIES}>{([id, label]) =>
             <button aria-pressed={category() === id} onClick={() => setCategory(id)}>{label}</button>}</For>
@@ -51,8 +52,9 @@ export default function Catalog() {
       <Show when={editing()}>
         <ProductForm productId={editing() === "new" ? null : editing()} onDone={() => { setEditing(null); refetch(); }} />
       </Show>
-      <div class="products">
-        <For each={products()} fallback={<p class="empty">Aucune montre ne correspond.</p>}>{(p) => {
+      <div class={`products ${data.loading && !pending(data) ? "dimmed" : ""}`} aria-busy={data.loading}>
+        <Show when={pending(data)}><SkeletonCards count={6} /></Show>
+        <For each={products()} fallback={<Show when={!data.loading}><Empty loading={false}>Aucune montre ne correspond.</Empty></Show>}>{(p) => {
           const promo = p.currentPrice.cents < p.price.cents;
           const low = p.totalAvailable <= LOW_STOCK;
           return (

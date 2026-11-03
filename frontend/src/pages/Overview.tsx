@@ -6,6 +6,7 @@ import { RoleGuard } from "../components/RoleGuard";
 import { hasRole } from "../lib/auth";
 import { liveAlerts } from "../lib/alerts";
 import { todo } from "../lib/todo";
+import { Empty, Hint, pending, SkeletonList } from "../components/Loader";
 import { ago, ALERT_TYPE, euros, int, ORDER_STATUS, pct, SEVERITY } from "../lib/format";
 
 type Hour = { hour: string; orders: number; revenue_cents: number; payment_failures: number };
@@ -55,11 +56,13 @@ function Spark(props: { values: number[]; upTo: number; tone?: string }) {
   );
 }
 
-function Kpi(props: { label: string; value: string; delta: JSX.Element; sub: JSX.Element; spark?: JSX.Element }) {
+function Kpi(props: { label: string; help: string; loading?: boolean; value: string; delta: JSX.Element; sub: JSX.Element; spark?: JSX.Element }) {
   return (
-    <article class="card kpi-card">
-      <h3>{props.label}</h3>
-      <div class="kpi-value"><b>{props.value}</b>{props.delta}</div>
+    <article class="card kpi-card" aria-busy={props.loading}>
+      <h3>{props.label} <Hint text={props.help} /></h3>
+      <Show when={!props.loading} fallback={<span class="skeleton" style={{ width: "60%", height: "34px", "border-radius": "10px" }} />}>
+        <div class="kpi-value"><b>{props.value}</b>{props.delta}</div>
+      </Show>
       <p class="kpi-sub">{props.sub}</p>
       {props.spark}
     </article>
@@ -125,13 +128,13 @@ export default function Overview() {
 
   const todoRows = () => {
     const c = counts();
-    const rows: { label: string; n: number; tone: string; icon: string; href?: string; act?: () => void; show: boolean }[] = [
-      { label: "Alertes critiques (1 h)", n: c?.critical ?? 0, tone: "bad", icon: "M12 3 2 20h20zM12 9v5M12 17h.01", act: () => { setLevel("critical"); document.getElementById("journal")?.scrollIntoView({ behavior: "smooth" }); }, show: true },
-      { label: "Paiements refusés aujourd'hui", n: c?.failedPayments ?? 0, tone: "bad", icon: "M3 7h18v10H3zM3 11h18M7 15h3", href: "/commandes", show: ops },
-      { label: "Commandes en attente", n: c?.pendingOrders ?? 0, tone: "warn", icon: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", href: "/commandes", show: ops },
-      { label: "Produits sous le seuil", n: c?.lowStock ?? 0, tone: "warn", icon: "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10", href: ops ? "/logistique" : undefined, show: true },
-      { label: "Entrepôts proches de saturation", n: c?.saturated ?? 0, tone: "warn", icon: "M3 21V9l9-6 9 6v12M8 21v-6h8v6", href: "/logistique", show: ops },
-      { label: "Services dégradés", n: c?.degraded ?? 0, tone: "warn", icon: "M3 12h4l3-7 4 14 3-7h4", href: "/observabilite", show: hasRole("admin") },
+    const rows: { label: string; help: string; n: number; tone: string; icon: string; href?: string; act?: () => void; show: boolean }[] = [
+      { label: "Alertes critiques (1 h)", help: "Alertes critiques de la dernière heure : affiche le journal filtré.", n: c?.critical ?? 0, tone: "bad", icon: "M12 3 2 20h20zM12 9v5M12 17h.01", act: () => { setLevel("critical"); document.getElementById("journal")?.scrollIntoView({ behavior: "smooth" }); }, show: true },
+      { label: "Paiements refusés aujourd'hui", help: "Commandes en échec de paiement depuis minuit.", n: c?.failedPayments ?? 0, tone: "bad", icon: "M3 7h18v10H3zM3 11h18M7 15h3", href: "/commandes", show: ops },
+      { label: "Commandes en attente", help: "Commandes créées dont la Saga n'est pas encore terminée.", n: c?.pendingOrders ?? 0, tone: "warn", icon: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", href: "/commandes", show: ops },
+      { label: "Produits sous le seuil", help: "Produits à réapprovisionner.", n: c?.lowStock ?? 0, tone: "warn", icon: "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10", href: ops ? "/logistique" : undefined, show: true },
+      { label: "Entrepôts proches de saturation", help: "Entrepôts remplis à plus de 90 %.", n: c?.saturated ?? 0, tone: "warn", icon: "M3 21V9l9-6 9 6v12M8 21v-6h8v6", href: "/logistique", show: ops },
+      { label: "Services dégradés", help: "Services en panne ou ralentis selon Prometheus.", n: c?.degraded ?? 0, tone: "warn", icon: "M3 12h4l3-7 4 14 3-7h4", href: "/observabilite", show: hasRole("admin") },
     ];
     return rows.filter((r) => r.show);
   };
@@ -142,98 +145,109 @@ export default function Overview() {
       <header class="pagehead">
         <div>
           <h2>Vue d'ensemble</h2>
-          <p>Ventes du jour, files à traiter et état de chaque module de la boutique.</p>
-          <span class="updated">Mis à jour à {updated().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · <Freshness seconds={summary()?.data_freshness_seconds} /></span>
+          <p>Ce qui se passe dans la boutique aujourd'hui : les ventes, ce qui demande une action, et l'état de chaque module.</p>
+          <span class="updated">Mis à jour à {updated().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · <Freshness seconds={summary()?.data_freshness_seconds} />
+            <Hint text="Les indicateurs sont calculés par Flink à la minute, avec environ 10 minutes de retard (tolérance accordée aux événements tardifs)." below /></span>
         </div>
         <div class="pageactions">
-          <span class="period">Aujourd'hui <small>vs hier à la même heure</small></span>
-          <button class="icon" onClick={refreshAll} aria-label="Actualiser" title="Actualiser">
+          <span class="period" data-tip="Chaque chiffre est comparé à hier, à la même heure de la journée">Aujourd'hui <small>vs hier à la même heure</small></span>
+          <button class="icon" onClick={refreshAll} aria-label="Actualiser" data-tip="Actualiser maintenant (sinon toutes les 15 s)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg>
           </button>
         </div>
       </header>
 
+      <h3 class="section-title">Ventes du jour</h3>
       <div class="kpis4">
-        <Kpi label="Chiffre d'affaires" value={euros(summary()?.revenue_cents)}
+        <Kpi label="Chiffre d'affaires" help="Somme des commandes payées depuis minuit (TTC)." loading={pending(summary)} value={euros(summary()?.revenue_cents)}
           delta={<Delta now={summary()?.revenue_cents ?? 0} before={prev()?.revenue_cents} />}
           sub={<>vs hier · {euros(prev()?.revenue_cents)} à la même heure</>}
           spark={<Spark values={series().revenue} upTo={hourNow()} />} />
-        <Kpi label="Commandes payées" value={int(summary()?.orders_count)}
+        <Kpi label="Commandes payées" help="Commandes dont le paiement a été accepté par la Saga aujourd'hui." loading={pending(summary)} value={int(summary()?.orders_count)}
           delta={<Delta now={summary()?.orders_count ?? 0} before={prev()?.orders_count} />}
           sub={<>vs hier · {int(prev()?.orders_count)} à la même heure</>}
           spark={<Spark values={series().orders} upTo={hourNow()} />} />
-        <Kpi label="Panier moyen" value={euros(summary()?.avg_basket_cents)}
+        <Kpi label="Panier moyen" help="Chiffre d'affaires divisé par le nombre de commandes payées. Le taux de rupture est la part des produits à 0 en stock." loading={pending(summary)} value={euros(summary()?.avg_basket_cents)}
           delta={<Delta now={summary()?.avg_basket_cents ?? 0} before={prev()?.avg_basket_cents} />}
           sub={<>vs hier · taux de rupture {pct(100 * (summary()?.stockout_rate ?? 0))}</>} />
-        <Kpi label="Paiements refusés" value={int(summary()?.payment_failures)}
+        <Kpi label="Paiements refusés" help="Tentatives de paiement refusées aujourd'hui. Une hausse est une mauvaise nouvelle (fraude possible)." loading={pending(summary)} value={int(summary()?.payment_failures)}
           delta={<Delta now={summary()?.payment_failures ?? 0} before={prev()?.payment_failures} invert />}
           sub={<>{pct(Math.round(refusal() * 10) / 10)} des tentatives aujourd'hui</>}
           spark={<Spark values={series().failures} upTo={hourNow()} tone="bad" />} />
       </div>
 
+      <h3 class="section-title">Activité et priorités</h3>
       <div class="bento">
         <article class="card span2">
-          <h3>Commandes par heure</h3>
+          <h3>Commandes par heure <Hint text="Trait plein : aujourd'hui jusqu'à l'heure actuelle. Pointillés : hier sur toute la journée. Survolez une heure pour le détail." /></h3>
           <p class="cardsub">{int(chart().totalToday)} commandes aujourd'hui · {int(chart().totalBefore)} hier à la même heure</p>
           <div class="legend"><span class="today">Aujourd'hui</span><span class="before">Hier</span></div>
-          <div class="chart">
-            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Commandes par heure : ${chart().totalToday} aujourd'hui, ${chart().totalBefore} hier à la même heure`}>
-              <For each={chart().ticks}>{(v) => <>
-                <line class="grid" x1={L} x2={W - 8} y1={chart().yy(v)} y2={chart().yy(v)} />
-                <text class="axis" x={L - 8} y={chart().yy(v) + 4} text-anchor="end">{int(Math.round(v))}</text>
-              </>}</For>
-              <For each={[0, 3, 6, 9, 12, 15, 18, 21]}>{(h) =>
-                <text class="axis" x={chart().x(h)} y={H - 8} text-anchor="middle">{h} h</text>}</For>
-              <polyline class="before" points={chart().yesterday} />
-              <polyline class="area" points={chart().area} />
-              <polyline class="today" points={chart().today} />
-              <circle class="dot" cx={chart().x(hourNow())} cy={chart().yy(series().orders[hourNow()] ?? 0)} r="5" />
-              <For each={HOURS}>{(h) =>
-                <rect class="hit" x={chart().x(h) - 14} y={T} width="28" height={H - T - B}>
-                  <title>{h} h : {series().orders[h]} commandes aujourd'hui, {series().before[h]} hier</title>
-                </rect>}</For>
-            </svg>
-          </div>
+          <Show when={!pending(today)} fallback={<SkeletonList groups={2} />}>
+            <div class="chart">
+              <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Commandes par heure : ${chart().totalToday} aujourd'hui, ${chart().totalBefore} hier à la même heure`}>
+                <For each={chart().ticks}>{(v) => <>
+                  <line class="grid" x1={L} x2={W - 8} y1={chart().yy(v)} y2={chart().yy(v)} />
+                  <text class="axis" x={L - 8} y={chart().yy(v) + 4} text-anchor="end">{int(Math.round(v))}</text>
+                </>}</For>
+                <For each={[0, 3, 6, 9, 12, 15, 18, 21]}>{(h) =>
+                  <text class="axis" x={chart().x(h)} y={H - 8} text-anchor="middle">{h} h</text>}</For>
+                <polyline class="before" points={chart().yesterday} />
+                <polyline class="area" points={chart().area} />
+                <polyline class="today" points={chart().today} />
+                <circle class="dot" cx={chart().x(hourNow())} cy={chart().yy(series().orders[hourNow()] ?? 0)} r="5" />
+                <For each={HOURS}>{(h) =>
+                  <rect class="hit" x={chart().x(h) - 14} y={T} width="28" height={H - T - B}>
+                    <title>{h} h : {series().orders[h]} commandes aujourd'hui, {series().before[h]} hier</title>
+                  </rect>}</For>
+              </svg>
+            </div>
+          </Show>
         </article>
 
         <article class="card todo">
-          <h3>À traiter</h3>
+          <h3>À traiter <Hint text="Ce qui demande une action maintenant. Cliquez une ligne pour ouvrir l'écran concerné." /></h3>
           <p class="cardsub">{todoTotal()} élément{todoTotal() > 1 ? "s" : ""} en attente</p>
-          <ul>
-            <For each={todoRows()}>{(r) => {
-              const body = <>
-                <span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={r.icon} /></svg></span>
-                <span class="lbl">{r.label}</span>
-                <b class={`pill ${r.n > 0 ? r.tone : ""}`}>{r.n}</b>
-                <span class="chev" aria-hidden="true">›</span>
-              </>;
-              return <li>{r.href ? <A href={r.href}>{body}</A> : <button onClick={r.act}>{body}</button>}</li>;
-            }}</For>
-          </ul>
+          <Show when={!pending(counts)} fallback={<SkeletonList groups={2} />}>
+            <ul>
+              <For each={todoRows()}>{(r) => {
+                const body = <>
+                  <span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={r.icon} /></svg></span>
+                  <span class="lbl">{r.label}</span>
+                  <b class={`pill ${r.n > 0 ? r.tone : ""}`}>{r.n}</b>
+                  <span class="chev" aria-hidden="true">›</span>
+                </>;
+                return <li data-tip={r.help} class="tip-left">{r.href ? <A href={r.href}>{body}</A> : <button onClick={r.act}>{body}</button>}</li>;
+              }}</For>
+            </ul>
+          </Show>
         </article>
+      </div>
 
-        <article class={`card ${ops ? "span2" : "full"}`} id="journal">
-          <h3>Journal des alertes</h3>
-          <div class="chips small" role="group" aria-label="Filtrer par gravité">
-            <button aria-pressed={!level()} onClick={() => setLevel("")}>Toutes</button>
-            <For each={LEVELS}>{(l) => <button aria-pressed={level() === l} class={l} onClick={() => setLevel(l)}><span class="dot" />{SEVERITY[l]}</button>}</For>
-          </div>
-          <ul class="journal">
-            <For each={shown()} fallback={<li class="empty">Aucune alerte{level() ? ` de niveau « ${SEVERITY[level()]} »` : ""} pour l'instant.</li>}>{(a) =>
-              <li class={a.severity}>
-                <span class="lvl">{SEVERITY[a.severity] ?? a.severity}</span>
-                <span class="msg"><b>{ALERT_TYPE[a.alert_type] ?? a.alert_type}</b>{a.message}
-                  <Show when={a.alert_type === "low_stock"}><small>{label(a.subject_id)}</small></Show></span>
-                <time title={new Date(a.detected_at).toLocaleString("fr-FR")}>{ago(a.detected_at, now())}</time>
-              </li>}</For>
-          </ul>
-        </article>
+      <h3 class="section-title">Alertes temps réel</h3>
+      <article class="card" id="journal">
+        <h3>Journal des alertes <Hint text="Détectées par Flink : rupture de stock, pic de refus de paiement, panier abandonné, entrepôt saturé. Les critiques sont sonores." /></h3>
+        <div class="chips small" role="group" aria-label="Filtrer par gravité">
+          <button aria-pressed={!level()} onClick={() => setLevel("")}>Toutes</button>
+          <For each={LEVELS}>{(l) => <button aria-pressed={level() === l} class={l} onClick={() => setLevel(l)}><span class="dot" />{SEVERITY[l]}</button>}</For>
+        </div>
+        <ul class="journal">
+          <For each={shown()} fallback={<li class="empty">Aucune alerte{level() ? ` de niveau « ${SEVERITY[level()]} »` : ""} pour l'instant.</li>}>{(a) =>
+            <li class={a.severity}>
+              <span class="lvl">{SEVERITY[a.severity] ?? a.severity}</span>
+              <span class="msg"><b>{ALERT_TYPE[a.alert_type] ?? a.alert_type}</b>{a.message}
+                <Show when={a.alert_type === "low_stock"}><small>{label(a.subject_id)}</small></Show></span>
+              <time title={new Date(a.detected_at).toLocaleString("fr-FR")}>{ago(a.detected_at, now())}</time>
+            </li>}</For>
+        </ul>
+      </article>
 
+      <h3 class="section-title">Opérations</h3>
+      <div class="bento">
         <RoleGuard roles={["admin", "analyst", "logistics"]}>
           <article class="card">
-            <h3>Dernières commandes <A class="label" href="/commandes">tout voir</A></h3>
+            <h3>Dernières commandes <Hint text="Les 7 commandes les plus récentes, tous statuts confondus." /><A class="label" href="/commandes">tout voir</A></h3>
             <ul class="orders">
-              <For each={orders() ?? []} fallback={<li class="empty">Aucune commande.</li>}>{(o) =>
+              <For each={orders() ?? []} fallback={<Empty as="li" loading={pending(orders)}>Aucune commande.</Empty>}>{(o) =>
                 <li>
                   <span><b class="mono">{o.order_ref}</b><small>{o.customer_name} · {ago(o.created_at, now())}</small></span>
                   <span class="amount">{euros(o.total_cents)}<span class={`status ${o.status}`}>{ORDER_STATUS[o.status] ?? o.status}</span></span>
@@ -243,11 +257,11 @@ export default function Overview() {
         </RoleGuard>
 
         <article class="card">
-          <h3>Stock critique <span class="label">sous le seuil</span></h3>
+          <h3>Stock critique <Hint text="Produits dont le stock disponible est passé sous leur seuil de réapprovisionnement (service Stock)." /><span class="label">sous le seuil</span></h3>
           <ul class="stock">
-            <For each={(lowStock() ?? []).slice(0, 5)} fallback={<li class="empty">Aucun produit sous son seuil.</li>}>{(s) =>
+            <For each={(lowStock() ?? []).slice(0, 5)} fallback={<Empty as="li" loading={pending(lowStock)}>Aucun produit sous son seuil.</Empty>}>{(s) =>
               <li>
-                <span class={`count ${(s.available ?? 0) === 0 ? "low" : ""}`}>{s.available ?? "-"}</span>
+                <span class={`count ${(s.available ?? 0) === 0 ? "low" : ""}`} data-tip="Pièces disponibles">{s.available ?? "-"}</span>
                 <span><b>{label(s.product_id ?? "")}</b><small>{s.product_id} · {s.warehouse_id} · seuil {s.reorder_threshold}</small></span>
               </li>}</For>
           </ul>
@@ -255,9 +269,9 @@ export default function Overview() {
 
         <RoleGuard roles={["admin", "analyst", "logistics"]}>
           <article class="card">
-            <h3>Entrepôts <A class="label" href="/logistique">détail</A></h3>
+            <h3>Entrepôts <Hint text="Taux de remplissage calculé par Flink. Au-delà de 90 %, l'entrepôt est signalé « saturation proche »." /><A class="label" href="/logistique">détail</A></h3>
             <ul class="fill">
-              <For each={fill() ?? []} fallback={<li class="empty">Pas encore de mesure de remplissage.</li>}>{(w) =>
+              <For each={fill() ?? []} fallback={<Empty as="li" loading={pending(fill)}>Pas encore de mesure de remplissage.</Empty>}>{(w) =>
                 <li class={w.status}>
                   <div><b class="mono">{w.warehouse_id}</b><span>{pct(w.fill_pct)}</span></div>
                   <div class="gauge"><div style={{ width: `${Math.min(100, w.fill_pct)}%` }} /></div>
@@ -266,17 +280,19 @@ export default function Overview() {
             </ul>
           </article>
         </RoleGuard>
-
-        <RoleGuard roles={["admin"]}>
-          <article class="card">
-            <h3>Santé des services <span class="label">{(health() ?? []).filter((h) => h.status === "ok").length}/{(health() ?? []).length} OK</span></h3>
-            <ul class="services">
-              <For each={health() ?? []} fallback={<li class="empty">Prometheus ne répond pas (profil obs arrêté ?).</li>}>{(h) =>
-                <li class={h.status}><span class="dot" /><span>{h.service}</span><small>{h.language ?? "infra"}</small></li>}</For>
-            </ul>
-          </article>
-        </RoleGuard>
       </div>
+
+      <RoleGuard roles={["admin"]}>
+        <h3 class="section-title">Plateforme</h3>
+        <article class="card">
+          <h3>Santé des services <Hint text="État de chaque service vu par Prometheus. « Dégradé » : le service ne répond plus ou son disjoncteur est ouvert." />
+            <span class="label">{(health() ?? []).filter((h) => h.status === "ok").length}/{(health() ?? []).length} OK</span></h3>
+          <ul class="services">
+            <For each={health() ?? []} fallback={<Empty as="li" loading={pending(health)}>Prometheus ne répond pas (profil obs arrêté ?).</Empty>}>{(h) =>
+              <li class={h.status}><span class="dot" /><span>{h.service}</span><small>{h.language ?? "infra"}</small></li>}</For>
+          </ul>
+        </article>
+      </RoleGuard>
     </section>
   );
 }

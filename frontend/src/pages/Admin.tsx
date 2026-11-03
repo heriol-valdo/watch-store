@@ -3,6 +3,7 @@ import { apiError, authApi } from "../api/client";
 import { session } from "../lib/auth";
 import { ago, dateTime } from "../lib/format";
 import { DataTable, ICON, IconAction, Person, Pill, Select } from "../components/DataTable";
+import { Hint, pending, SkeletonCards } from "../components/Loader";
 
 type User = { user_id: string; email: string; display_name: string; is_active: boolean; roles: string[]; created_at: string; last_login_at: string | null };
 type RoleRow = { name: string; description: string; active_members: number };
@@ -110,22 +111,23 @@ export default function Admin() {
           searchPlaceholder="Nom ou e-mail…"
           defaultSort={{ key: "name", dir: "asc" }}
           empty="Aucun compte ne correspond."
+          exportName="comptes"
           rowClass={(u) => (u.is_active ? "" : "inactive")}
           filters={<>
             <Select label="Statut" value={statusF()} onChange={setStatusF} options={[["active", "Actifs"], ["inactive", "Désactivés"], ["", "Tous"]]} />
             <Select label="Rôle" value={roleF()} onChange={setRoleF} options={[["", "Rôle : tous"], ...HUMAN_ROLES.map((r) => [r, ROLE_NAMES[r]!] as [string, string])]} />
           </>}
           columns={[
-            { key: "name", label: "Compte", sort: (a, b) => a.display_name.localeCompare(b.display_name),
+            { key: "name", label: "Compte", csv: (u) => `${u.display_name} <${u.email}>`, sort: (a, b) => a.display_name.localeCompare(b.display_name),
               render: (u) => <Person name={`${u.display_name}${u.user_id === me() ? " (vous)" : ""}`} sub={u.email} /> },
-            { key: "status", label: "Statut", sort: (a, b) => Number(b.is_active) - Number(a.is_active),
+            { key: "status", label: "Statut", help: "Un compte désactivé ne peut plus se connecter ; ses sessions sont fermées.", csv: (u) => (u.is_active ? "Actif" : "Désactivé"), sort: (a, b) => Number(b.is_active) - Number(a.is_active),
               render: (u) => <Pill tone={u.is_active ? "ok" : "muted"}>{u.is_active ? "Actif" : "Désactivé"}</Pill> },
-            { key: "roles", label: "Rôles (cliquer pour donner / retirer)",
+            { key: "roles", label: "Rôles", help: "Cliquez un rôle pour le donner ou le retirer. Chaque API revérifie le rôle dans le jeton.", csv: (u) => u.roles.join(", "),
               render: (u) => <div class="rolechips"><For each={HUMAN_ROLES}>{(r) =>
                 <button class={`rolechip ${u.roles.includes(r) ? "on" : ""}`} aria-pressed={u.roles.includes(r)}
                   disabled={u.user_id === me() && r === "admin"} title={u.user_id === me() && r === "admin" ? "Vous ne pouvez pas retirer votre propre rôle admin" : ""}
                   onClick={() => toggleRole(u, r)}>{ROLE_NAMES[r]}</button>}</For></div> },
-            { key: "login", label: "Dernière connexion", sort: (a, b) => (a.last_login_at ?? "").localeCompare(b.last_login_at ?? ""),
+            { key: "login", label: "Dernière connexion", csv: (u) => (u.last_login_at ? new Date(u.last_login_at).toLocaleString("fr-FR") : "jamais"), sort: (a, b) => (a.last_login_at ?? "").localeCompare(b.last_login_at ?? ""),
               render: (u) => <span class="cell2"><b>{u.last_login_at ? ago(u.last_login_at) : "jamais"}</b><small>créé le {new Date(u.created_at).toLocaleDateString("fr-FR")}</small></span> },
           ]}
           actions={(u) => <Show when={confirmDelete() === u.user_id} fallback={<>
@@ -142,6 +144,7 @@ export default function Admin() {
 
       <Show when={tab() === "roles"}>
         <div class="rolecards">
+          <Show when={pending(roles)}><SkeletonCards count={4} /></Show>
           <For each={roles() ?? []}>{(r) =>
             <article class="card"><h3>{ROLE_NAMES[r.name] ?? r.name} <span class="label">{r.name}</span></h3>
               <p class="kpi-sub">{r.description}</p><p class="rolecount"><b>{r.active_members}</b> compte{r.active_members > 1 ? "s" : ""} actif{r.active_members > 1 ? "s" : ""}</p></article>}</For>
@@ -160,14 +163,16 @@ export default function Admin() {
       <Show when={tab() === "clients"}>
         <DataTable
           rows={clients()}
+          loading={clients.loading}
           rowKey={(c) => c.client_id}
           searchText={(c) => `${c.client_id} ${c.allowed_scopes.join(" ")}`}
           searchPlaceholder="Compte ou scope…"
           empty="Aucun compte technique."
+          exportName="comptes-techniques"
           columns={[
-            { key: "id", label: "Compte technique", sort: (a, b) => a.client_id.localeCompare(b.client_id), render: (c) => <Person name={c.client_id} sub="rôle service_account" /> },
+            { key: "id", label: "Compte technique", help: "Compte utilisé par un service pour appeler les autres (OAuth client credentials).", csv: (c) => c.client_id, sort: (a, b) => a.client_id.localeCompare(b.client_id), render: (c) => <Person name={c.client_id} sub="rôle service_account" /> },
             { key: "status", label: "Statut", render: (c) => <Pill tone={c.is_active ? "ok" : "muted"}>{c.is_active ? "Actif" : "Désactivé"}</Pill> },
-            { key: "scopes", label: "Scopes autorisés", render: (c) => <div class="rolechips"><For each={c.allowed_scopes}>{(s) => <span class="tag">{s}</span>}</For></div> },
+            { key: "scopes", label: "Scopes autorisés", help: "Ce que ce service a le droit de faire.", csv: (c) => c.allowed_scopes.join(", "), render: (c) => <div class="rolechips"><For each={c.allowed_scopes}>{(s) => <span class="tag">{s}</span>}</For></div> },
             { key: "created", label: "Créé le", sort: (a, b) => a.created_at.localeCompare(b.created_at), render: (c) => <span class="mono">{new Date(c.created_at).toLocaleDateString("fr-FR")}</span> },
           ]}
         />
@@ -177,16 +182,18 @@ export default function Admin() {
       <Show when={tab() === "denials"}>
         <DataTable
           rows={denials()}
+          loading={denials.loading}
           rowKey={(d) => `${d.occurred_at}${d.path}${d.user_sub}`}
           searchText={(d) => `${d.method} ${d.path} ${emailOf(d.user_sub)} ${d.reason}`}
           searchPlaceholder="Route, compte, motif…"
           defaultSort={{ key: "when", dir: "desc" }}
           empty="Aucun accès refusé enregistré."
+          exportName="acces-refuses"
           columns={[
-            { key: "who", label: "Compte", sort: (a, b) => emailOf(a.user_sub).localeCompare(emailOf(b.user_sub)), render: (d) => <Person name={emailOf(d.user_sub)} sub={d.reason} /> },
-            { key: "code", label: "Code", sort: (a, b) => a.http_code - b.http_code,
+            { key: "who", label: "Compte", csv: (d) => emailOf(d.user_sub), sort: (a, b) => emailOf(a.user_sub).localeCompare(emailOf(b.user_sub)), render: (d) => <Person name={emailOf(d.user_sub)} sub={d.reason} /> },
+            { key: "code", label: "Code", help: "401 : pas de jeton ou jeton invalide. 403 : jeton valide mais rôle insuffisant.", csv: (d) => d.http_code, sort: (a, b) => a.http_code - b.http_code,
               render: (d) => <Pill tone={d.http_code === 403 ? "bad" : "warn"}>{d.http_code === 403 ? "403 interdit" : "401 non authentifié"}</Pill> },
-            { key: "path", label: "Requête", render: (d) => <span class="mono">{d.method} {d.path}</span> },
+            { key: "path", label: "Requête", csv: (d) => `${d.method} ${d.path}`, render: (d) => <span class="mono">{d.method} {d.path}</span> },
             { key: "when", label: "Quand", sort: (a, b) => a.occurred_at.localeCompare(b.occurred_at),
               render: (d) => <span class="cell2"><b>{ago(d.occurred_at)}</b><small>{dateTime(d.occurred_at)}</small></span> },
           ]}
@@ -211,7 +218,7 @@ function CreateUser(props: { onDone: (text: string | null) => void }) {
       <h3>Nouveau compte</h3>
       <label>Nom affiché<input name="name" required placeholder="Prénom Nom" /></label>
       <label>E-mail<input name="email" type="email" required placeholder="prenom.nom@watchstore.local" /></label>
-      <label>Mot de passe (12 caractères min.)
+      <label>Mot de passe (12 caractères min.) <Hint text="Communiquez-le à la personne : il n'est plus affiché ensuite." />
         <span class="inline"><input value={pwd()} onInput={(e) => setPwd(e.currentTarget.value)} minLength={12} required />
           <button type="button" class="ghost" onClick={generate}>Générer</button></span></label>
       <fieldset><legend>Rôles</legend><div class="rolechips">
