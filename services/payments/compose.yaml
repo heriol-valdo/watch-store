@@ -25,6 +25,7 @@ services:
       OTLP_ENDPOINT: ${OTLP_ENDPOINT}
       AUTH_URL: ${AUTH_URL}
       PAYMENT_LIMIT_CENTS: ${PAYMENT_LIMIT_CENTS}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}   # vide = simulation
     volumes:
       - ./secrets/jwt_public.pem:/run/secrets/jwt_public.pem:ro
     labels:

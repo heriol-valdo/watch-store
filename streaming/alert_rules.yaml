@@ -20,3 +20,11 @@ abandoned_cart:
   min_cart_value_cents: 10000              # on n'alerte que pour des paniers significatifs
 warehouse_saturation:
   threshold_pct: 90                         # imposé par le sujet
+fraud:                                     # FraudDetectionJob ; clé = customer_id (payments.v1, boutique)
+  window: 10 minutes                        # glissante, pas d'1 min (ALERT_FRAUD_WINDOW_MIN)
+  max_refusals: 3                           # fraud_repeated_refusals, critique (ALERT_FRAUD_MAX_REFUSALS)
+  max_distinct_cards: 3                     # fraud_multiple_cards, critique : empreintes de carte (ALERT_FRAUD_MAX_CARDS)
+  max_attempts: 6                           # fraud_order_burst, critique : robot (ALERT_FRAUD_MAX_ATTEMPTS)
+  amount_ceiling_cents: 400000              # fraud_abnormal_amount, attention (ALERT_FRAUD_AMOUNT_CEILING_CENTS)
+  amount_factor_vs_customer_avg: 5          # idem, à partir de 3 paiements acceptés (ALERT_FRAUD_AMOUNT_FACTOR)
+  block_minutes: 30                         # une alerte critique bloque le client à la caisse (dashboard FRAUD_BLOCK_MINUTES)

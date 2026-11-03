@@ -24,7 +24,8 @@ CREATE TABLE kpi_windows (
 
 CREATE TABLE alerts (
   alert_id     text PRIMARY KEY,                 -- hash déterministe (type + clé + fenêtre) => pas de doublon
-  alert_type   text NOT NULL CHECK (alert_type IN ('low_stock','payment_failure_spike','order_peak','abandoned_cart','warehouse_saturation')),
+  alert_type   text NOT NULL CHECK (alert_type IN ('low_stock','payment_failure_spike','order_peak','abandoned_cart','warehouse_saturation',
+                 'fraud_repeated_refusals','fraud_multiple_cards','fraud_abnormal_amount','fraud_order_burst')),
   severity     text NOT NULL CHECK (severity IN ('info','warning','critical')),
   subject_id   text NOT NULL,                    -- product_id, warehouse_id, session_id, ou « payments » / « orders » (alertes globales)
   message      text NOT NULL,
@@ -32,6 +33,8 @@ CREATE TABLE alerts (
   detected_at  timestamptz NOT NULL DEFAULT now(),
   acknowledged boolean NOT NULL DEFAULT false
 );
+
+CREATE INDEX idx_alerts_subject ON alerts (subject_id, detected_at DESC);
 
 CREATE TABLE warehouse_fill (
   warehouse_id text NOT NULL,

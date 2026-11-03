@@ -67,15 +67,27 @@ async def create_customer(body: dict):
     return {"customer_id": str(cid)}
 
 
+@app.get("/v1/customers", dependencies=[require_role("admin", "service_account", scope="orders:create")])
+async def find_customer(email: str):
+    """Recherche par e-mail : la boutique rattache les commandes d'un invité ou d'un compte au même client."""
+    row = await app.state.pool.fetchrow(
+        "SELECT customer_id, email, first_name, last_name, country_code, created_at FROM customers WHERE email = $1", email.strip().lower())
+    if row is None:
+        raise ApiError(404, "NOT_FOUND", "Client inconnu")
+    return dict(row)
+
+
 @app.get("/v1/orders", dependencies=[require_role("admin", "analyst", "logistics", "service_account")])
-async def list_orders(status: str | None = None, limit: int = 20, from_: datetime | None = Query(None, alias="from")):
-    # from (contrat) : borne basse de created_at ; sans elle, les 30 derniers jours
+async def list_orders(status: str | None = None, limit: int = 20, from_: datetime | None = Query(None, alias="from"),
+                      customer_id: UUID | None = None):
+    # from (contrat) : borne basse de created_at ; sans elle, les 30 derniers jours (tout l'historique pour un client)
     rows = await app.state.pool.fetch(
         "SELECT o.order_id, o.order_ref, c.first_name || ' ' || c.last_name AS customer_name, o.status, "
         "o.total_cents, o.currency, o.created_at FROM orders o JOIN customers c USING (customer_id) "
-        "WHERE ($1::order_status IS NULL OR o.status = $1::order_status) "
-        "AND o.created_at >= COALESCE($3::timestamptz, now() - interval '30 days') ORDER BY o.created_at DESC LIMIT $2",
-        status, min(limit, 100), from_)
+        "WHERE ($1::order_status IS NULL OR o.status = $1::order_status) AND ($4::uuid IS NULL OR o.customer_id = $4) "
+        "AND o.created_at >= COALESCE($3::timestamptz, CASE WHEN $4::uuid IS NULL THEN now() - interval '30 days' ELSE '-infinity' END) "
+        "ORDER BY o.created_at DESC LIMIT $2",
+        status, min(limit, 100), from_, customer_id)
     return {"items": [dict(r) for r in rows], "next_cursor": None}
 
 

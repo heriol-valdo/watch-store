@@ -10,7 +10,7 @@ from .passwords import hash_secret
 SERVICE_CLIENTS = {   # scopes : docs/security/rbac_matrix.md
     "svc-orders": ("SVC_ORDERS_API_KEY", ["catalog:read", "inventory:reserve", "payments:charge"]),
     "svc-catalog": ("SVC_CATALOG_API_KEY", ["inventory:init", "orders:exists"]),
-    "svc-web": ("SVC_WEB_API_KEY", ["orders:create"]),
+    "svc-web": ("SVC_WEB_API_KEY", ["orders:create", "fraud:read"]),   # site marchand (boutique) et générateur de trafic
 }
 
 

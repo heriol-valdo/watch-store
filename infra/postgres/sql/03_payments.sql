@@ -19,6 +19,10 @@ CREATE TABLE payments (
   status         payment_status NOT NULL,
   refusal_reason text,
   card_last4     char(4),                              -- jamais le numéro complet
+  customer_id    uuid,                                 -- client payeur (règles de fraude par client)
+  card_fingerprint text,                               -- empreinte de la carte, jamais le numéro
+  provider       text NOT NULL DEFAULT 'simulation',   -- simulation | stripe
+  provider_ref   text,                                 -- identifiant du PaymentIntent Stripe
   created_at     timestamptz NOT NULL DEFAULT now(),
   CHECK (status <> 'refused' OR refusal_reason IS NOT NULL)
 );
@@ -39,6 +43,7 @@ GRANT SELECT ON outbox TO svc_cdc;
 
 CREATE INDEX idx_pay_order          ON payments (order_id);
 CREATE INDEX idx_pay_status_created ON payments (status, created_at DESC);
+CREATE INDEX idx_payments_customer ON payments (customer_id, created_at);
 CREATE INDEX idx_outbox_created ON outbox (created_at);
 
 RESET ROLE;

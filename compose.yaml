@@ -31,4 +31,6 @@ include:
   - { path: services/logs/compose.yaml,      project_directory: ., env_file: .env }
   - { path: services/catalog/compose.yaml,   project_directory: ., env_file: .env }
   - { path: frontend/compose.yaml,           project_directory: ., env_file: .env }
+  - { path: storefront/compose.yaml,         project_directory: ., env_file: .env }
+  - { path: services/shop/compose.yaml, project_directory: ., env_file: .env }
   # new-service: insérer ici (ne pas supprimer ce repère, il est utilisé par scripts/new-service.sh)
