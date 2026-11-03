@@ -16,3 +16,8 @@ target/
 .idea/
 .vscode/
 *.log
+
+# Outils d'assistance locaux (jamais versionnés)
+.claude/
+CLAUDE.md
+CLAUDE.local.md

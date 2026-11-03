@@ -3,6 +3,7 @@ import { apiError, ordersApi } from "../api/client";
 import { DataTable, ICON, IconAction, Person, Pill, Select } from "../components/DataTable";
 import { hasRole } from "../lib/auth";
 import { ago, euros, ORDER_STATUS as LABELS } from "../lib/format";
+import { Hint } from "../components/Loader";
 
 type Order = { order_id: string; order_ref: string; customer_name: string; status: string; total_cents: number; created_at: string };
 
@@ -41,7 +42,7 @@ export default function Orders() {
     <section>
       <header class="pagehead">
         <div>
-          <h2>Commandes</h2>
+          <h2>Commandes <Hint text="Toutes les commandes du site. Utilisez les icônes de fin de ligne pour faire avancer la préparation et l'expédition." below /></h2>
           <p>Les commandes du site et leur statut. La Saga gère le paiement ; la logistique fait avancer la préparation et l'expédition.</p>
         </div>
       </header>

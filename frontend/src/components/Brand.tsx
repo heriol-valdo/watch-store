@@ -2,15 +2,28 @@ import { theme, toggleTheme } from "../lib/theme";
 
 const SUN = "M12 3v2M12 19v2M5 5l1.4 1.4M17.6 17.6 19 19M3 12h2M19 12h2M5 19l1.4-1.4M17.6 6.4 19 5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z";
 const MOON = "M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z";
+let uid = 0;
 
-/** Logo : cadran de montre dans un disque émeraude. */
-export const Logo = () => (
-  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="11" fill="var(--accent)" />
-    <circle cx="12" cy="12" r="7" stroke="#fff" stroke-width="1.6" />
-    <path d="M12 8.5V12l2.5 1.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round" />
-  </svg>
-);
+/** Logo : montre stylisée (boîtier, bracelet, couronne, aiguilles) sur un carré émeraude. Même dessin que public/favicon.svg. */
+export const Logo = (props: { size?: number }) => {
+  const id = `logo-g${uid++}`;
+  return (
+    <svg width={props.size ?? 30} height={props.size ?? 30} viewBox="0 0 64 64" role="img" aria-label="WatchStore">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#10b981" />
+          <stop offset="1" stop-color="#047857" />
+        </linearGradient>
+      </defs>
+      <rect x="4" y="4" width="56" height="56" rx="16" fill={`url(#${id})`} />
+      <rect x="25" y="9" width="14" height="7" rx="2" fill="#fff" opacity=".55" />
+      <rect x="25" y="48" width="14" height="7" rx="2" fill="#fff" opacity=".55" />
+      <rect x="47" y="29" width="5" height="6" rx="1.5" fill="#fff" />
+      <circle cx="32" cy="32" r="15" fill="none" stroke="#fff" stroke-width="3.5" />
+      <path d="M32 23v9l6 4" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+};
 
 /** Bascule clair / sombre (en-tête, page de connexion). */
 export function ThemeButton(props: { class?: string }) {

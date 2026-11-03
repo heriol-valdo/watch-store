@@ -1,4 +1,5 @@
 import { createResource, For, onCleanup, onMount, Show } from "solid-js";
+import { Hint } from "../components/Loader";
 
 type Ports = Record<string, string>;
 type Tool = { key: string; name: string; what: string; profile: string; path?: string; login?: string };
@@ -36,7 +37,7 @@ export default function Tools() {
     <section>
       <header class="pagehead">
         <div>
-          <h2>Outils</h2>
+          <h2>Outils <Hint text="Les consoles techniques de la plateforme, en un clic. Un outil grisé dépend d'un profil Docker non lancé." below /></h2>
           <p>Les consoles techniques de la plateforme. Chaque lien s'ouvre dans un nouvel onglet.</p>
           <span class="updated">{status() ? `${up()} / ${TOOLS.length} en ligne` : "vérification…"}</span>
         </div>
