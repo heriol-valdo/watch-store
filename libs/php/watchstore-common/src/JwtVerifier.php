@@ -1,4 +1,14 @@
 <?php
+/**
+ * Vérification des JWT RS256 émis par le service Auth, puis contrôle des rôles et des scopes (ADR-013).
+ *
+ * Entrées : clé publique PEM (secrets/jwt_public.pem monté sous /run/secrets), en-tête Authorization,
+ *           méthode et chemin (pour le journal).
+ * Sorties : un Principal (sub, roles, scopes), ou une AccessDenied 401 ou 403.
+ * Règles, identiques à la bibliothèque Python : signature RS256 et expiration, iss = watchstore-auth,
+ * aud contenant watchstore, présence de sub et roles ; le scope n'est exigé que d'un service_account.
+ * Chaque refus est journalisé (message access_denied, category audit) : il finit dans le journal d'audit.
+ */
 declare(strict_types=1);
 
 namespace WatchStore\Common;

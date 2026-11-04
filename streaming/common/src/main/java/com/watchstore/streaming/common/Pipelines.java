@@ -1,3 +1,17 @@
+/*
+ * Pipelines.java : briques communes de tous les jobs Flink WatchStore (exactly-once de bout en bout, ADR-009).
+ * - environment(ms) : checkpoints EXACTLY_ONCE à l'intervalle donné (pause minimale = moitié). Backend RocksDB,
+ *   stockage s3://watchstore-checkpoints/flink (MinIO) et rétention à l'annulation : FLINK_PROPERTIES de
+ *   docker/compose/streaming.yaml.
+ * - events(...) : source Kafka (KAFKA_BOOTSTRAP, défaut kafka:9092) en read_committed, offsets validés du groupe
+ *   (ou earliest), ParseOrDeadLetter + DLQ <topic>.dlq, watermarks forBoundedOutOfOrderness(retard toléré) sur
+ *   event_time, idleness d'une minute.
+ * - kafkaSink(...) : producteur transactionnel EXACTLY_ONCE (transaction.timeout.ms = 15 min).
+ * - postgres(...) : JdbcSink vers le schéma analytics (ANALYTICS_JDBC_URL, rôle svc_analytics, ANALYTICS_DB_PWD),
+ *   lots de 200 lignes ou 1 s, 3 essais ; l'idempotence vient du SQL ON CONFLICT fourni par chaque job.
+ * - sinkAlerts(...) : analytics.alerts (ON CONFLICT DO NOTHING) + watchstore.alerts.v1 (préfixe <job>-alerts).
+ * - env(clé, défaut) : variable d'environnement (vide = défaut), utilisée pour les seuils ALERT_*.
+ */
 package com.watchstore.streaming.common;
 
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;

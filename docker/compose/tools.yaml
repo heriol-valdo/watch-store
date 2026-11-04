@@ -1,4 +1,9 @@
 # Outils : données de démonstration (automatiques au démarrage) et générateur de trafic (profil demo).
+# seed-auth (socle) : python -m app.seed dans l'image d'auth, comptes <rôle>@watchstore.local et comptes techniques.
+# seed-catalog (socle) : mongoimport de infra/mongo/seed/02_exemples_produits.json (upsert) puis after_import.js.
+# traffic-generator (profil demo, exige stream) : tools/traffic-generator, commandes via Traefik et clickstream Kafka.
+# backup (profil backup) : conteneur ponctuel de make backup-check (tools/backup/backup_restore.sh,
+#   image docker/images/backup) : pg_dump + mongodump vers MinIO, restauration vérifiée dans une base jetable.
 x-logging: &logging
   driver: fluentd
   options: { fluentd-address: "localhost:${FLUENT_BIT_PORT:-24224}", fluentd-async: "true", tag: "docker.{{.Name}}" }

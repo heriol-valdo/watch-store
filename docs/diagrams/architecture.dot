@@ -1,3 +1,11 @@
+// Architecture d'ensemble de WatchStore, en 5 couches : 1. sources (site marchand, transporteur simulé),
+// 2. ingestion et streaming (Debezium, Kafka, Flink, PySpark, Fluent Bit), 3. stockage (PostgreSQL, MongoDB,
+// Redis, Loki, MinIO + Delta Lake), 4. services et API derrière Traefik (Auth, Logs, Catalogue, Commandes, Stock,
+// Paiement, Dashboard), 5. consommateurs (front SolidJS, Grafana, analystes).
+// Flèches : appels de la Saga (prix, réserver/rendre, encaisser), WAL outbox et change stream vers Debezium,
+// upsert des KPI et alertes par Flink, logs vers Loki et audit vers Kafka.
+// Image générée : architecture.png (versionnée). Régénérer après modification :
+//   dot -Tpng -Gdpi=200 docs/diagrams/architecture.dot -o docs/diagrams/architecture.png
 digraph G {
   rankdir=TB; newrank=true; nodesep=0.3; ranksep=0.5; fontname="DejaVu Sans";
   node [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#5B6770"];

@@ -1,4 +1,13 @@
 <?php
+/**
+ * Formateur Monolog : une ligne JSON par log au format commun contracts/logs/log_record.schema.json.
+ *
+ * Entrées : un LogRecord Monolog et le nom du service (argument du constructeur, catalog dans services.yaml).
+ * Sortie : {ts, level, service, language php, category, msg, trace_id} complété par le contexte du log,
+ *          écrit sur la sortie standard par le handler stdout (config/packages/monolog.yaml du service).
+ * category vaut app par défaut (audit pour les refus d'accès de JwtVerifier) ; trace_id vient du span
+ * OpenTelemetry courant. Fluent Bit envoie ensuite tout dans Loki, et les lignes audit dans Kafka.
+ */
 declare(strict_types=1);
 
 namespace WatchStore\Common;

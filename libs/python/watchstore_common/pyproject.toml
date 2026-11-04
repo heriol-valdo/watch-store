@@ -1,3 +1,8 @@
+# Bibliothèque commune des services Python (distribution watchstore-common, paquet watchstore_common, build hatchling).
+# Installée dans l'image docker/images/python (boucle sur libs/python/*/pyproject.toml) et en mode éditable en local
+# (pip install -e libs/python/watchstore_common), ou via [tool.uv.sources] des pyproject des services.
+# Les dépendances ci-dessous (FastAPI, httpx, asyncpg, PyJWT, Prometheus, OpenTelemetry) sont donc fournies à TOUS les
+# services Python : leur requirements.txt n'a pas à les répéter.
 [project]
 name = "watchstore-common"
 version = "1.0.0"

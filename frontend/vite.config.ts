@@ -1,3 +1,11 @@
+/*
+ * Configuration Vite : serveur de développement et build de production de la console.
+ * Plugin vite-plugin-solid : compile le JSX SolidJS (jsxImportSource solid-js dans tsconfig.json).
+ * Dev : `npm run dev` sur http://localhost:5173 ; le proxy envoie /v1 vers la gateway Traefik (localhost:8080),
+ * même chemin qu'en production, donc ni CORS ni URL d'API à configurer (la pile doit tourner : make up).
+ * Build : `vite build` (cible es2022) produit dist/, copié dans l'image Nginx (docker/images/frontend/Dockerfile).
+ * Limite : /tools.json (page Outils) n'est servi que par le Nginx de l'image, pas par Vite en développement.
+ */
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 

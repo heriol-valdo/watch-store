@@ -1,3 +1,13 @@
+"""Configuration du service Commandes (pydantic-settings : chaque champ est lu dans la variable d'environnement de même nom).
+
+Entrées : variables posées par services/orders/compose.yaml depuis .env : CATALOG_URL, INVENTORY_URL, PAYMENTS_URL, AUTH_URL,
+  SVC_CLIENT_ID, SVC_API_KEY, RECONCILE_INTERVAL_S, RECONCILE_PENDING_AFTER_S, RECONCILE_BATCH_SIZE ; DATABASE_URL,
+  JWT_PUBLIC_KEY_PATH, OTLP_ENDPOINT, LOG_LEVEL viennent de BaseServiceSettings (libs/python/watchstore_common).
+Sorties : l'objet Settings utilisé par main.py (trois ResilientClient, ServiceTokenProvider, tâche de réconciliation).
+Règles (ADR-012) : timeouts 0,5 s / 2 s, 2 nouvelles tentatives, disjoncteur ouvert après 5 échecs pendant 15 s,
+  bulkhead de 20 appels simultanés par service appelé ; reconcile_pending_after_s doit dépasser la durée maximale
+  d'une Saga et rester inférieur au TTL de 15 min des réservations du Stock.
+"""
 from watchstore_common.app_factory import BaseServiceSettings
 
 

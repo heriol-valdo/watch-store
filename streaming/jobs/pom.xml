@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Module streaming-jobs : les six jobs Flink (paquet com.watchstore.streaming.jobs) et leurs tests unitaires.
+  Produit target/watchstore-streaming.jar (maven-shade-plugin : connecteurs, Jackson, pilote PostgreSQL et
+  streaming-common embarqués ; signatures META-INF retirées), copié dans /opt/flink/usrlib par l'image Flink
+  et soumis par docker/images/flink/submit-jobs.sh avec « flink run -c <classe> ».
+  Tests : JUnit 5 + harnais d'opérateur Flink (test-jar de flink-streaming-java et flink-runtime) ; mvn -B verify.
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>

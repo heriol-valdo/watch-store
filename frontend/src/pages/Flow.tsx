@@ -1,3 +1,13 @@
+/*
+ * Onglet « Flux & orchestration » (route /flux, rôle admin) : la chaîne de données en direct, de l'API jusqu'au lake.
+ * Lecture : GET /v1/platform/pipeline (service Dashboard : Prometheus, Kafka Connect, Flink), rafraîchie toutes les 5 s.
+ * Cinq étapes : API (req/s, taux d'erreur), capture Debezium (connecteurs), Kafka (débit par topic, DLQ non vides),
+ * traitement (jobs Flink et checkpoints, lake-ingest Spark), lecture (analytics, dashboard, lake Delta).
+ * Tableaux : retard des groupes de consommateurs (vert jusqu'à 100, orange jusqu'à 1000, rouge au-delà),
+ * jobs du lake planifiés par Ofelia (dernier succès, lignes), santé de chaque service.
+ * `unavailable` liste les sources injoignables (profils obs ou stream arrêtés) : les blocs concernés restent vides.
+ * API_SERVICES et FLINK_READS sont des légendes écrites à la main (7 services, jobs de streaming/jobs).
+ */
 import { createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi } from "../api/client";
 import { ago, int } from "../lib/format";

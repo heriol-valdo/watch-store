@@ -1,3 +1,13 @@
+/*
+ * Formulaire de création ou de modification d'une montre (service catalog en PHP, GraphQL via gql()).
+ * Création : mutation createProduct (SKU, marque, catégorie, prix en centimes, attributs, stock initial dans WH-REI).
+ * Modification : lit la fiche (query product) puis updateProduct avec expectedVersion (verrou optimiste :
+ * VERSION_CONFLICT si la fiche a changé entre-temps).
+ * Champs d'attributs par catégorie (AUTOMATIQUE, QUARTZ, CONNECTEE, BRACELET) : reflet écrit à la main de
+ * contracts/catalog/attribute_templates.json ; les listes se saisissent séparées par des virgules.
+ * Erreurs GraphQL (VALIDATION_FAILED, VERSION_CONFLICT, FORBIDDEN...) affichées sous le formulaire ; onDone() referme.
+ * Réservé à admin et catalog_manager (boutons masqués par RoleGuard dans Catalog.tsx, FORBIDDEN côté API).
+ */
 import { createResource, createSignal, For, Show } from "solid-js";
 import { gql } from "../api/client";
 import { Hint } from "./Loader";

@@ -4,6 +4,8 @@
 --   response_body : corps de la première réponse, renvoyé tel quel (avec son code) lors d'un rejeu ;
 --                   NULL = traitement en cours.
 --   idx_idem_order : la Saga met à jour la réponse par order_id à chaque fin de Saga.
+-- Lu et écrit par services/orders (repository.py, table orders.idempotency_keys, rôle svc_orders).
+-- Effet sur les données : fige response_body des clés existantes (commandes déjà finalisées uniquement).
 -- Application : docker compose exec -T postgres psql -U <superutilisateur> -d <base> -v ON_ERROR_STOP=1 \
 --               < infra/postgres/migrations/2026-10-29_orders_idempotency.sql
 -- =====================================================================

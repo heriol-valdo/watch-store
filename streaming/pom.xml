@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Volet 4 : traitement temps réel en Java avec Apache Flink (ADR-008). Projet Maven multi-modules. -->
+<!--
+  POM parent du volet 4 : traitement temps réel en Java 17 avec Apache Flink 1.19 (ADR-008). Projet Maven multi-modules.
+  Modules : common (enveloppe, DLQ, sources et sinks exactly-once) puis jobs (une classe main par job, jar unique).
+  Rôle : épingle les versions (Flink 1.19.1, connecteurs Kafka et JDBC 3.2.0-1.19, Jackson 2.17.2 via son BOM,
+  pilote PostgreSQL 42.7.4, JUnit 5.10.3) et les plugins (surefire, shade) ; flink-streaming-java et flink-clients
+  sont « provided » (fournis par le cluster), les connecteurs sont embarqués dans le jar.
+  Construit par docker/images/flink/Dockerfile (mvn package -DskipTests) et vérifié en CI (cd streaming && mvn -B verify).
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>

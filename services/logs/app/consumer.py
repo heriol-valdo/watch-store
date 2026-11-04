@@ -2,6 +2,12 @@
 
 Un seul consommateur et une seule partition : l'ordre de la chaîne est garanti.
 Offset validé APRÈS l'insertion, insertion idempotente (source_key unique) : rien n'est perdu ni doublé.
+
+Entrée : messages JSON du topic watchstore.audit.v1 (Fluent Bit, lignes de log category=audit), groupe logs-audit,
+isolation read_committed, lecture depuis le début si aucun offset n'est validé.
+Sortie : une ligne par message dans audit.events (prev_hash, hash), chemin HTTP masqué par masking.mask().
+Mécanisme : LOCK TABLE audit.events IN SHARE ROW EXCLUSIVE MODE dans la transaction (écrivain unique de la chaîne).
+Kafka absent (profil stream arrêté) : log audit_consumer_retry, nouvel essai 10 s plus tard ; le service HTTP reste disponible.
 """
 import asyncio
 import json

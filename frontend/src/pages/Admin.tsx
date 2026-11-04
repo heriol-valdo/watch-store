@@ -1,3 +1,12 @@
+/*
+ * Onglet « Comptes & accès » (route /admin, rôle admin) : comptes, rôles et permissions, comptes techniques, accès refusés.
+ * Lectures (service auth) : GET /v1/admin/users, /v1/admin/roles, /v1/admin/clients et /v1/admin/denials?limit=100.
+ * Écritures : POST /v1/admin/users (mot de passe de 12 caractères minimum), POST /v1/admin/roles {user_id, role,
+ * action grant | revoke}, PATCH /v1/admin/users/{user_id} {is_active} (désactiver ferme ses sessions),
+ * POST /v1/admin/users/{user_id}/password et DELETE /v1/admin/users/{user_id}.
+ * Garde-fous d'écran : on ne peut ni retirer son propre rôle admin, ni se désactiver, ni se supprimer.
+ * MATRIX : copie affichée de docs/security/rbac_matrix.md, à tenir à jour à la main (la vérification réelle est dans les API).
+ */
 import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { apiError, authApi } from "../api/client";
 import { session } from "../lib/auth";

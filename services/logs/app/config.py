@@ -1,3 +1,10 @@
+"""Configuration du service Logs, lue dans les variables d'environnement (pydantic-settings, voir services/logs/compose.yaml).
+
+Hérite de BaseServiceSettings (libs/python/watchstore_common/app_factory.py) : SERVICE_NAME, DATABASE_URL (rôle svc_logs),
+OTLP_ENDPOINT, JWT_PUBLIC_KEY_PATH, LOG_LEVEL. Ajoute : LOKI_URL (API de requête Loki), KAFKA_BOOTSTRAP et AUDIT_TOPIC
+(watchstore.audit.v1, alimenté par Fluent Bit), MAX_RANGE_HOURS (24 h au plus par recherche, protège Loki),
+MAX_LINES (500 lignes au plus par réponse). Utilisé par main.py.
+"""
 from watchstore_common.app_factory import BaseServiceSettings
 
 

@@ -1,4 +1,11 @@
+-- =====================================================================
 -- Données de référence minimales (les volumes de démo sont produits par le générateur Python)
+-- Exécuté une fois par init/00_roles_and_schemas.sh (après 01 à 05 ; il n'y a pas de fichier 06),
+-- sous le rôle svc_inventory.
+-- Produit : 3 entrepôts (WH-REI Reims, WH-PAR Paris, WH-LYO Lyon) et le stock initial des 34 montres
+-- du catalogue d'exemple (WS-000001 à WS-000034, mêmes identifiants que infra/mongo/seed).
+-- Ajouter une montre au seed MongoDB = ajouter ses lignes de stock ici (base neuve) ou par l'API Stock.
+-- =====================================================================
 SET ROLE svc_inventory; SET search_path = inventory;
 INSERT INTO warehouses (warehouse_id, name, city, kind, capacity_units) VALUES
  ('WH-REI', 'Entrepôt principal Reims',  'Reims', 'main',         5000),

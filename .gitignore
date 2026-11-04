@@ -1,3 +1,7 @@
+# Fichiers jamais versionnés. Règle du dépôt : aucun secret dans git (vérifié par gitleaks en CI et en pre-commit).
+#   .env et ses variantes : valeurs réelles générées par make init (seul .env.example est versionné) ;
+#   secrets/ : clés JWT et connect.properties générés (seul secrets/README.md est versionné) ;
+#   caches et dépendances Python, PHP (vendor/, var/), Node (node_modules/, dist/), Maven (target/), IDE, logs.
 .env
 .env.*
 !.env.example

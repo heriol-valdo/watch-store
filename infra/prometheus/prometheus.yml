@@ -1,3 +1,7 @@
+# infra/prometheus/prometheus.yml : configuration de Prometheus (profil obs, docker/compose/observability.yaml ;
+# infra/prometheus monté en lecture seule sur /etc/prometheus, socket Docker monté pour la découverte).
+# Entrées : métriques /metrics des conteneurs du projet watchstore et de la Pushgateway (jobs batch du lake).
+# Sorties : séries lues par Grafana, par le service Dashboard (service:error_ratio:5m, up) et par rules.yml.
 # Découverte automatique : tout conteneur portant le label prometheus.scrape=true est collecté.
 # Labels optionnels : prometheus.port (défaut 8000), prometheus.path (défaut /metrics).
 # Exception : la Pushgateway a son propre job (honor_labels), en fin de fichier.

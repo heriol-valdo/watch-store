@@ -1,4 +1,10 @@
-"""PATCH /v1/orders/{id}/status : contrôle d'accès et validation, sans base (repository remplacé par des doubles)."""
+"""PATCH /v1/orders/{id}/status : contrôle d'accès et validation, sans base (repository remplacé par des doubles).
+
+Entrées : TestClient FastAPI sur app.main ; le principal JWT est injecté par dependency_overrides (current_principal),
+le contenu de JWT_PUBLIC_KEY_PATH n'est donc jamais lu.
+Vérifie : logistics fait avancer le statut (200), transition interdite (409), annulation sans motif (422 REASON_REQUIRED),
+statut hors contrat (422 de validation), rôle analyst refusé (403).
+"""
 import os
 from uuid import uuid4
 

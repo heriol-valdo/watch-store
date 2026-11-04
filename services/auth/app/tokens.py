@@ -1,6 +1,11 @@
 """Émission des jetons (ADR-013). Seul ce service possède la clé PRIVÉE ; tous les autres vérifient
 avec la clé publique (libs/python/security.py en Python, libs/php/JwtVerifier en PHP).
-Le jeton ne contient aucune donnée sensible : sub, roles, scopes, exp."""
+Le jeton ne contient aucune donnée sensible : sub, roles, scopes, exp.
+
+Entrées : clé privée PEM (secrets/jwt_private.pem), identifiant de clé (kid=watchstore-key-1), durée (900 s par défaut).
+Sorties : TokenIssuer.issue() > {access_token, token_type="Bearer", expires_in} ; claims iss=watchstore-auth,
+aud=["watchstore"], sub, roles et scopes triés, iat, exp, jti aléatoire. new_refresh_token() > 64 caractères hexadécimaux
+(le service n'en stocke que l'empreinte SHA-256). Utilisé par main.py ; testé par tests/test_auth_unit.py."""
 import secrets
 import time
 

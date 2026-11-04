@@ -1,4 +1,13 @@
 <?php
+/**
+ * Instrumentation HTTP du service : un span OpenTelemetry SERVER et deux métriques Prometheus par requête.
+ *
+ * Entrées : événements du noyau Symfony (request, exception, response, terminate) et en-tête traceparent entrant.
+ * Sorties : span exporté vers le collecteur OTLP (TracerProvider de App\Infra\Tracing) ; compteur
+ *           http_requests_total et histogramme http_request_duration_seconds écrits dans Redis (HttpMetrics).
+ * Un échec d'export ou de Redis est journalisé (trace_export_failed, metrics_write_failed) sans faire
+ * échouer la requête. /healthz et /metrics sont exclus. Détail des étapes dans le docblock de la classe.
+ */
 declare(strict_types=1);
 
 namespace App\EventListener;

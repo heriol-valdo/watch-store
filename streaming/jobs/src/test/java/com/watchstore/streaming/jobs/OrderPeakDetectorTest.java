@@ -1,3 +1,10 @@
+/*
+ * OrderPeakDetectorTest.java : tests unitaires de OrderPeakJob.PeakDetector (JUnit 5, harnais d'opérateur Flink).
+ * Entrées : séries MinuteCount fabriquées (fenêtre 5 min, référence 30 min, facteur 3, plancher 20).
+ * Vérifie : une seule alerte par pic et réarmement ; aucune alerte pendant le préchauffage ;
+ *   minutes sans commande comptées à 0 et plancher MIN_ORDERS respecté.
+ * Lancement : cd streaming && mvn -B verify.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.Alert;

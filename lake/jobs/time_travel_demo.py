@@ -1,4 +1,11 @@
-"""Démonstration de soutenance : historique, lecture d'une version passée, puis RESTORE."""
+"""Démonstration de soutenance : historique, lecture d'une version passée, puis RESTORE.
+
+Table : curated/fact_stock_snapshots. Sans argument : affiche les 5 dernières versions (version, timestamp,
+operation). Avec un numéro de version : compte les lignes à cette version (versionAsOf) puis restaure la table
+(restoreToVersion), ce qui crée une NOUVELLE version identique à l'ancienne (l'historique est conservé).
+Lancement : make restore-lake VERSION=n (exec dans lake-batch). Limite : VACUUM 168 h (maintenance.py).
+Le code s'exécute à l'import (pas de main) : ne pas l'importer depuis un autre module.
+"""
 import sys
 
 from common import ZONES, spark

@@ -5,6 +5,9 @@
 -- La clé naturelle (window_start, metric) rend la réécriture d'une fenêtre
 -- rejouée après une reprise sans effet : c'est la base de l'exactly-once de
 -- bout en bout (ADR-009).
+-- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sous le rôle svc_analytics.
+-- Produit : tables kpi_windows, alerts, warehouse_fill. Écrit par Flink et lu par le Dashboard avec le rôle
+-- svc_analytics ; lu aussi par Grafana et le générateur de trafic avec backup_ro (lecture seule).
 -- =====================================================================
 SET ROLE svc_analytics;
 SET search_path = analytics;

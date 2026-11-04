@@ -1,4 +1,13 @@
 <?php
+/**
+ * Jeton d'accès du compte technique svc-catalog pour les appels internes vers Stock et Commandes.
+ *
+ * Entrées : AUTH_URL et SVC_CATALOG_API_KEY (environnement), connexion Redis partagée.
+ * Sortie : un JWT (rôle service_account, scopes inventory:init et orders:exists attribués par Auth).
+ * Fonctionnement : lecture de la clé Redis svc-token:catalog ; sinon POST AUTH_URL/v1/auth/token
+ * {client_id, api_key} (timeout 3 s), puis mise en cache pour expires_in - 60 secondes.
+ * Appelé par GraphQLController à chaque requête GraphQL : Auth injoignable et cache vide = requête en échec.
+ */
 declare(strict_types=1);
 
 namespace App\Infra;

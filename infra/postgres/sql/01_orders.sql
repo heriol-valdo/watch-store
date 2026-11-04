@@ -2,6 +2,12 @@
 -- Service Commandes : schéma orders
 -- product_id (catalogue) et reservation_id (stock) sont des liens
 -- vérifiés par le code, sans clé étrangère entre services.
+-- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sous le rôle svc_orders (SET ROLE) :
+-- tous les objets appartiennent au rôle du service.
+-- Produit : type order_status, tables customers, orders et order_lines (partitionnées par mois, partitions
+-- de -12 à +3 mois et DEFAULT), order_status_history, idempotency_keys, outbox ; séquence order_ref_seq.
+-- Utilisé par services/orders (svc_orders, Saga) ; outbox lue par Debezium (svc_cdc, 08_publication_cdc.sql)
+-- et routée vers watchstore.orders.v1 (et watchstore.shipments.v1 selon aggregate_type).
 -- =====================================================================
 SET ROLE svc_orders;
 SET search_path = orders;

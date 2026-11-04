@@ -1,4 +1,13 @@
 <?php
+/**
+ * Fabrique du TracerProvider OpenTelemetry du service (factory déclarée dans config/services.yaml).
+ *
+ * Entrées : SERVICE_NAME, OTLP_ENDPOINT (otel-collector:4317), OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
+ *           OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_SDK_DISABLED.
+ * Sortie : un TracerProvider ; avec une destination, les spans partent par lots (BatchSpanProcessor) en
+ *          OTLP/HTTP vers http://otel-collector:4318/v1/traces, puis Jaeger (profil obs).
+ * tracesEndpoint() convertit l'adresse gRPC en adresse HTTP ; testé par tests/Unit/TelemetryTest.php.
+ */
 declare(strict_types=1);
 
 namespace App\Infra;

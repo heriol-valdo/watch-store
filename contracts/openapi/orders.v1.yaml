@@ -1,3 +1,12 @@
+# Contrat OpenAPI 3.1 du service Commandes (services/orders, Python FastAPI), orchestrateur de la Saga.
+# Routes : /orders (GET liste, POST création avec en-tête Idempotency-Key), /orders/{order_id},
+#          /orders/{order_id}/status (PATCH, machine à états), /order-lines/exists (appelé par le Catalogue),
+#          /customers (POST, compte svc-web du générateur de trafic).
+# Sorties : commandes et clients ; chaque écriture ajoute un événement dans orders.outbox (watchstore.orders.v1,
+#           et watchstore.shipments.v1 pour shipment_created). Codes Saga : 201, 202, 402, 409, 503.
+# Consommé par : services/orders/app/contract_models.py (CreateOrderRequest, StatusChangeRequest... générés,
+#   comparés en CI), frontend/scripts/gen-api.mjs (src/api/generated/orders.ts), Swagger UI, tools/ci/validate_contracts.py.
+# Remarque : la description cite schemathesis ; .github/workflows/ci.yml ne lance pas schemathesis à ce jour.
 openapi: 3.1.0
 info:
   title: WatchStore Orders API

@@ -1,3 +1,11 @@
+/*
+ * Écran de connexion, affiché par App.tsx tant qu'il n'y a pas de session.
+ * Soumission : login() de lib/auth.ts (POST /v1/auth/login) ; messages : identifiants invalides, trop de tentatives
+ * (429, limite du service auth), service d'authentification injoignable.
+ * Comptes de démonstration créés par seed-auth (mot de passe DEMO_PASSWORD du .env) : un clic ne remplit que l'e-mail.
+ * Confort : dernier e-mail retenu dans localStorage (clé watchstore.email ; jamais le mot de passe ni le jeton),
+ * bouton Afficher / Masquer le mot de passe, avertissement « Majuscules verrouillées ».
+ */
 import { createSignal, Show } from "solid-js";
 import { Logo, ThemeButton } from "../components/Brand";
 import { Spinner } from "../components/Loader";

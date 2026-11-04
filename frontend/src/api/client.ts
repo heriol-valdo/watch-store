@@ -1,4 +1,12 @@
-// Clients typés : les chemins, paramètres et réponses viennent des contrats OpenAPI (npm run gen:api).
+/*
+ * Clients typés : les chemins, paramètres et réponses viennent des contrats OpenAPI (npm run gen:api).
+ * Entrées : types `paths` de ./generated/ (scripts/gen-api.mjs, depuis contracts/openapi/<service>.v1.yaml).
+ * Sorties : ordersApi, inventoryApi, dashboardApi, logsApi, authApi (openapi-fetch, base /v1), apiError() et gql().
+ * Middleware bearer : ajoute `Authorization: Bearer <jeton>` obtenu par accessToken() (lib/auth.ts, renouvelé si besoin).
+ * La gateway Traefik route chaque appel vers le bon service selon le préfixe du chemin (/v1/orders, /v1/dashboard...).
+ * gql() : POST /v1/catalog/graphql (service catalog, PHP), même jeton ; lève une Error si la réponse contient `errors`.
+ * apiError() : extrait le `message` du format d'erreur commun {code, message, trace_id}.
+ */
 import createClient, { type Middleware } from "openapi-fetch";
 import { accessToken } from "../lib/auth";
 import type { paths as OrdersPaths } from "./generated/orders";

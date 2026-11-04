@@ -1,3 +1,11 @@
+/*
+ * Onglet « Commandes » (route /commandes ; admin, analyst, logistics) : liste, filtres et changement de statut.
+ * Lecture : GET /v1/orders (limit 100, status et from selon les filtres ; « 30 derniers jours » n'envoie pas de from).
+ * Écriture (admin, logistics) : PATCH /v1/orders/{order_id}/status {to_status, reason} ; transitions proposées (NEXT) :
+ * paid -> preparing | cancelled, preparing -> shipped | cancelled, shipped -> delivered ; motif obligatoire pour annuler.
+ * Les statuts pending, paid et payment_failed sont posés par la Saga du service Orders, pas par cet écran.
+ * Recherche, tri et pagination côté navigateur (DataTable) ; erreurs de l'API affichées via apiError().
+ */
 import { createResource, createSignal, Show } from "solid-js";
 import { apiError, ordersApi } from "../api/client";
 import { DataTable, ICON, IconAction, Person, Pill, Select } from "../components/DataTable";

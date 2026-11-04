@@ -1,4 +1,13 @@
 <?php
+/**
+ * Écouteur kernel.exception : convertit une WatchStore\Common\AccessDenied non interceptée en réponse
+ * JSON au format d'erreur commun {code, message, trace_id}, HTTP 401 ou 403.
+ *
+ * Entrée : l'exception levée pendant le traitement d'une requête Symfony.
+ * Sortie : JsonResponse UNAUTHENTICATED ou FORBIDDEN, avec le trace_id du span SERVER de TelemetrySubscriber.
+ * Filet de sécurité : GraphQLController et SchemaFactory interceptent déjà AccessDenied eux-mêmes ; le refus
+ * a été journalisé (message access_denied, category audit) par JwtVerifier avant d'arriver ici.
+ */
 declare(strict_types=1);
 
 namespace App\EventListener;

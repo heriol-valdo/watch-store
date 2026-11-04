@@ -1,3 +1,10 @@
+"""Tests unitaires du service Logs, sans Loki, sans Kafka et sans base (fonctions pures de app/).
+
+Couvre : construction LogQL depuis des filtres valides (logql.build) et refus des filtres invalides ou des tentatives
+d'injection (InvalidFilter) ; masquage des emails, jetons Bearer, JWT, numéros de carte et mots de passe, avec l'exception
+des comptes @watchstore.local ; détection d'une entrée d'audit falsifiée (audit_chain.verify > broken_at_id).
+Lancement : cd services/logs && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q.
+"""
 import pytest
 from app import logql
 from app.audit_chain import GENESIS, entry_hash, from_log_record, verify

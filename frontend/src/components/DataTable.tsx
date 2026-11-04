@@ -1,3 +1,12 @@
+/*
+ * Composants réutilisables des tableaux de la console (aucun appel réseau).
+ * DataTable<T> : carte avec filtres, recherche plein texte (searchText), tri par colonne (comparateur `sort`),
+ * pagination (10 / 25 / 50 lignes par défaut), actions par ligne, message vide ou « Chargement… ».
+ * Les lignes arrivent déjà chargées par la page (props.rows) : recherche, tri et pagination se font dans le navigateur.
+ * Aussi exportés : Select (liste de filtre), Person (avatar à initiales et deux lignes), Pill (pastille ok, warn, bad,
+ * info, muted), ICON (tracés SVG des actions) et IconAction (bouton icône avec libellé accessible).
+ * Utilisé par les pages Orders, Admin, Flow et Observability.
+ */
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
 
 /** Une colonne : rendu de la cellule, tri optionnel (comparateur), alignement. */

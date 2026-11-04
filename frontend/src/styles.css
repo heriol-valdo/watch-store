@@ -1,6 +1,10 @@
-/* Thème « salle de contrôle » : fond sombre, un seul accent (--accent), chiffres et journaux en monospace. */
-/* Thème : vert émeraude, clair par défaut (préférence système), sombre via <html data-theme="dark">.
-   Toutes les couleurs passent par ces variables : les composants suivent le thème tout seuls. */
+/*
+ * Feuille de style globale de la console (importée par src/index.tsx), sans framework CSS.
+ * Thème vert émeraude, clair par défaut (préférence système), sombre via <html data-theme="dark"> (bouton ThemeButton).
+ * Toutes les couleurs passent par les variables de :root (--accent, --ok, --warn, --bad, --info, --sidebar...) :
+ * les composants .tsx suivent le thème sans code. Polices --sans (DM Sans) et --mono (JetBrains Mono) chargées par index.html.
+ * Les classes de statut (ok, warn, bad, info, muted, saturation_proche...) sont posées par les composants .tsx.
+ */
 :root { --bg:#f4f6f5; --card:#ffffff; --sunk:#f0f3f2; --raised:#e8edeb; --line:#e1e7e4; --line2:#cbd5d1; --ink:#11201a; --soft:#3d4b45; --muted:#6b7873;
   --accent:#059669; --accent-rgb:5,150,105; --accent-soft:#e6f5ef; --on-accent:#ffffff; --ok:#059669; --warn:#b7791f; --bad:#dc2626; --info:#2563eb;
   --sidebar:#ffffff; --shadow: 0 1px 3px rgba(16,32,26,.06), 0 6px 20px rgba(16,32,26,.05); --shadow-lg: 0 16px 48px rgba(16,32,26,.16);

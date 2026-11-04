@@ -1,6 +1,11 @@
 -- =====================================================================
 -- Service Auth (bonus du sujet) : schéma auth
 -- Utilisateurs internes WatchStore. Aucun lien avec les clients du site.
+-- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sous le rôle svc_auth.
+-- Produit : tables users (mot de passe bcrypt), roles (5 rôles insérés ici), user_roles, service_clients
+-- (comptes techniques, clé d'API hachée), refresh_tokens, access_denials (journal des 401/403).
+-- Utilisé par services/auth (svc_auth). Les comptes de démonstration et les comptes techniques sont créés
+-- ensuite par le conteneur seed-auth (python -m app.seed, docker/compose/tools.yaml), pas par ce script.
 -- =====================================================================
 SET ROLE svc_auth;
 SET search_path = auth;

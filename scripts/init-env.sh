@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Crée .env depuis .env.example en remplaçant chaque valeur CHANGE_ME par un secret aléatoire,
 # puis génère la paire de clés JWT (RS256). Ne touche à rien si .env existe déjà.
+# Lancé par : make init (et donc par make config, up, up-*), le hook pre-commit compose-config, la CI (log-pipeline).
+# Entrées  : .env.example (racine), openssl (rand -hex 16, genpkey RSA 2048).
+# Sorties  : .env (chmod 600) ; secrets/jwt_private.pem (chmod 600, monté par Auth seul) et secrets/jwt_public.pem
+#            (monté par tous les services) ; secrets/connect.properties (CDC_DB_PWD, MONGO_CDC_PWD, chmod 600),
+#            lu par Kafka Connect (Debezium) via ${file:/run/secrets/connect.properties:...}.
+# Idempotent : .env et les clés existants sont conservés ; connect.properties est réécrit à chaque appel depuis .env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -f .env.example ]; then

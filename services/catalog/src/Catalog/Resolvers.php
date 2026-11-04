@@ -1,4 +1,16 @@
 <?php
+/**
+ * Logique métier du catalogue : un résolveur par champ du contrat contracts/graphql/catalog.v1.graphql.
+ *
+ * Entrées : arguments GraphQL et contexte (principal du JWT, service_headers avec le jeton svc-catalog).
+ * Sorties : tableaux PHP sérialisés par graphql-php (Product, ProductConnection, payloads des mutations).
+ * Interactions : ProductRepository (MongoDB), AttributeTemplates (gabarits), MediaUrls (MinIO), service
+ *   Stock via ResilientClient (PUT /v1/inventory/{id} à la création, GET /v1/inventory/{id} pour stock et
+ *   totalAvailable) et service Commandes (GET /v1/order-lines/exists avant une suppression).
+ * Règles : snake_case en base, camelCase dans le contrat ; enums stockés en minuscules ; suppression refusée
+ *   si le produit a déjà été commandé (PRODUCT_HAS_ORDERS) ; Black Friday de 1 à 90 % sur les produits
+ *   actifs, au moins un critère ; currentPrice applique la promotion pendant sa période seulement.
+ */
 declare(strict_types=1);
 
 namespace App\Catalog;

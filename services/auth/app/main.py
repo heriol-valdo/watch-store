@@ -1,4 +1,12 @@
-"""Service Auth (Python / FastAPI). Contrat : contracts/openapi/auth.v1.yaml (ADR-013).
+"""Service Auth (Python / FastAPI), point d'entrée HTTP. Contrat : contracts/openapi/auth.v1.yaml (ADR-013).
+
+Entrées : /v1/auth/* (login, token, refresh : publiques via Traefik, middleware rate-limit seulement ; verify appelé par
+Traefik ForwardAuth ; me) et /v1/admin/* (rôle admin, middleware api-chain).
+Sorties : JWT RS256 (tokens.py), refresh token opaque à usage unique, en-têtes X-User-Sub / X-User-Roles pour Traefik.
+Interagit avec : PostgreSQL schéma auth (store.py, rôle svc_auth), Redis (ratelimit.py), clé privée /run/secrets/jwt_private.pem.
+Règles : 5 tentatives de connexion par minute et par email + IP (429) ; même message d'erreur que le compte existe ou non ;
+mot de passe de 12 caractères minimum ; garde-fou SELF_LOCKOUT (409) : un admin ne peut ni retirer son rôle admin,
+ni désactiver ni supprimer son propre compte.
 Chaque événement de sécurité est journalisé avec category="audit" : le collecteur de logs
 l'envoie dans le journal d'audit infalsifiable du service Logs (ADR-020)."""
 import logging

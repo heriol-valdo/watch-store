@@ -1,4 +1,12 @@
 # Transport d'événements et temps réel. Profil « stream » : make up-stream
+# kafka (KRaft, un broker, création auto des topics désactivée) ; kafka-init crée les topics de
+#   infra/kafka/topics.txt puis s'arrête ; kafka-connect (Debezium) publie les tables outbox PostgreSQL et le
+#   change stream MongoDB ; connect-init enregistre infra/kafka-connect/connectors/*.json puis s'arrête.
+# flink-jobmanager / flink-taskmanager : cluster Flink (image docker/images/flink, jar de streaming/) ;
+#   flink-submit soumet toutes les 60 s les classes de FLINK_JOBS absentes (docker/images/flink/submit-jobs.sh).
+# Sorties Flink : PostgreSQL schéma analytics (rôle svc_analytics), Kafka watchstore.alerts.v1 et *.dlq,
+#   checkpoints s3://watchstore-checkpoints (MinIO). Dépend de postgres, mongo et minio-init (data.yaml).
+# Secrets : secrets/connect.properties (généré par make init) monté dans kafka-connect.
 x-logging: &logging
   driver: fluentd
   options: { fluentd-address: "localhost:${FLUENT_BIT_PORT:-24224}", fluentd-async: "true", tag: "docker.{{.Name}}" }

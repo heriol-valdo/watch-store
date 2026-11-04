@@ -1,3 +1,8 @@
+/*
+ * Point d'entrée JavaScript de la console (chargé par index.html).
+ * Importe la feuille de style globale (styles.css) et monte le composant racine App dans l'élément #root.
+ * Aucun état ni appel réseau ici : routage, session et pages sont dans App.tsx.
+ */
 import { render } from "solid-js/web";
 import { App } from "./App";
 import "./styles.css";

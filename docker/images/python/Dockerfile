@@ -1,5 +1,10 @@
 # Image commune à TOUS les services Python (FastAPI). Un nouveau service Python n'a pas besoin de Dockerfile :
 # son compose.yaml passe SERVICE_DIR. Contexte de build = racine du dépôt (pour libs/ et contracts/).
+# Utilisée par : auth, orders, inventory, payments, dashboard, logs (services/<nom>/compose.yaml) et seed-auth
+#   (docker/compose/tools.yaml, même image watchstore/auth:dev, entrypoint python -m app.seed).
+# Entrées : libs/python/*/ (installées si pyproject.toml), <SERVICE_DIR>/requirements.txt, <SERVICE_DIR>/app, contracts/.
+# Sortie : uvicorn app.main:app sur le port 8000 (--proxy-headers, derrière Traefik), utilisateur non root app (uid 10001),
+#   HEALTHCHECK curl http://localhost:8000/healthz. L'uid d'exécution peut être remplacé par compose (user: HOST_UID pour auth).
 ARG PYTHON_VERSION=3.12
 FROM python:${PYTHON_VERSION}-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1

@@ -1,4 +1,10 @@
-"""Masquage des données sensibles avant affichage (défense en profondeur : le collecteur masque déjà)."""
+"""Masquage des données sensibles avant affichage (défense en profondeur : le collecteur masque déjà).
+
+Entrée : une chaîne (ligne de log Loki, chemin HTTP d'une entrée d'audit).
+Sortie : la même chaîne où sont remplacés les emails (***@***, sauf @watchstore.local), les jetons Bearer, les JWT nus,
+les suites de 13 à 19 chiffres (numéros de carte) et les valeurs des clés password, api_key, secret, refresh_token.
+Utilisé par main.py (_query) et consumer.py (append). Le masquage côté collecteur est dans infra/fluent-bit/normalize.lua.
+"""
 import re
 
 PATTERNS = [

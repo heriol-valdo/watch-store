@@ -1,4 +1,13 @@
-"""Session Spark commune : Delta Lake + S3A vers MinIO. Chemins des zones (docs/lake/zones.md)."""
+"""Session Spark commune : Delta Lake + S3A vers MinIO. Chemins des zones (docs/lake/zones.md).
+
+Fournit à tous les jobs :
+- LAKE, ZONES (raw, staging, quarantine, curated, consumption sous s3a://watchstore-lake) et CHECKPOINTS
+  (s3a://watchstore-checkpoints/lake, checkpoints Structured Streaming de raw_ingest.py) ;
+- spark(app) : SparkSession avec extensions Delta, S3A vers MINIO_ENDPOINT (défaut http://minio:9000) avec
+  MINIO_LAKE_KEY / MINIO_LAKE_SECRET, fuseau de session = TZ, SPARK_SHUFFLE_PARTITIONS (défaut 8) ;
+- push_success(job, rows) : métriques watchstore_batch_last_success_timestamp_seconds et watchstore_batch_rows
+  vers la Pushgateway (PUSHGATEWAY, défaut pushgateway:9091), « au mieux » (avertissement si absente).
+"""
 from __future__ import annotations  # dict[str, int] | None : l'image Spark a Python 3.8
 
 import logging

@@ -1,9 +1,18 @@
-// =====================================================================
-// Catalogue WatchStore : base "catalog", collection "products" (ADR-002)
-// Lancement : mongosh "$MONGO_URI" 01_catalog_collection.js
-// Le validateur impose le tronc commun ; "attributes" reste souple
-// mais doit respecter le gabarit de sa catégorie (contrôle applicatif + validateur).
-// =====================================================================
+/*
+ * =====================================================================
+ * infra/mongo/init/01_catalog_collection.js
+ * Catalogue WatchStore : base "catalog", collection "products" (ADR-002).
+ * Exécuté après 00_replica_and_users.js, au premier démarrage (docker-entrypoint-initdb.d).
+ * Lancement à la main : mongosh "$MONGO_URI" 01_catalog_collection.js
+ * Effet : collection products avec validateur $jsonSchema strict (product_id WS-NNNNNN, prix en
+ * centimes, catégorie automatique / quartz / connectee / bracelet...), index uniques product_id et sku,
+ * index texte pondéré en français, index de filtrage, compteur counters{_id: "product_id"}
+ * incrémenté par le service Catalogue à chaque création (findOneAndUpdate).
+ * Le validateur impose le tronc commun ; "attributes" reste souple
+ * mais doit respecter le gabarit de sa catégorie (contracts/catalog/attribute_templates.json,
+ * contrôle applicatif + validateur).
+ * =====================================================================
+ */
 db = db.getSiblingDB("catalog");
 
 db.createCollection("products", {

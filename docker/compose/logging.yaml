@@ -1,4 +1,9 @@
 # Collecte des logs de TOUS les conteneurs (pilote Docker « fluentd ») et stockage. Toujours démarré.
+# fluent-bit : écoute en forward sur FLUENT_BIT_PORT (24224, publié car c'est le démon Docker de la machine qui
+#   envoie les logs), configuration infra/fluent-bit/ (parse JSON ou regex, normalise, masque) ; sorties : Loki
+#   pour tout, Kafka watchstore.audit.v1 pour category=audit (si le profil stream tourne).
+# loki : stockage des logs (infra/loki/loki.yml, rétention LOKI_RETENTION = 168h), volume lokidata ;
+#   lu par le service Logs (recherche) et Grafana. Aucun port publié.
 # Ces deux conteneurs n'utilisent pas le pilote fluentd eux-mêmes : pas de boucle.
 services:
   fluent-bit:

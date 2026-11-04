@@ -1,4 +1,9 @@
 # Métriques, tableaux de bord, traces. Profil « obs » : make up-obs
+# prometheus (infra/prometheus : découverte Docker, règles et alertes), pushgateway (métriques des jobs batch),
+# kafka-exporter (lag des consommateurs, a besoin de kafka du profil stream), grafana (infra/grafana :
+# sources et tableaux provisionnés), otel-collector (infra/otel/collector.yml, reçoit les traces OTLP sur
+# otel-collector:4317) et jaeger (interface des traces sur JAEGER_PORT).
+# Lu par : le service Dashboard (GET /v1/platform/health et /pipeline interrogent Prometheus).
 # Prometheus découvre seul les conteneurs qui portent le label prometheus.scrape=true :
 # un nouveau service est surveillé sans modifier ce fichier.
 x-logging: &logging

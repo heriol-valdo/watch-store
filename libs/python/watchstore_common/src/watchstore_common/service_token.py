@@ -1,4 +1,10 @@
-"""Jeton court du compte technique (service_account), obtenu auprès d'Auth et mis en cache."""
+"""Jeton court du compte technique (service_account), obtenu auprès d'Auth et mis en cache.
+
+ServiceTokenProvider(auth_url, client_id, api_key) est un appelable asynchrone : POST {auth_url}/v1/auth/token avec
+{client_id, api_key} (appel direct à http://auth:8000, sans passer par Traefik), puis renvoie le même jeton jusqu'à
+margin_s (60 s) avant son expiration. Erreur HTTP d'Auth : exception httpx propagée. Cache en mémoire du processus.
+Utilisé par orders (compte svc-orders) comme token_provider de resilience.ResilientClient.
+"""
 import time
 
 import httpx

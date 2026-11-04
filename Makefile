@@ -1,5 +1,10 @@
 # WatchStore : point d'entrée unique. `make help` liste les commandes.
 # Prérequis : Docker avec Compose v2.20+ (pour `include`), make, openssl. Windows : WSL 2 ou Git Bash.
+# Sections : installation (init, config) · démarrage par couches (up, up-stream, up-lake, up-obs, up-all, down, reset)
+#   · exploitation (ps, logs, build, restart, shell, seed, backup-check) · ajout d'un service (new-service,
+#   db-add-schema) · démonstrations (demo*, chaos-*, check-counts, lake-job, restore-lake) · tests (test, hooks, test-e2e).
+# Appelle : scripts/*.sh, infra/postgres/add-schema.sh, tools/chaos/*.sh, docker compose (compose.yaml + profils
+#   stream, lake, obs, demo, backup). Variables lues dans .env (ports pour make urls, clés pour make test-e2e).
 SHELL := /bin/bash
 # Lu par make pour ses propres $(VAR) ; pas d'export global : Compose lit .env lui-même, et un export
 # transmettrait les guillemets littéraux (ex. PG_SERVICE_SCHEMAS) qui priment sur .env.

@@ -1,4 +1,15 @@
 <?php
+/**
+ * Accès MongoDB à la base catalog : collections products (fiches montres) et counters (identifiants).
+ *
+ * Entrées : MongoDB\Client (MONGO_URI, utilisateur svc_catalog, replica set rs0) et les critères venant
+ *           de Resolvers (filtres, tri, curseur, champs modifiés, promotion).
+ * Sorties : documents sous forme de tableaux PHP (typeMap array), booléen de succès ou nombre de produits.
+ * Règles : product_id WS-000123 attribué par un compteur atomique (counters, _id product_id) ; verrou
+ *          optimiste sur le champ version ; chaque écriture incrémente version et met à jour updated_at ;
+ *          archiver = status inactive + archived_at ; Black Friday = un seul updateMany sur les produits actifs.
+ * Aucun code Kafka : Debezium lit le change stream de catalog.products vers watchstore.catalog.v1 (ADR-018).
+ */
 declare(strict_types=1);
 
 namespace App\Catalog;

@@ -1,5 +1,13 @@
 # Intégration continue du monorepo : chaque langage n'est testé que si son dossier (ou un contrat) change.
 # Les contrats sont validés en premier : ils sont la source de vérité commune aux trois langages.
+# Déclencheurs : push sur main et develop, toute pull request. Détail de chaque job : .github/workflows/README.md.
+#   changes               dorny/paths-filter : quels langages ont changé (sorties python, php, java, lake, front)
+#   contracts-and-secrets gitleaks, tools/ci/validate_contracts.py, diff GraphQL incompatible (PR seulement)
+#   python / php          lint, modèles générés à jour, PHPStan niveau 6, tests unitaires (matrice par service)
+#   log-pipeline          fluent-bit --dry-run et docker compose config (toujours exécuté)
+#   java / lake / front   mvn verify ; ruff + pytest du lake ; npm ci + build (types générés depuis contracts/)
+#   e2e                   push uniquement : make up puis make test-e2e sur la pile réelle
+# Équivalent local rapide : .pre-commit-config.yaml (make hooks) ; tests locaux : make test.
 name: ci
 on:
   push: { branches: [main, develop] }

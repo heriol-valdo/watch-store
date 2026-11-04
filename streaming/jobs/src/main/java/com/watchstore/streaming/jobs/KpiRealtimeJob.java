@@ -1,3 +1,14 @@
+/*
+ * KpiRealtimeJob.java : job Flink des KPI de la Vue d'ensemble (nom watchstore-kpi-realtime).
+ * Entrées : watchstore.payments.v1 (groupe flink-kpi, retard toléré 10 min) et watchstore.inventory.v1
+ *   (groupe flink-kpi-stockout, retard 2 min, relu depuis le début de la rétention à chaque nouvelle soumission).
+ * Traitements : fenêtre fixe d'une minute en temps métier sur tout le flux de paiements (orders_count =
+ *   payment_captured, revenue_cents = somme des amount_cents capturés, payment_failures = payment_refused) ;
+ *   StockoutTracker garde le dernier disponible par couple produit|entrepôt et publie stockout_rate à chaque
+ *   fin de minute où le stock a bougé.
+ * Sortie : analytics.kpi_windows, upsert sur (window_start, metric) ; batch_id toujours 0 (colonne réservée).
+ * Lu par services/dashboard (/v1/dashboard/summary, /v1/dashboard/orders-hourly). Checkpoint toutes les 10 s.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.EventEnvelope;

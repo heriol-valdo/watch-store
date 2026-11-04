@@ -1,3 +1,9 @@
+"""Règle de décision du paiement simulé (app.main.decide), testée sans base ni HTTP.
+
+Entrées : montant en centimes et 4 derniers chiffres de la carte.
+Vérifie : carte 0000 -> CARD_DECLINED_TEST (prioritaire), montant > PAYMENT_LIMIT_CENTS -> AMOUNT_OVER_LIMIT,
+sinon None (paiement accepté). Le seuil vient de Settings (500000 centimes par défaut).
+"""
 import os
 
 os.environ.setdefault("JWT_PUBLIC_KEY_PATH", __file__)  # le contenu n'est pas utilisé par ce test

@@ -1,4 +1,9 @@
+# infra/traefik/dynamic.yml : configuration dynamique de Traefik, lue par le fournisseur file de traefik.yml
+# (infra/traefik monté en lecture seule sur /etc/traefik, docker/compose/gateway.yaml).
 # Middlewares réutilisables par tous les services (labels : <nom>@file).
+# Exemple : traefik.http.routers.orders.middlewares: api-chain@file (services/orders/compose.yaml).
+# jwt-auth appelle Auth (http://auth:8000/v1/auth/verify) : 2xx = requête transmise avec X-User-Sub et X-User-Roles,
+# sinon la réponse d'Auth (401) est renvoyée au client. Les routes /v1/auth n'utilisent que rate-limit.
 http:
   middlewares:
     jwt-auth:                     # 401 si le jeton est absent, invalide ou expiré

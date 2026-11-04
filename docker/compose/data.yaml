@@ -1,4 +1,13 @@
 # Stockage partagé : PostgreSQL, MongoDB, Redis, MinIO. Toujours démarré (aucun profil).
+# Inclus par compose.yaml (racine). Variables : .env (versions, ports *_PORT, mots de passe *_PWD).
+# Services : postgres (wal_level=logical pour Debezium, un schéma + rôle svc_<nom> par service via infra/postgres/),
+#   mongo (replica set rs0 initialisé par le healthcheck, change stream pour Debezium, seed dans infra/mongo/seed),
+#   redis (volatil : limite de tentatives de connexion d'Auth, jeton de service et disjoncteur du Catalogue PHP), minio (fork « Silo »,
+#   API S3 : lake Delta, checkpoints Flink, sauvegardes), minio-init (buckets MINIO_BUCKETS puis s'arrête),
+#   pgadmin et mongo-express (consoles d'administration dans le navigateur).
+# Volumes nommés : pgdata, mongodata, miniodata, pgadmindata (effacés par make reset).
+# Consommé par : tous les services (DATABASE_URL, Mongo, Redis), Debezium, Flink, lake, sauvegarde.
+# Logs : pilote Docker fluentd vers Fluent Bit (ancre x-logging, adresse localhost:FLUENT_BIT_PORT).
 x-logging: &logging
   driver: fluentd
   options: { fluentd-address: "localhost:${FLUENT_BIT_PORT:-24224}", fluentd-async: "true", tag: "docker.{{.Name}}" }

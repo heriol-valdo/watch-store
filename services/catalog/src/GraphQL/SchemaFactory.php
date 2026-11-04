@@ -1,4 +1,14 @@
 <?php
+/**
+ * Construit le schéma GraphQL exécutable à partir du fichier SDL du contrat (contract-first, ADR-016).
+ *
+ * Entrées : contracts/graphql/catalog.v1.graphql (CONTRACT_SDL_PATH, copié sous /contracts dans l'image),
+ *           la table de résolveurs Resolvers::map() et JwtVerifier.
+ * Sortie : un GraphQL\Type\Schema, reconstruit à chaque requête par GraphQLController.
+ * Règles : l'union ProductAttributes est résolue selon la catégorie ; les types d'attributs lisent les clés
+ *          snake_case ; chaque champ qui porte la directive auth du contrat vérifie les rôles du jeton
+ *          et lève ClientError FORBIDDEN en cas de refus (refus journalisé en category audit).
+ */
 declare(strict_types=1);
 
 namespace App\GraphQL;

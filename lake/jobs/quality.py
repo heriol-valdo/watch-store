@@ -14,6 +14,12 @@ Règles disponibles (toutes contrôlées ligne à ligne) :
   freshness    column, max_delay_hours         horodatage antérieur au début de la journée traitée
                                                (process_date) moins max_delay_hours, ou dans le futur
                                                (plus de 5 min) : événement en retard ou horloge faussée.
+
+Entrées : un DataFrame et le nom d'un jeu de règles (section de conf/quality_rules.yaml). Les règles
+referential lisent la table de référence Delta sous ZONES[zone] (common.py).
+Sortie de split() : (valides sans _violations, rejetés avec _violations et rejected_at, rapport
+{read, valid, rejected, warned, *_skipped}). Utilisé par staging.py et extract_reference.py ; testé par
+lake/tests/test_quality.py.
 """
 from __future__ import annotations  # list[dict], tuple[...] : l'image Spark a Python 3.8
 

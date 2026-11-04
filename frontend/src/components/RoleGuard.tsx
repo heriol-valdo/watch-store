@@ -1,3 +1,9 @@
+/*
+ * Affichage conditionnel selon le rôle de la session (hasRole de lib/auth.ts).
+ * Entrées : rôles autorisés, enfants, fallback optionnel. Sortie : les enfants si la session a l'un des rôles.
+ * Confort d'affichage seulement : chaque API revérifie le jeton et répond 403 (FORBIDDEN en GraphQL).
+ * Utilisé par Catalog (boutons d'édition) et Overview (cartes réservées).
+ */
 import { type JSX, Show } from "solid-js";
 import { hasRole, type Role } from "../lib/auth";
 

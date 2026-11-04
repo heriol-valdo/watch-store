@@ -1,4 +1,11 @@
-"""Tests unitaires de la Saga avec des doubles : paiement refusé => stock rendu ; idempotence ; réconciliation."""
+"""Tests unitaires de la Saga avec des doubles : paiement refusé => stock rendu ; idempotence ; réconciliation.
+
+Aucun réseau ni base : FakeClient remplace les ResilientClient (catalog, inventory, payments), FakePool le pool asyncpg
+(verrou consultatif simulé) et la fixture env remplace les fonctions de app.repository (transitions, réponses figées
+et identifiants mémorisés sont enregistrés en mémoire pour les assertions).
+Couvre aussi la machine à états des changements manuels (repository.check_transition).
+Lancement : cd services/orders && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q
+"""
 import json
 from types import SimpleNamespace
 from uuid import uuid4

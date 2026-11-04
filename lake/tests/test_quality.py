@@ -1,4 +1,10 @@
-"""Test du moteur de qualité sur un Spark local : une ligne invalide part en quarantaine avec sa règle."""
+"""Test du moteur de qualité sur un Spark local : une ligne invalide part en quarantaine avec sa règle.
+
+Entrées : un DataFrame de trois lignes (une valide, un on_hand négatif, un product_id nul) et des règles injectées
+par monkeypatch (load_rules remplacée : conf/quality_rules.yaml n'est pas lu). Vérifie le rapport
+{read: 3, valid: 1, rejected: 2, warned: 0} et la présence de range:on_hand dans _violations.
+Prérequis : pyspark et Java 17 (sinon le module est sauté par importorskip). Lancement : cd lake && pytest -q.
+"""
 import pytest
 
 pyspark = pytest.importorskip("pyspark")

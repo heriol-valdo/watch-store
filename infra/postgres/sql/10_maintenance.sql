@@ -9,6 +9,8 @@
 -- superutilisateur (cron) les appelle.
 -- Idempotent (CREATE OR REPLACE) : même contenu que migrations/2026-10-29_maintenance.sql,
 -- à appliquer sur une base déjà initialisée.
+-- Exécuté en dernier par init/00_roles_and_schemas.sh (volume vide). Appelé ensuite chaque nuit par
+-- sql/cron/create_partitions.sql (00:10) et sql/cron/purge_outbox.sql (04:30).
 -- =====================================================================
 
 -- ---------------------------------------------------------------- orders : partitions mensuelles

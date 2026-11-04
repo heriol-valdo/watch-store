@@ -1,3 +1,9 @@
+// Organisation du monorepo par langage (Python, PHP, Java, TypeScript) autour de contracts/ :
+// modèles Pydantic générés, SDL GraphQL chargé tel quel, types TypeScript générés, enveloppe d'événement
+// partagée par Flink et le lake, format de log commun pour l'infrastructure.
+// Note : le nœud « inf » cite docker-compose.yml ; le fichier réel est compose.yaml à la racine.
+// Régénérer l'image :
+//   dot -Tpng -Gdpi=200 docs/diagrams/monorepo.dot -o docs/diagrams/monorepo.png
 digraph M { rankdir=LR; fontname="DejaVu Sans"; nodesep=0.15; ranksep=0.6;
  node [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", color="#5B6770"];
  edge [arrowsize=0.6, color="#5B6770", fontname="DejaVu Sans", fontsize=8];

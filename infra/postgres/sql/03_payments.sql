@@ -3,6 +3,10 @@
 -- Règle de démo : refus automatique au-dessus de PAYMENT_LIMIT_CENTS (.env).
 -- Le sujet propose 200 € ; pour des montres, la valeur est rendue configurable
 -- (voir dossier technique, section Saga).
+-- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sous le rôle svc_payments.
+-- Produit : type payment_status, tables payments (un encaissement par idem_key, jamais de numéro de carte
+-- complet, motif obligatoire si refus) et outbox.
+-- Utilisé par services/payments (svc_payments) ; outbox lue par Debezium vers watchstore.payments.v1.
 -- =====================================================================
 SET ROLE svc_payments;
 SET search_path = payments;

@@ -1,6 +1,12 @@
 #!/bin/sh
-# Enregistre chaque connecteur de connectors/*.json. S'il existe déjà (409), il est remplacé pour que la
-# configuration du fichier s'applique ; Debezium reprend ensuite à ses offsets, conservés sous le même nom.
+# infra/kafka-connect/register.sh : script du conteneur ponctuel connect-init (image curlimages/curl, profil stream,
+# docker/compose/streaming.yaml ; infra/kafka-connect est monté en lecture seule sur /kc).
+# Entrée : chaque fichier /kc/connectors/*.json ({"name": ..., "config": {...}}).
+# Effet : attend l'API REST de Kafka Connect (http://kafka-connect:8083), puis POST /connectors par fichier.
+# S'il existe déjà (409), il est supprimé puis recréé pour que la configuration du fichier s'applique ;
+# Debezium reprend ensuite à ses offsets, conservés sous le même nom (topic interne _connect_offsets).
+# Sortie : « <fichier> : OK » par connecteur ; code 1 au premier échec (code HTTP différent de 201).
+# Rejouer : docker compose --profile stream up connect-init
 set -eu
 until curl -sf http://kafka-connect:8083/connectors >/dev/null; do echo "attente de Kafka Connect"; sleep 3; done
 post() { curl -s -o /dev/null -w "%{http_code}" -X POST -H 'Content-Type: application/json' --data @"$1" http://kafka-connect:8083/connectors; }

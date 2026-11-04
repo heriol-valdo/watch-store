@@ -1,7 +1,13 @@
-"""Batch nocturne (cron) : extractions de référence vers raw puis curated.
+"""Batch nocturne (cron 00:30) : extractions de référence vers curated (écriture directe, sans passer par raw).
 PostgreSQL (entrepôts, lu avec le rôle backup_ro) et MongoDB (catalogue) => dim_warehouses, dim_products.
 Les produits passent les règles de qualité `dim_products` (conf/quality_rules.yaml) : les lignes rejetées
-(doublon de product_id, prix nul ou négatif...) vont dans quarantine/dim_products, pas dans la dimension."""
+(doublon de product_id, prix nul ou négatif...) vont dans quarantine/dim_products, pas dans la dimension.
+
+Entrées : JDBC jdbc:postgresql://postgres:5432/watchstore, table inventory.warehouses (BACKUP_DB_PWD) ;
+MongoDB catalog.products (MONGO_BACKUP_URI), colonnes product_id, sku, name, brand, category, price_cents,
+status, launch_date. Sorties : curated/dim_warehouses et curated/dim_products réécrites en entier (overwrite),
+quarantine/dim_products, métrique extract-reference vers la Pushgateway. Doit passer avant staging.py
+(règle referential warehouse_id de fact_stock_snapshots)."""
 import os
 
 from common import ZONES, push_success, spark

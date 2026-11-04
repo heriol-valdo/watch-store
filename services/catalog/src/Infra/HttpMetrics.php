@@ -1,4 +1,13 @@
 <?php
+/**
+ * Écriture des métriques HTTP Prometheus du service dans Redis (promphp).
+ *
+ * Entrées : méthode, gabarit de route, code HTTP et durée, fournis par TelemetrySubscriber en fin de requête.
+ * Sorties : http_requests_total{method, handler, status} et http_request_duration_seconds{method, handler},
+ *           relues par OpsController sur /metrics.
+ * handlerLabel() remplace les valeurs des paramètres de route par leur nom et renvoie none hors route,
+ * pour borner le nombre de séries. Testé par tests/Unit/TelemetryTest.php.
+ */
 declare(strict_types=1);
 
 namespace App\Infra;

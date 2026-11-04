@@ -1,3 +1,12 @@
+/*
+ * LowStockAlertJob.java : job Flink « rupture de stock proche » (nom watchstore-low-stock-alert).
+ * Entrée : watchstore.inventory.v1 (groupe flink-low-stock, retard toléré 2 min) ; chaque événement de stock
+ *   porte l'état complet de la ligne (available, reorder_threshold, product_id, warehouse_id).
+ * Traitement : clé produit|entrepôt, état « déjà alerté » avec TTL de 7 jours ; une alerte par passage sous
+ *   le seuil (available <= reorder_threshold), réarmement quand le disponible repasse au-dessus.
+ * Sortie : alerte « low_stock » (critical si available = 0, sinon warning ; sujet = product_id) dans
+ *   analytics.alerts et watchstore.alerts.v1. Démontrée par make demo-rupture. Checkpoint toutes les 10 s.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.Alert;

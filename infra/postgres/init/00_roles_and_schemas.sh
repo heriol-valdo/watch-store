@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# infra/postgres/init/00_roles_and_schemas.sh : seul script de /docker-entrypoint-initdb.d (infra/postgres/init
+# monté en lecture seule, docker/compose/data.yaml ; infra/postgres/sql est monté sur /sql).
+# Entrées : PG_SERVICE_SCHEMAS, <NOM>_DB_PWD pour chaque nom, BACKUP_DB_PWD, CDC_DB_PWD (environnement du conteneur).
+# Ordre : public fermé à PUBLIC + pgcrypto ; rôles et schémas des services ; rôles transverses backup_ro
+# (lecture seule : sauvegarde, Grafana, lake, générateur) et svc_cdc (REPLICATION, Debezium) ; droits par
+# défaut de backup_ro ; enfin les tables : /sql/[0-9]*.sql dans l'ordre (01_orders ... 10_maintenance).
+# Rejouer : make reset (efface les données) puis make up ; sur une base existante : add-schema.sh, migrations/.
 # Exécuté UNE fois par l'image postgres, au premier démarrage (volume vide).
 # Générique : pour chaque nom de PG_SERVICE_SCHEMAS, crée le rôle svc_<nom> (mot de passe <NOM>_DB_PWD)
 # et le schéma <nom> qui lui appartient. Un service ne peut pas lire le schéma d'un autre.

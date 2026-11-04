@@ -1,4 +1,13 @@
+-- infra/fluent-bit/normalize.lua : filtre Lua appelé par fluent-bit.conf ([FILTER] lua, fonction normalize).
 -- Ramène toute ligne au format commun (contracts/logs/log_record.schema.json) et masque les données sensibles.
+-- Entrée : enregistrement déjà déplié par les parseurs (json, flink, postgres, kafka), avec container_name.
+-- Sortie : le même enregistrement complété :
+--   service  : déduit du nom du conteneur ("/watchstore-orders-1" -> "orders") s'il n'est pas fourni ;
+--   language : java (Flink, Kafka Connect), php (catalog), typescript (frontend), sinon "infra", s'il n'est pas fourni ;
+--   level    : ramené à debug, info, warning, error ou critical ; category : "app" par défaut ;
+--   msg      : champ msg (ou ligne brute log), le champ log est retiré.
+-- Masquage de msg, path et exception : emails (sauf @watchstore.local), jetons Bearer, JWT, numéros de carte.
+-- Retour 2 : enregistrement modifié, horodatage d'origine conservé.
 local JAVA = { ["flink-jobmanager"]=true, ["flink-taskmanager"]=true, ["flink-submit"]=true, ["kafka-connect"]=true }
 local PHP = { catalog=true }
 local TS = { frontend=true }

@@ -1,3 +1,149 @@
-# CI
+# .github/workflows/ : intégration continue (GitHub Actions)
 
-Le fichier `ci.yml` est ajouté par la tâche T03 : lint, recherche de secrets, validation des contrats, puis tests du seul dossier modifié.
+## 1. Présentation et rôle
+
+Le fichier `ci.yml` (ajouté par la tâche T03 du planning) est l'unique workflow du dépôt. Il vérifie à chaque push et
+pull request : lint, recherche de secrets, validation des contrats, puis tests **du seul langage dont le dossier (ou un
+contrat) a changé**, et enfin un parcours de bout en bout sur la pile Docker réelle après un push sur `main` ou
+`develop`.
+
+Principes :
+
+- **Contrats d'abord** : le job `contracts-and-secrets` conditionne les jobs `python`, `php` et `front`.
+- **Monorepo sélectif** : `dorny/paths-filter` évite de tester Java quand seul le front a changé.
+- **Même outillage qu'en local** : les vérifications rapides existent aussi en pre-commit (`.pre-commit-config.yaml`).
+
+## 2. Positionnement dans l'architecture
+
+```mermaid
+flowchart LR
+  EV["push main/develop<br/>ou pull_request"] --> CH["changes<br/>(paths-filter)"]
+  EV --> CS["contracts-and-secrets"]
+  EV --> LP["log-pipeline"]
+  CH --> PY["python (matrice 6 services)"]
+  CS --> PY
+  CH --> PHP["php (catalog)"]
+  CS --> PHP
+  CH --> JV["java (streaming)"]
+  CH --> LK["lake"]
+  CH --> FR["front"]
+  CS --> FR
+  CS --> E2E["e2e (push seulement)"]
+  LP --> E2E
+  PY --> E2E
+  PHP --> E2E
+  JV --> E2E
+  LK --> E2E
+  FR --> E2E
+```
+
+Le workflow lit tout le dépôt : `contracts/`, `services/`, `libs/`, `streaming/`, `lake/`, `frontend/`,
+`infra/fluent-bit/`, `tools/ci/`, `scripts/init-env.sh`, `Makefile`, `compose.yaml`.
+
+## 3. Structure détaillée
+
+```
+.github/workflows/
+├── README.md
+└── ci.yml
+```
+
+| Fichier | Rôle |
+|---|---|
+| `ci.yml` | Workflow `ci` : 9 jobs (`changes`, `contracts-and-secrets`, `python`, `php`, `log-pipeline`, `java`, `lake`, `front`, `e2e`). |
+
+## 4. Fonctionnement technique et fonctionnel
+
+**Déclencheurs** : `push` sur `main` et `develop` ; toute `pull_request`.
+**Permissions** : `contents: read`, `pull-requests: read` (sans ce dernier, `paths-filter` et `gitleaks` échouent en
+403 sur une PR).
+
+**Filtres `changes`** (sorties utilisées par les autres jobs) :
+
+| Sortie | Chemins qui la déclenchent |
+|---|---|
+| `python` | `contracts/**`, `services/{orders,inventory,payments,dashboard,auth,logs}/**`, `libs/python/**` |
+| `php` | `contracts/**`, `services/catalog/**`, `libs/php/**`, `infra/mongo/seed/**` |
+| `java` | `streaming/**`, `contracts/events/**` |
+| `lake` | `lake/**`, `contracts/events/**` |
+| `front` | `contracts/**`, `frontend/**` |
+
+**Jobs** :
+
+| Job | `needs` / condition | Ce qu'il vérifie |
+|---|---|---|
+| `changes` | toujours | Calcule les sorties ci-dessus avec `dorny/paths-filter@v3`. |
+| `contracts-and-secrets` | toujours | `gitleaks/gitleaks-action@v2` sur tout l'historique (`fetch-depth: 0`) ; `python tools/ci/validate_contracts.py` (OpenAPI + GraphQL) ; sur une PR, `@graphql-inspector/cli diff` entre `contracts/graphql/catalog.v1.graphql` de la branche cible et celui de la PR (échoue sur un changement incompatible). |
+| `python` | `changes`, `contracts-and-secrets` ; si `python == 'true'` | Matrice `orders, inventory, payments, dashboard, auth, logs` (Python 3.12) : installe `libs/python/watchstore_common` et le `requirements.txt` du service ; régénère les modèles avec `datamodel-codegen` depuis `contracts/openapi/<service>.v1.yaml` et compare à `services/<service>/app/contract_models.py` (`diff -q`) ; `ruff check` du service et de `libs/python` ; `pytest -q` (code 5 = aucun test, accepté). |
+| `php` | `changes`, `contracts-and-secrets` ; si `php == 'true'` | Matrice `catalog` (PHP 8.3, extensions mongodb, redis, pdo_pgsql) : `composer install`, PHPStan niveau 6 sur `src`, PHPUnit sur `tests`. |
+| `log-pipeline` | toujours | `fluent-bit --dry-run` (image `fluent/fluent-bit:3.1.9`) sur `infra/fluent-bit/fluent-bit.conf` ; `bash scripts/init-env.sh` puis `docker compose --profile stream --profile lake --profile obs --profile demo config --quiet`. |
+| `java` | `changes` ; si `java == 'true'` | Temurin 17, cache Maven : `cd streaming && mvn -B verify` (compilation + tests des jobs Flink). |
+| `lake` | `changes` ; si `lake == 'true'` | Python 3.11 + Java 17 ; `pyspark==3.5.2`, `delta-spark==3.2.0` ; `ruff check lake` puis `pytest -q` dans `lake/`. |
+| `front` | `changes`, `contracts-and-secrets` ; si `front == 'true'` | Node 22 : `npm ci && npm run build` dans `frontend/` (génère les types depuis `contracts/` puis vérifie avec `tsc`). |
+| `e2e` | tous les jobs précédents ; `always() && push && aucun needs en failure/cancelled` | `HOST_UID=$(id -u) make up` (le runner n'a pas l'uid 1000 ; sans cela `auth` ne lit pas la clé JWT en `chmod 600`), `pip install pytest httpx`, 60 s d'attente, `make test-e2e`, puis `docker compose logs --tail=200` dans tous les cas. Un job sauté (`skipped`) ne bloque pas `e2e`. |
+
+## 5. Flux de données et interactions
+
+1. Un commit arrive (push ou PR).
+2. `changes`, `contracts-and-secrets` et `log-pipeline` démarrent en parallèle.
+3. Les jobs de langage démarrent selon les sorties de `changes` (et, pour Python, PHP et front, après la validation des
+   contrats).
+4. Sur un push vers `main` ou `develop`, `e2e` démarre la pile (`make up` → `scripts/init-env.sh` crée `.env` et les
+   clés) et lance `tests/e2e/`.
+5. Le résultat apparaît sur la PR ; la règle de `CONTRIBUTING.md` est de ne fusionner qu'avec une CI verte.
+
+## 6. Démarrage et exécution
+
+Pas de secret de dépôt à configurer : seul `GITHUB_TOKEN` (fourni par GitHub) est passé à gitleaks. Les secrets de la
+pile e2e sont générés à la volée par `scripts/init-env.sh`.
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `GITHUB_TOKEN` | Accès de gitleaks à la PR | fourni par GitHub Actions |
+| `HOST_UID` | uid utilisé par le conteneur `auth` (`services/auth/compose.yaml`) | `1000` ; `$(id -u)` dans le job `e2e` |
+| `JWT_PUBLIC_KEY_PATH` | Clé publique pour les tests unitaires Python | `/dev/null` dans le job `python` |
+
+Reproduire en local :
+
+| Job | Commande locale |
+|---|---|
+| `contracts-and-secrets` | `python tools/ci/validate_contracts.py` ; `gitleaks detect` ; `pre-commit run --all-files` |
+| `python` | `make test` (auth, orders, payments, logs + contrats) ou `cd services/<s> && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q` ; `ruff check services/<s> libs/python` |
+| `php` | `cd services/catalog && composer install && vendor/bin/phpstan analyse src --level=6 && vendor/bin/phpunit tests` |
+| `log-pipeline` | `make config` |
+| `java` | `cd streaming && mvn -B verify` |
+| `lake` | `ruff check lake && cd lake && pytest -q` |
+| `front` | `cd frontend && npm ci && npm run build` |
+| `e2e` | `make up` puis `make test-e2e` |
+
+Les vérifications rapides avant commit s'installent avec `make hooks` (gitleaks, ruff, contrats, compose, YAML, JSON).
+
+## 7. Exemples pratiques
+
+- Une PR qui ne touche que `frontend/` lance `changes`, `contracts-and-secrets`, `log-pipeline` et `front` ; `python`,
+  `php`, `java`, `lake` sont `skipped` ; `e2e` ne tourne pas (PR).
+- Une PR qui modifie `contracts/openapi/orders.v1.yaml` sans régénérer `services/orders/app/contract_models.py` échoue à
+  l'étape « Les modèles générés sont à jour avec le contrat » du job `python (orders)`.
+- Retirer un champ du schéma GraphQL fait échouer l'étape `graphql-inspector diff` (changement incompatible : créer un
+  `v2`).
+- Lancer le workflow à la main : il n'a pas de `workflow_dispatch` ; pousser un commit ou rouvrir la PR.
+
+## 8. Guide de navigation et de maintenance
+
+- **Nouveau service Python** : l'ajouter à la matrice `python` et à son filtre `paths-filter`.
+- **Nouveau service PHP** : l'ajouter à la matrice `php` et au filtre `php`.
+- **Nouveau langage ou module** : une sortie dans `changes` + un job conditionné, puis l'ajouter aux `needs` de `e2e`.
+- **Versions** : Python 3.12 (services), 3.11 (lake), PHP 8.3, Java 17, Node 22, Fluent Bit 3.1.9 (à aligner avec
+  `FLUENT_BIT_VERSION` de `.env.example`).
+- Logs d'un échec : onglet Actions de GitHub ; pour `e2e`, la dernière étape affiche les 200 dernières lignes de logs
+  de chaque conteneur.
+- Pièges connus :
+  - le job `log-pipeline` valide Compose sans `--profile backup`, alors que le `Makefile` (`ALL`) et le hook
+    pre-commit `compose-config` l'incluent : le service `backup` n'est pas vérifié en CI ;
+  - les modèles générés portent l'en-tête « par 'make gen' », mais le `Makefile` n'a pas de cible `gen` ;
+  - `contracts/openapi/dashboard.v1.yaml` existe mais pas `services/dashboard/app/contract_models.py` : si
+    `datamodel-codegen` réussit, `diff -q` échoue sur le fichier absent pour `python (dashboard)` ;
+  - un échec de `datamodel-codegen` est ignoré (`|| exit 0`) : la comparaison n'a alors pas lieu.
+
+---
+Liens : [README parent](../README.md) · [README racine](../../README.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md)

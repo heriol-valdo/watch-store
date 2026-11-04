@@ -1,3 +1,10 @@
+/*
+ * Json.java : ObjectMapper Jackson unique partagé par le module common, les jobs et les tests.
+ * Configuration : JavaTimeModule (java.time.Instant), dates écrites en ISO-8601 (pas en nombre),
+ *   pas de conversion vers le fuseau du contexte à la lecture (event_time reste en UTC).
+ * Utilisé par ParseOrDeadLetter (lecture des enveloppes), Pipelines.sinkAlerts (alertes JSON vers
+ *   watchstore.alerts.v1) et les tests (construction de payloads ObjectNode).
+ */
 package com.watchstore.streaming.common;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;

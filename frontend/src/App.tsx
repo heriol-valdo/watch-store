@@ -1,3 +1,13 @@
+/*
+ * Composant racine : routeur, garde d'authentification et coquille de la console.
+ * Routes : / (Vue d'ensemble), /commandes, /catalogue, /logistique, /flux, /observabilite, /outils, /admin ;
+ * toute autre route redirige vers /. Les pages sont chargées à la demande (lazy), sauf Login.
+ * Layout : sans session (lib/auth.ts) affiche Login ; sinon Shell = barre latérale filtrée par rôle (SECTIONS),
+ * pastilles « À traiter » (lib/todo.ts), fil d'Ariane, palette Ctrl/⌘ + K, horloge, son et menu de compte.
+ * Appels : GET /v1/auth/me (identité du menu de compte) ; alertes en direct de lib/alerts.ts (SSE) affichées en toast.
+ * Règle : filtrer les onglets par rôle n'est qu'un confort (reflet de docs/security/rbac_matrix.md) : l'API répond 403.
+ * Déconnexion : resetTodo() et resetAlerts() (coupe le flux SSE) puis logout().
+ */
 import { Router, Route, A, Navigate, useIsRouting, useLocation, useNavigate, type RouteSectionProps } from "@solidjs/router";
 import { For, type JSX, Show, createMemo, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import { authApi } from "./api/client";

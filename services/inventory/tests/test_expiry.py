@@ -1,4 +1,10 @@
-"""Tâche de fond : libération des réservations expirées (sans base : _close et le pool sont des doubles)."""
+"""Tâche de fond : libération des réservations expirées (sans base : _close et le pool sont des doubles).
+
+Vérifie : expire_reservations() traite chaque réservation dans sa propre transaction, continue après une erreur et ne
+compte que celles réellement passées à expired ; start_periodic survit aux erreurs et se désactive avec un intervalle nul.
+Entrées : un Pool factice qui contrôle la requête SQL (status = 'active', expires_at < now()) et la taille de lot.
+Lancement : cd services/inventory && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q
+"""
 import asyncio
 import logging
 import os

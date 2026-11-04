@@ -1,4 +1,11 @@
 <?php
+/**
+ * Tests unitaires de App\Catalog\AttributeTemplates sur le vrai contracts/catalog/attribute_templates.json.
+ *
+ * Cas couverts : montre automatique complète acceptée ; montre connectée sans autonomie_jours refusée
+ * (attribut obligatoire manquant) ; bracelet portant un calibre refusé (attribut non prévu).
+ * Lancement : vendor/bin/phpunit tests depuis services/catalog (job php de la CI). Aucun service requis.
+ */
 declare(strict_types=1);
 
 namespace App\Tests\Unit;

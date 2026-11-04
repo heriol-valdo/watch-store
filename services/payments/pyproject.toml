@@ -1,3 +1,7 @@
+# Métadonnées Python du service payments (paiement simulé (refus de démo), idempotent).
+# Sert au développement local (uv : dépendance editable vers libs/python/watchstore_common) et à pytest, CI comprise :
+# extras dev (pytest, pytest-asyncio, ruff) et réglages pytest (asyncio_mode=auto, pythonpath=. pour importer app).
+# L'image Docker n'utilise pas ce fichier : elle installe requirements.txt (voir docker/images/python/Dockerfile).
 [project]
 name = "watchstore-payments"
 version = "1.0.0"

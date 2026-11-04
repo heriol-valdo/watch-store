@@ -1,5 +1,13 @@
-// Compteurs « À traiter » partagés par la barre latérale (pastilles) et la Vue d'ensemble.
-// Un seul jeu de requêtes, rafraîchi toutes les 20 s, chacune seulement pour les rôles qui y ont droit.
+/*
+ * Compteurs « À traiter » partagés par la barre latérale (pastilles) et la Vue d'ensemble.
+ * Un seul jeu de requêtes, rafraîchi toutes les 20 s, chacune seulement pour les rôles qui y ont droit :
+ * GET /v1/dashboard/alerts et /v1/inventory/low-stock (tous) ; /v1/logistics/warehouses/fill-rate et
+ * GET /v1/orders (status payment_failed ou pending, depuis minuit, limit 100) pour admin, analyst, logistics ;
+ * GET /v1/platform/health pour admin.
+ * Sortie : counts = { critical, warning (alertes de la dernière heure), lowStock, outOfStock, saturated
+ * (statut saturation_proche), degraded (santé différente de ok), failedPayments, pendingOrders } et refetch.
+ * Singleton créé à la première utilisation après connexion ; resetTodo() à la déconnexion.
+ */
 import { createResource, createRoot, onCleanup } from "solid-js";
 import { dashboardApi, inventoryApi, ordersApi } from "../api/client";
 import { hasRole } from "./auth";
