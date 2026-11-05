@@ -1,6 +1,7 @@
 # Service dashboard (Python / FastAPI)
 
-Lecture seule des résultats calculés par Flink (schéma analytics) et flux SSE des alertes.
+Lecture seule des résultats calculés par Flink (schéma analytics), flux SSE des alertes et état de fraude d'un client
+(lu par la boutique avant le paiement).
 
 | | |
 |---|---|
@@ -17,6 +18,8 @@ Flink ont écrit dans le schéma `analytics` (KPI à la minute, alertes, remplis
 - **Vue d'ensemble** : totaux du jour comparés à hier à heure égale, courbe horaire, dernières alertes ;
 - **alertes en direct** en Server-Sent Events (`/v1/dashboard/alerts/stream`), sonores côté front pour les critiques ;
 - **Logistique** : taux de remplissage de chaque entrepôt ;
+- **Fraude** (`/v1/fraud/customers/{customer_id}`) : alertes `fraud_*` récentes d'un client (écrites par
+  `FraudDetectionJob`) et verdict `blocked` ; appelé par la boutique (`services/shop`) avant de lancer la Saga ;
 - **Plateforme** (admin) : santé des cibles Prometheus et instantané de toute la chaîne de données pour l'écran
   « Flux & orchestration » (services, topics Kafka, retards des consommateurs, connecteurs Debezium, jobs Flink, jobs du lake).
 
@@ -24,7 +27,7 @@ Flink ont écrit dans le schéma `analytics` (KPI à la minute, alertes, remplis
 
 ```mermaid
 flowchart LR
-  K[["Kafka<br/>payments, inventory, clickstream"]] --> F["Flink (6 jobs)"]
+  K[["Kafka<br/>payments, inventory, clickstream"]] --> F["Flink (7 jobs)"]
   F -->|"JDBC upsert (svc_analytics)"| A[("PostgreSQL analytics<br/>kpi_windows, alerts, warehouse_fill")]
   FE["Front SolidJS"] -->|"HTTP + SSE"| T["Traefik :8080<br/>api-chain"]
   T --> D["dashboard :8000"]
@@ -33,17 +36,21 @@ flowchart LR
   D -->|"HTTP /connectors"| KC["Kafka Connect :8083<br/>(profil stream)"]
   D -->|"HTTP /jobs"| FJ["Flink JobManager :8081<br/>(profil stream)"]
   D -->|"fichier monté"| OF["infra/cron/ofelia.ini"]
+  SHOP["Boutique services/shop<br/>(svc-web, fraud:read)"] -->|"GET /v1/fraud/customers/{id}<br/>direct :8000"| D
 ```
 
 | Sens | Qui / quoi | Protocole |
 |---|---|---|
 | Entrant | Front via Traefik (`/v1/dashboard`, `/v1/logistics`, `/v1/platform`) | HTTP + JWT, SSE |
+| Entrant | Boutique `services/shop` (compte `svc-web`, scope `fraud:read`), appel direct `http://dashboard:8000` | HTTP + JWT |
 | Sortant | PostgreSQL `analytics` (rôle `svc_analytics`) | SQL (asyncpg) |
 | Sortant | Prometheus, Kafka Connect, Flink (API REST) | HTTP (httpx) |
 | Fichier monté | `./infra/cron/ofelia.ini` > `/config/ofelia.ini` (lecture seule) | fichier INI |
 | Sortant | Logs > Fluent Bit ; traces > otel-collector ; `/metrics` collecté par Prometheus | JSON, OTLP, HTTP |
 
-Le service n'est appelé par aucun autre service et ne produit aucun événement Kafka.
+Le seul service appelant est la boutique (route de fraude) ; Dashboard ne produit aucun événement Kafka. La route
+`/v1/fraud` n'est pas déclarée dans les labels Traefik de `compose.yaml` (préfixes `/v1/dashboard`, `/v1/logistics`,
+`/v1/platform`) : elle n'est joignable que sur le réseau Docker.
 
 ## 3. Structure détaillée
 
@@ -78,11 +85,14 @@ Pas de dossier `tests/` : le service n'a pas de test unitaire (la CI accepte le 
 | `GET /v1/logistics/warehouses/fill-rate` | admin, analyst, logistics | `warehouse_fill` | Dernière mesure de chaque entrepôt (`fill_pct`, `status` `normal` ou `saturation_proche`) |
 | `GET /v1/platform/health` | admin | Prometheus | Par cible : `target`, `job`, `service`, `language`, `status` (`ok` si `up=1` et ratio 5xx ≤ 1 %, sinon `degraded`) ; **503** `DEPENDENCY_UNAVAILABLE` si Prometheus est injoignable |
 | `GET /v1/platform/pipeline` | admin | Prometheus, Kafka Connect, Flink, `ofelia.ini` | `services`, `topics`, `consumers`, `connectors`, `flink`, `lake`, `unavailable` |
+| `GET /v1/fraud/customers/{customer_id}` | admin, service_account (scope `fraud:read`) | `alerts` (`subject_id` = client, `alert_type LIKE 'fraud\_%'`, moins de `FRAUD_BLOCK_MINUTES`) | `customer_id`, `blocked` (au moins une alerte `critical`), `blocked_until` (dernière critique + `FRAUD_BLOCK_MINUTES`, ou `null`), `alerts` (20 au plus, les plus récentes) |
 
 Règles : les sommes de KPI ne portent que sur `orders_count`, `revenue_cents`, `payment_failures` (Flink n'écrit jamais
 `avg_basket_cents`) ; `pipeline` interroge les trois sources en parallèle (`asyncio.gather(..., return_exceptions=True)`)
 et liste une source en échec dans `unavailable` au lieu d'échouer ; les jobs Flink `CANCELED` sont ignorés ; le planning
-Ofelia `0 15 1 * * *` est traduit en « tous les jours à 01:15 ».
+Ofelia `0 15 1 * * *` est traduit en « tous les jours à 01:15 ». Fraude : seules les alertes critiques
+(`fraud_repeated_refusals`, `fraud_multiple_cards`, `fraud_order_burst`) bloquent ; `fraud_abnormal_amount` (warning) est
+renvoyée dans `alerts` sans bloquer. L'index `idx_alerts_subject (subject_id, detected_at DESC)` sert cette requête.
 
 ## 5. Flux de données et interactions
 
@@ -126,6 +136,7 @@ JWT_PUBLIC_KEY_PATH=/dev/null pytest -q      # aucun test aujourd'hui (code de s
 | `KAFKA_CONNECT_URL` | État des connecteurs Debezium | `http://kafka-connect:8083` |
 | `FLINK_URL` | Jobs et checkpoints | `http://flink-jobmanager:8081` |
 | `OFELIA_CONFIG` | Planning des jobs du lake (code) | `/config/ofelia.ini` |
+| `FRAUD_BLOCK_MINUTES` | Durée de blocage d'un client après une alerte de fraude critique (non posée par le compose : défaut du code) | `30` |
 | `JWT_PUBLIC_KEY_PATH`, `OTLP_ENDPOINT`, `LOG_LEVEL`, `TZ` | Communs | `/run/secrets/jwt_public.pem`, `otel-collector:4317`, `INFO`, `Europe/Paris` |
 
 ## 7. Exemples pratiques
@@ -141,6 +152,12 @@ curl -N localhost:8080/v1/dashboard/alerts/stream -H "Authorization: Bearer $TOK
 # event: alert
 # data: {"alert_id":"...","alert_type":"low_stock","severity":"critical",...}
 make demo-rupture        # provoque une alerte de rupture visible dans le flux
+
+# État de fraude d'un client (jeton admin ; depuis l'hôte la route n'est pas exposée par Traefik)
+docker compose exec dashboard python -c "import httpx,sys; print(httpx.get('http://localhost:8000/v1/fraud/customers/<uuid>', \
+  headers={'Authorization': 'Bearer <jeton>'}).text)"
+# {"customer_id":"<uuid>","blocked":true,"blocked_until":"2026-11-05T10:42:00+00:00",
+#  "alerts":[{"alert_type":"fraud_repeated_refusals","severity":"critical","message":"3 paiements refusés en 10 min ...",...}]}
 ```
 
 ```sql
@@ -154,6 +171,7 @@ WHERE window_start >= date_trunc('day', now()) GROUP BY metric;
 | Ajouter un indicateur | `streaming/` (calcul Flink), `infra/postgres/sql/05_analytics.sql` (contrainte `metric`), puis `app/main.py` |
 | Changer la règle « dégradé » | `app/main.py` (`health`) et `infra/prometheus/rules.yml` (`service:error_ratio:5m`) |
 | Ajouter une source à l'écran Flux | `app/main.py` (`pipeline`) et `frontend/src/pages/Flow.tsx` |
+| Changer la durée ou la règle de blocage fraude | `app/main.py` (`fraud_status`, `Settings.fraud_block_minutes`) ; règles de détection dans `streaming/jobs/.../FraudDetectionJob.java` |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -163,6 +181,8 @@ WHERE window_start >= date_trunc('day', now()) GROUP BY metric;
 - **`/v1/platform/health` en 503** : profil `obs` arrêté.
 - **`unavailable` non vide** dans `/v1/platform/pipeline` : la source citée n'est pas lancée (profil `obs` ou `stream`).
 - Chaque client SSE ouvert garde une boucle qui interroge PostgreSQL chaque seconde (pool de 5 connexions au plus).
+- Incohérence connue : la route `/v1/fraud/customers/{customer_id}` et le scope `fraud:read` ne sont pas décrits dans
+  `contracts/openapi/dashboard.v1.yaml` ni dans `docs/security/rbac_matrix.md`.
 - Incohérence connue : le contrat `contracts/openapi/dashboard.v1.yaml` existe mais aucun `app/contract_models.py`
   n'est versionné (contrairement aux autres services Python) ; la commande `make gen` citée par les en-têtes générés
   n'existe pas dans le `Makefile` (la génération se fait avec la commande datamodel-codegen de la CI).

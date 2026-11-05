@@ -26,6 +26,7 @@ flowchart LR
   FL["Flink<br/>svc_analytics"] -->|"JDBC upsert"| PG
   DA["services/dashboard<br/>svc_analytics"] -->|SQL| PG
   LG["services/logs<br/>svc_logs"] -->|"INSERT audit.events"| PG
+  SH["services/shop<br/>svc_shop"] -->|"SQL (comptes, sessions)"| PG
   PG -->|"WAL logique, publication watchstore_outbox<br/>svc_cdc"| DZ["Debezium (kafka-connect)"]
   CR["cron Ofelia"] -->|"docker exec psql -f /sql/cron/*.sql"| C
   BK["backup_ro : Grafana, lake, générateur, backup"] -->|"SELECT"| PG
@@ -46,13 +47,14 @@ infra/postgres/
 ├── sql/                               exécutés dans l'ordre par le script d'init
 │   ├── 01_orders.sql                  schéma orders (partitionné) + outbox
 │   ├── 02_inventory.sql               schéma inventory + outbox + reserve_line()
-│   ├── 03_payments.sql                schéma payments + outbox
+│   ├── 03_payments.sql                schéma payments (client, empreinte carte, prestataire) + outbox
 │   ├── 04_auth.sql                    schéma auth + 5 rôles applicatifs
-│   ├── 05_analytics.sql               résultats Flink (KPI, alertes, remplissage)
+│   ├── 05_analytics.sql               résultats Flink (KPI, alertes dont fraude, remplissage)
 │   ├── 07_seed_reference.sql          entrepôts + stock initial des 34 montres
 │   ├── 08_publication_cdc.sql         publication logique watchstore_outbox
 │   ├── 09_audit.sql                   schéma audit (journal chaîné)
 │   ├── 10_maintenance.sql             fonctions de partitions et de purge
+│   ├── 11_shop.sql                    schéma shop : comptes clients et sessions de la boutique
 │   ├── demo_explain.sql               démonstration EXPLAIN (jamais exécuté à l'init)
 │   └── cron/                          SQL des jobs nocturnes (jamais exécuté à l'init)
 └── migrations/                        mêmes évolutions pour une base DÉJÀ initialisée
@@ -77,8 +79,8 @@ infra/postgres/
       lui appartenant, `search_path` du rôle = `<nom>` ;
    3. rôles transverses `backup_ro` (LOGIN) et `svc_cdc` (LOGIN REPLICATION) ;
    4. droits par défaut : `SELECT` sur les tables et séquences futures de chaque schéma pour `backup_ro` ;
-   5. `/sql/[0-9]*.sql` dans l'ordre lexical : 01, 02, 03, 04, 05, 07, 08, 09, 10 (il n'y a pas de 06).
-3. Les fichiers 01 à 05 et 07 font `SET ROLE svc_<nom>` : les objets appartiennent au rôle du service. 08 et 09
+   5. `/sql/[0-9]*.sql` dans l'ordre lexical : 01, 02, 03, 04, 05, 07, 08, 09, 10, 11 (il n'y a pas de 06).
+3. Les fichiers 01 à 05, 07 et 11 font `SET ROLE svc_<nom>` : les objets appartiennent au rôle du service. 08 et 09
    tournent en superutilisateur ; 10 change de rôle pour chaque fonction.
 
 ### Rôles
@@ -92,6 +94,7 @@ infra/postgres/
 | `svc_auth` | init | propriétaire de `auth` | `services/auth`, `seed-auth` |
 | `svc_analytics` | init | propriétaire de `analytics` | jobs Flink (écriture), `services/dashboard` (lecture) |
 | `svc_logs` | init | propriétaire de `logs` (vide) ; `SELECT, INSERT` sur `audit.events` | `services/logs` |
+| `svc_shop` | init (ou `make db-add-schema NAME=shop` sur une base existante) | propriétaire de `shop` | `services/shop` |
 | `backup_ro` | init | `USAGE` + `SELECT` sur les tables et séquences de chaque schéma de service, `SELECT` sur `audit.events` | `tools/backup` (pg_dump), Grafana (source `pg-analytics`), lake (`extract_reference.py`), générateur de trafic |
 | `svc_cdc` | init | `REPLICATION`, `USAGE` sur `orders`, `inventory`, `payments`, `SELECT` sur leurs `outbox` | Debezium |
 
@@ -101,11 +104,12 @@ infra/postgres/
 |---|---|---|
 | `orders` | `customers`, `orders` (partitionnée), `order_lines` (partitionnée), `order_status_history`, `idempotency_keys`, `outbox` ; type `order_status` ; séquence `order_ref_seq` | `sql/01_orders.sql` |
 | `inventory` | `warehouses`, `stock_levels`, `reservations`, `reservation_lines`, `stock_movements`, `outbox` ; vue `stock_available` ; fonction `reserve_line()` | `sql/02_inventory.sql` |
-| `payments` | `payments`, `outbox` | `sql/03_payments.sql` |
+| `payments` | `payments` (dont `customer_id`, `card_fingerprint`, `provider`, `provider_ref`), `outbox` | `sql/03_payments.sql` |
 | `auth` | `users`, `roles`, `user_roles`, `service_clients`, `refresh_tokens`, `access_denials` | `sql/04_auth.sql` |
-| `analytics` | `kpi_windows`, `alerts`, `warehouse_fill` | `sql/05_analytics.sql` |
+| `analytics` | `kpi_windows`, `alerts` (9 types, dont 4 `fraud_*` par client), `warehouse_fill` | `sql/05_analytics.sql` |
 | `logs` | aucune table (schéma créé par la liste `PG_SERVICE_SCHEMAS`) | — |
 | `audit` | `events` (appartient à `postgres`) | `sql/09_audit.sql` |
+| `shop` | `accounts` (comptes clients facultatifs, scrypt), `sessions` (empreinte SHA-256 du jeton) ; pas d'outbox | `sql/11_shop.sql` |
 
 ### Outbox et publication CDC
 
@@ -151,8 +155,8 @@ sequenceDiagram
 |---|---|---|
 | `POSTGRES_DB` | nom de la base | `watchstore` |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | superutilisateur | `postgres` / `CHANGE_ME` |
-| `PG_SERVICE_SCHEMAS` | schémas et rôles `svc_<nom>` | `"orders inventory payments auth analytics logs"` |
-| `ORDERS_DB_PWD` ... `LOGS_DB_PWD` | mot de passe de chaque `svc_<nom>` | `CHANGE_ME` |
+| `PG_SERVICE_SCHEMAS` | schémas et rôles `svc_<nom>` | `"orders inventory payments auth analytics logs shop"` |
+| `ORDERS_DB_PWD` ... `LOGS_DB_PWD`, `SHOP_DB_PWD` | mot de passe de chaque `svc_<nom>` | `CHANGE_ME` |
 | `BACKUP_DB_PWD` | mot de passe de `backup_ro` | `CHANGE_ME` |
 | `CDC_DB_PWD` | mot de passe de `svc_cdc` (aussi dans `secrets/connect.properties`) | `CHANGE_ME` |
 | `POSTGRES_PORT` | port hôte | `5432` |
@@ -162,6 +166,9 @@ sequenceDiagram
 make up                              # démarre postgres et exécute l'init si le volume est vide
 make reset && make up                # rejoue toute l'initialisation (EFFACE les données)
 make db-add-schema NAME=search       # nouveau schéma sur une base existante
+# Base créée avant la boutique et la détection de fraude :
+make db-add-schema NAME=shop && docker compose exec -T postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < infra/postgres/migrations/2026-11-03_shop_fraude.sql
 ```
 
 ## 7. Exemples pratiques
@@ -188,6 +195,10 @@ docker compose exec postgres psql -U postgres -d watchstore \
 
 # Partitions
 docker compose exec postgres psql -U postgres -d watchstore -c "SELECT * FROM orders.create_future_partitions(3)"
+
+# Paiements par prestataire et cartes distinctes par client (entrées de la détection de fraude)
+docker compose exec postgres psql -U postgres -d watchstore \
+  -c "SELECT provider, status, count(*), count(DISTINCT card_fingerprint) FROM payments.payments GROUP BY 1, 2"
 ```
 
 Avec pgAdmin : http://localhost:5050, serveur « WatchStore » déjà déclaré (voir [pgadmin](../pgadmin/README.md)).
@@ -208,7 +219,11 @@ Pièges :
   existante (`make reset` ou migration).
 - `add-schema.sh` ne donne pas à `backup_ro` les droits par défaut : la sauvegarde et Grafana ne verront pas le
   nouveau schéma sans `GRANT USAGE` et `ALTER DEFAULT PRIVILEGES` (voir `init/00_roles_and_schemas.sh`).
-- Un mot de passe `<NOM>_DB_PWD` manquant arrête l'init (« Mot de passe ... absent du .env »).
+- Un mot de passe `<NOM>_DB_PWD` manquant arrête l'init (« Mot de passe ... absent du .env »). Un `.env` antérieur à
+  la boutique n'a ni `shop` dans `PG_SERVICE_SCHEMAS` ni `SHOP_DB_PWD` : l'init échoue alors sur `11_shop.sql`
+  (`SET ROLE svc_shop`). Inversement, `docker/compose/data.yaml` ne transmet pas encore `SHOP_DB_PWD` au conteneur
+  `postgres` : avec `shop` dans la liste, l'init s'arrête sur « Mot de passe SHOP_DB_PWD absent du .env » (voir
+  [init](init/README.md), section 8).
 - Logs : `docker compose logs postgres` (la sortie de l'init y apparaît : `>> /sql/01_orders.sql`, `schéma ... créés`).
 
 **Responsable** : P1 (voir `docs/planning/`).

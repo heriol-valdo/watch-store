@@ -3,6 +3,7 @@
  * Lecture : GET /v1/logistics/warehouses/fill-rate (service Dashboard) = dernière fenêtre par entrepôt de la table
  * warehouse_fill du schéma analytics, écrite par le job Flink warehouse-fill ; rafraîchie toutes les 10 s.
  * Affiche par entrepôt : jauge fill_pct, unités / capacité, statut « saturation_proche » ou normal.
+ * Premier chargement : cartes fantômes (SkeletonCards) ; aucune mesure : message vide (Empty).
  */
 import { createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi } from "../api/client";

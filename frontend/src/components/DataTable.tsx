@@ -1,8 +1,11 @@
 /*
  * Composants réutilisables des tableaux de la console (aucun appel réseau).
  * DataTable<T> : carte avec filtres, recherche plein texte (searchText), tri par colonne (comparateur `sort`),
- * pagination (10 / 25 / 50 lignes par défaut), actions par ligne, message vide ou « Chargement… ».
- * Les lignes arrivent déjà chargées par la page (props.rows) : recherche, tri et pagination se font dans le navigateur.
+ * pagination (10 / 25 / 50 lignes par défaut), actions par ligne, message vide ou lignes fantômes pendant `loading`.
+ * Colonne : `help` = « i » d'explication dans l'en-tête ; `csv` = valeur exportée. Avec `exportName`, un bouton
+ * « Exporter » télécharge les lignes FILTRÉES en CSV (séparateur « ; », BOM UTF-8 pour Excel, fichier <nom>-AAAA-MM-JJ.csv) ;
+ * seules les colonnes ayant `csv` sont exportées.
+ * Les lignes arrivent déjà chargées par la page (props.rows) : recherche, tri, pagination et export se font dans le navigateur.
  * Aussi exportés : Select (liste de filtre), Person (avatar à initiales et deux lignes), Pill (pastille ok, warn, bad,
  * info, muted), ICON (tracés SVG des actions) et IconAction (bouton icône avec libellé accessible).
  * Utilisé par les pages Orders, Admin, Flow et Observability.

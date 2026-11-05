@@ -12,7 +12,9 @@ Entrées : Idempotency-Key + CreateOrderRequest (main.py) ; trois ResilientClien
 Sorties : SagaResult (code HTTP 201, 202 ou 402 + corps) ou ApiError (409, 422, 503) ; transitions de statut
   écrites par repository.py (outbox order_* dans la même transaction).
 Appels : POST /v1/catalog/graphql (productsByIds), POST /v1/reservations (Idempotency-Key resa-<order_id>),
-  POST /v1/payments (Idempotency-Key pay-<order_id>), POST /v1/reservations/{id}/confirm | release, GET /v1/payments.
+  POST /v1/payments (Idempotency-Key pay-<order_id> ; corps order_id, amount_cents, customer_id et le bloc payment
+  sans ses champs vides : method, card_last4, card_fingerprint, stripe_payment_method), POST /v1/reservations/{id}/confirm
+  | release, GET /v1/payments.
 """
 import hashlib
 import json

@@ -17,7 +17,7 @@ docker compose --profile stream up -d          # cluster + soumission automatiqu
 minute et détecte des situations à signaler, puis écrit les résultats dans le schéma PostgreSQL `analytics`
 que le service Dashboard expose au front.
 
-**Six jobs** Flink indépendants, compilés dans un seul jar (`watchstore-streaming.jar`) :
+**Sept jobs** Flink indépendants, compilés dans un seul jar (`watchstore-streaming.jar`) :
 
 | Job | Ce qu'il produit | Onglet du front |
 |---|---|---|
@@ -27,10 +27,11 @@ que le service Dashboard expose au front.
 | `OrderPeakJob` | alerte `order_peak` (pic de commandes) | Vue d'ensemble |
 | `AbandonedCartJob` | alerte `abandoned_cart` (panier abandonné significatif) | Vue d'ensemble |
 | `WarehouseFillJob` | taux de remplissage par entrepôt et alerte `warehouse_saturation` | Logistique |
+| `FraudDetectionJob` | alertes de fraude **par client** (`fraud_repeated_refusals`, `fraud_multiple_cards`, `fraud_order_burst`, `fraud_abnormal_amount`) ; une alerte critique bloque le client à la caisse de la boutique | Vue d'ensemble (alertes) ; boutique (blocage) |
 
-> Le README racine et une partie de la documentation parlent encore de « 5 jobs » : il y en a **6** depuis
-> l'ajout de `OrderPeakJob` (voir `FLINK_JOBS` dans `docker/compose/streaming.yaml`). « Cinq » reste exact
-> pour le nombre de **jobs d'alerte**.
+> Une partie de la documentation parle encore de « 5 » ou « 6 jobs » : il y en a **7** depuis l'ajout de
+> `OrderPeakJob` puis de `FraudDetectionJob` (voir `FLINK_JOBS` dans `docker/compose/streaming.yaml`), dont
+> **six jobs d'alerte**.
 
 Le dossier ne contient aucune configuration d'infrastructure : le cluster (JobManager, TaskManager, soumission)
 est décrit dans `docker/compose/streaming.yaml` et l'image dans `docker/images/flink/`.
@@ -45,7 +46,7 @@ flowchart LR
   end
   K[["Kafka<br/>payments.v1 · inventory.v1 · clickstream.v1"]] -->|"read_committed"| F
   subgraph F["streaming/ : cluster Flink"]
-    C["common/<br/>Pipelines, ParseOrDeadLetter"] --- J["jobs/<br/>6 jobs"]
+    C["common/<br/>Pipelines, ParseOrDeadLetter"] --- J["jobs/<br/>7 jobs"]
   end
   F -->|"JDBC upsert"| A[("PostgreSQL<br/>schéma analytics")]
   F -->|"transactionnel"| AL[["Kafka<br/>watchstore.alerts.v1"]]
@@ -53,6 +54,7 @@ flowchart LR
   F <-->|"checkpoints S3"| M[("MinIO<br/>watchstore-checkpoints/flink")]
   A -->|"SQL"| D["services/dashboard"]
   D -->|"REST + SSE"| FR["frontend"]
+  D -->|"GET /v1/fraud/customers/{id}"| SH["services/shop<br/>(blocage à la caisse)"]
   AL -->|"raw_ingest.py"| L[("lake/ zone raw")]
 ```
 
@@ -62,7 +64,7 @@ flowchart LR
 | Sortant | PostgreSQL `analytics` | JDBC (rôle `svc_analytics`) | `kpi_windows`, `alerts`, `warehouse_fill` (schéma : `infra/postgres/sql/05_analytics.sql`) |
 | Sortant | Kafka | producteur transactionnel | `watchstore.alerts.v1`, `watchstore.<topic>.dlq` |
 | Sortant | MinIO | S3 (plugin `s3-fs-presto`) | checkpoints `s3://watchstore-checkpoints/flink`, savepoints `.../flink-savepoints` |
-| Lu par | `services/dashboard` | SQL | `/v1/dashboard/summary`, `/orders-hourly`, `/alerts`, `/alerts/stream` (SSE), `/v1/logistics/warehouses/fill-rate` |
+| Lu par | `services/dashboard` | SQL | `/v1/dashboard/summary`, `/orders-hourly`, `/alerts`, `/alerts/stream` (SSE), `/v1/logistics/warehouses/fill-rate`, `/v1/fraud/customers/{id}` (alertes `fraud_*`, lue par la boutique) |
 | Lu par | `lake/jobs/raw_ingest.py` | Kafka | archive `watchstore.alerts.v1` dans la zone raw |
 | Lu par | `tools/traffic-generator/compare_counts.py` | SQL | preuve exactly-once (`make check-counts`) |
 | Supervisé par | Prometheus | HTTP `:9249` | reporter Prometheus de Flink (label `prometheus.scrape`) |
@@ -80,8 +82,8 @@ streaming/
 └── jobs/                    module streaming-jobs (jar watchstore-streaming.jar)
     ├── pom.xml
     ├── src/main/java/com/watchstore/streaming/jobs/
-    │   ├── KpiRealtimeJob.java  LowStockAlertJob.java  PaymentFailureSpikeJob.java
-    │   └── OrderPeakJob.java    AbandonedCartJob.java  WarehouseFillJob.java
+    │   ├── KpiRealtimeJob.java  LowStockAlertJob.java  PaymentFailureSpikeJob.java  OrderPeakJob.java
+    │   └── AbandonedCartJob.java  WarehouseFillJob.java  FraudDetectionJob.java
     └── src/test/java/com/watchstore/streaming/jobs/
         └── LowStockDetectorTest.java  OrderPeakDetectorTest.java  StockoutTrackerTest.java
 ```
@@ -91,12 +93,12 @@ streaming/
 | `pom.xml` | POM parent (`packaging pom`) : Java 17, Flink 1.19.1, connecteurs Kafka et JDBC `3.2.0-1.19`, BOM Jackson 2.17.2, PostgreSQL 42.7.4, JUnit 5.10.3 ; Flink `provided`, connecteurs embarqués. **Point d'entrée du build.** |
 | `alert_rules.yaml` | Référence lisible des seuils et des variables `ALERT_*` correspondantes. **Configuration documentaire** : aucun code ne le lit. |
 | `common/` | Module `streaming-common` : enveloppe, DLQ, sources/sinks, alertes. Voir [common/README.md](common/README.md). |
-| `jobs/` | Module des six jobs (une classe `main` par job) et de leurs tests. Voir [jobs/README.md](jobs/README.md). |
+| `jobs/` | Module des sept jobs (une classe `main` par job) et de leurs tests. Voir [jobs/README.md](jobs/README.md). |
 | `*/target/` | **Généré** par Maven (ignoré par git) ; `jobs/target/watchstore-streaming.jar` est le livrable. |
 
 ## 4. Fonctionnement technique et fonctionnel
 
-### Les 6 jobs
+### Les 7 jobs
 
 | Job (nom Flink) | Topic consommé (groupe) | Fenêtre / état | Retard toléré (watermark) | Checkpoint | Table / topic écrits |
 |---|---|---|---|---|---|
@@ -107,6 +109,7 @@ streaming/
 | `OrderPeakJob` (`watchstore-order-peak`) | `payments.v1` (`flink-order-peak`) | fenêtre fixe 1 min puis historique 35 min (5 récentes contre 30 de référence) | 2 min | 10 s | `analytics.alerts` + `alerts.v1` |
 | `AbandonedCartJob` (`watchstore-abandoned-cart`) | `clickstream.v1` (`flink-abandoned-cart`) | fenêtre de session, 30 min d'inactivité, clé `session_id` | 5 min | **30 s** | `analytics.alerts` + `alerts.v1` |
 | `WarehouseFillJob` (`watchstore-warehouse-fill`) | `inventory.v1` (`flink-warehouse-fill`) | état `on_hand` par produit, clé entrepôt, timer de fin de minute | 2 min | 10 s | `analytics.warehouse_fill` + alerte `warehouse_saturation` |
+| `FraudDetectionJob` (`watchstore-fraud-detection`) | `payments.v1` (`flink-fraud`), événements avec `customer_id` | clé `customer_id` : fenêtre glissante 10 min, pas 1 min + état « paiements acceptés, somme » par client | 2 min | **5 s** | `analytics.alerts` + `alerts.v1` (`subject_id` = `customer_id`) |
 
 `watchstore.orders.v1`, `shipments.v1`, `catalog.v1` et `audit.v1` ne sont lus par **aucun** job Flink
 (uniquement par le lake ou le service Logs).
@@ -120,6 +123,13 @@ streaming/
 | `order_peak` | `warning` | `orders` | 5 dernières min ≥ 3 × moyenne des 30 précédentes ramenée à 5 min **et** ≥ 20 commandes | `ALERT_ORDER_PEAK_WINDOW_MIN` (5), `..._BASELINE_MIN` (30), `..._FACTOR` (3), `..._MIN_ORDERS` (20) |
 | `abandoned_cart` | `info` | `session_id` | ajout au panier, pas de `checkout_started`, panier ≥ 100 € | `ALERT_CART_MIN_CENTS` (10000) |
 | `warehouse_saturation` | `warning` | `warehouse_id` | remplissage ≥ 90 % (au passage du seuil) | `ALERT_WAREHOUSE_PCT` (90) |
+| `fraud_repeated_refusals` | `critical` | `customer_id` | ≥ 3 paiements refusés sur 10 min glissantes | `ALERT_FRAUD_WINDOW_MIN` (10), `ALERT_FRAUD_MAX_REFUSALS` (3) |
+| `fraud_multiple_cards` | `critical` | `customer_id` | ≥ 3 empreintes de carte (`card_fingerprint`) différentes sur 10 min | `ALERT_FRAUD_MAX_CARDS` (3) |
+| `fraud_order_burst` | `critical` | `customer_id` | ≥ 6 tentatives de paiement sur 10 min (robot) | `ALERT_FRAUD_MAX_ATTEMPTS` (6) |
+| `fraud_abnormal_amount` | `warning` | `customer_id` | montant ≥ 4 000 €, ou (après 3 paiements acceptés) > 5 × panier moyen du client | `ALERT_FRAUD_AMOUNT_CEILING_CENTS` (400000), `ALERT_FRAUD_AMOUNT_FACTOR` (5) |
+
+Une alerte `fraud_*` **critique** de moins de 30 min (`FRAUD_BLOCK_MINUTES`, service Dashboard) bloque le client :
+la boutique refuse alors le paiement sans lancer la Saga.
 
 ### Fenêtres et watermarks
 
@@ -195,7 +205,7 @@ Prérequis : Docker Compose v2.20+, `make`, `.env` créé par `make init`. Pour 
 | `KAFKA_BOOTSTRAP` | brokers Kafka (sources et sinks) | `kafka:9092` (`.env.example` et code) |
 | `ANALYTICS_JDBC_URL` | URL JDBC du schéma `analytics` | compose : `jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=analytics` ; code : base `watchstore` |
 | `ANALYTICS_DB_PWD` | mot de passe du rôle `svc_analytics` (utilisateur codé en dur) | `CHANGE_ME` (`.env.example`), généré par `make init` |
-| `FLINK_JOBS` | classes à soumettre (séparées par des espaces) | les 6 classes, `docker/compose/streaming.yaml` |
+| `FLINK_JOBS` | classes à soumettre (séparées par des espaces) | les 7 classes, `docker/compose/streaming.yaml` |
 | `FLINK_PROPERTIES` | configuration du cluster : 8 slots, RocksDB, checkpoints S3, MinIO, reporter Prometheus `:9249` | `docker/compose/streaming.yaml` |
 | `FLINK_VERSION` | image de base Flink | `1.19.1-java17` |
 | `FLINK_UI_PORT` | port local de l'interface Flink | `8084` |
@@ -208,7 +218,7 @@ doivent avoir réussi ; PostgreSQL doit avoir créé le schéma `analytics` ; De
 ## 7. Exemples pratiques
 
 ```bash
-# État des jobs (6 attendus en RUNNING)
+# État des jobs (7 attendus en RUNNING)
 curl -s http://localhost:8084/jobs/overview | jq -r '.jobs[] | "\(.name) \(.state)"'
 # watchstore-low-stock-alert RUNNING
 # watchstore-kpi-realtime RUNNING ...
@@ -220,6 +230,10 @@ docker compose exec postgres psql -U postgres -d watchstore -c \
 # Dernières alertes
 docker compose exec postgres psql -U postgres -d watchstore -c \
   "SELECT alert_type, severity, subject_id, message, detected_at FROM analytics.alerts ORDER BY detected_at DESC LIMIT 5;"
+
+# Alertes de fraude par client (subject_id = customer_id)
+docker compose exec postgres psql -U postgres -d watchstore -c \
+  "SELECT alert_type, severity, subject_id, message FROM analytics.alerts WHERE alert_type LIKE 'fraud\_%' ORDER BY detected_at DESC LIMIT 5;"
 
 # Alertes publiées dans Kafka (lecture transactionnelle)
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
@@ -247,7 +261,7 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/dashboard/sum
   `Pipelines.environment/events/sinkAlerts`, nommer l'exécution `env.execute("watchstore-<nom-kebab>")` (sinon
   `submit-jobs.sh` le resoumet en boucle), l'ajouter à `FLINK_JOBS`, ajouter le type d'alerte au `CHECK` de
   `analytics.alerts`, documenter le seuil dans `alert_rules.yaml` et `docs/streaming/jobs.md`. Prévoir un slot
-  (8 slots pour 6 jobs aujourd'hui).
+  (8 slots pour 7 jobs aujourd'hui).
 - **Ajouter un topic lu** : le déclarer dans `infra/kafka/topics.txt` (et son `.dlq`, sinon la DLQ échoue :
   `KAFKA_AUTO_CREATE_TOPICS_ENABLE=false`).
 - **Logs** : `docker compose logs -f flink-jobmanager flink-taskmanager flink-submit`, ou Grafana / Loki

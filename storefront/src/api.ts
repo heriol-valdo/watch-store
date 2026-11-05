@@ -1,4 +1,12 @@
-// Appels à l'API de la boutique (service shop, relayé sous /api par Nginx). Les cookies de session suivent.
+/*
+ * Appels à l'API de la boutique (service shop, relayé sous /api par Nginx). Les cookies de session suivent
+ * (credentials: same-origin : cookie HttpOnly ws_session posé par shop, jamais lisible en JavaScript).
+ * Types : Product (champs GraphQL du catalogue + available), Account, OrderSummary.
+ * call() : préfixe /api, JSON ; 204 -> undefined ; erreur réseau -> ApiError(0, "NETWORK") ; réponse non 2xx ->
+ *   ApiError(status, code, message) avec le message en français renvoyé par shop (affiché tel quel par les pages).
+ * api : config, products, product, checkout, lookup, me, register, login, logout, myOrders
+ *   (routes /api/... de services/shop/app/main.py).
+ */
 
 export type Attrs = Record<string, unknown> & { __typename: string };
 export type Product = {

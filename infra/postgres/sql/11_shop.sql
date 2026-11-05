@@ -3,6 +3,12 @@
 -- Comptes clients FACULTATIFS : on peut commander en invité avec son e-mail. Les commandes sont rattachées
 -- au client (orders.customers) par l'e-mail ; créer un compte plus tard avec le même e-mail retrouve l'historique.
 -- Ces comptes sont séparés des comptes de la console (schéma auth) : un client n'a jamais de jeton staff.
+-- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sous le rôle svc_shop : le schéma shop doit
+-- figurer dans PG_SERVICE_SCHEMAS et SHOP_DB_PWD dans le .env (sinon l'init échoue sur SET ROLE svc_shop).
+-- Produit : tables accounts (e-mail unique en minuscules, hachage scrypt) et sessions (empreinte SHA-256 du jeton,
+-- expiration, suppression en cascade avec le compte), index idx_sessions_expiry. IF NOT EXISTS : rejouable.
+-- Utilisé par services/shop (rôle svc_shop) ; aucune outbox, donc aucun événement Kafka. Lu par backup_ro.
+-- Base existante : make db-add-schema NAME=shop puis migrations/2026-11-03_shop_fraude.sql.
 -- =====================================================================
 SET ROLE svc_shop;
 SET search_path = shop;

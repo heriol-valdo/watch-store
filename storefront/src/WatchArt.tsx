@@ -1,3 +1,10 @@
+/*
+ * Visuel d'une montre : photo du catalogue (images[].url, rôle MAIN ou DIAL, servie par MinIO) si elle se charge,
+ * sinon illustration SVG générée (Classic pour automatiques et quartz, Smart pour les connectées, Strap pour les
+ * bracelets), aux couleurs tirées de la référence produit (même référence = même dessin).
+ * WatchVisual(p, view?, eager?) : view "main" ou "dial" (galerie de la fiche) ; eager pour l'image principale.
+ * Utilisé par ProductCard, App (panier), pages Home, Product et Checkout. Aucun appel réseau autre que l'image.
+ */
 import { createSignal, For, Show } from "solid-js";
 import type { Product } from "./api";
 

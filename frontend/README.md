@@ -1,7 +1,13 @@
 # Front (TypeScript / SolidJS)
 
-Console d'exploitation de WatchStore (« WATCHSTORE//OPS ») : SolidJS + `@solidjs/router`, construite par Vite,
-servie par Nginx derrière la gateway Traefik. Choix de la pile : [ADR-017](../docs/adr/adr-017.md).
+Console d'exploitation de WatchStore : SolidJS + `@solidjs/router`, construite par Vite, servie par Nginx derrière
+la gateway Traefik. Choix de la pile : [ADR-017](../docs/adr/adr-017.md). Identité visuelle : logo montre sur fond
+émeraude (`src/components/Brand.tsx`, `public/favicon.svg`), thème vert émeraude **clair ou sombre** (préférence du
+système, bascule mémorisée dans le navigateur).
+
+> Ne pas confondre avec la **boutique en ligne** destinée aux clients, [`storefront/`](../storefront/) : autre front
+> SolidJS, servi sur son propre port (`STOREFRONT_PORT`, 8090 par défaut) et relié au service `shop`. La console
+> (ce dossier) reste servie par la gateway (`GATEWAY_PORT`) et ne partage aucun code avec la boutique.
 
 > L'ADR-017 et la description de `package.json` parlent d'un « front à cinq onglets » (Vue d'ensemble, Commandes, Catalogue,
 > Logistique, Observabilité). Le code en compte aujourd'hui **huit** : s'y ajoutent Flux & orchestration, Outils
@@ -15,7 +21,10 @@ Le front est l'unique interface graphique de la plateforme. Il permet, selon le 
 - de consulter et faire avancer les commandes (préparation, expédition, livraison, annulation) ;
 - de lire et éditer le catalogue de montres (GraphQL, union des attributs par type de montre) ;
 - de surveiller le remplissage des entrepôts et les stocks sous le seuil ;
-- de recevoir les **alertes en direct** (Server-Sent Events) avec un son et une notification ;
+- de recevoir les **alertes en direct** (Server-Sent Events) avec un son, un toast et la cloche de notifications
+  (non lues depuis la dernière ouverture), y compris les alertes de **fraude** par client (`fraud_*`, job Flink
+  `FraudDetectionJob`) ;
+- d'exporter en CSV (Excel) les tableaux filtrés (commandes, comptes, accès refusés, santé, audit) ;
 - pour l'administrateur : voir toute la chaîne de données (API → Debezium → Kafka → Flink → lake), la santé des
   services, les logs (Loki) et le journal d'audit, les consoles techniques, et gérer comptes et rôles.
 
@@ -28,6 +37,9 @@ Principes :
   appels partent vers `/v1/...` en chemin relatif : pas de CORS, pas d'URL d'API à configurer.
 - **Sécurité** : le jeton est gardé en mémoire et renouvelé avant expiration. Les onglets sont filtrés selon le
   rôle par confort ; les API contrôlent toujours les droits (403).
+- **Interface auto-explicative** : chaque KPI, carte et colonne porte une aide « i » (`Hint`, `data-tip`) ; tout
+  élément sans explication reçoit au moins un `title` automatique (`src/lib/autotitle.ts`). Les listes affichent
+  des squelettes au premier chargement seulement (`src/components/Loader.tsx`).
 
 ## 2. Positionnement dans l'architecture
 
@@ -65,39 +77,44 @@ frontend/
 ├── README.md
 ├── .gitignore               # src/api/generated/, node_modules/, dist/
 ├── compose.yaml             # service « frontend » (inclus par le compose.yaml racine)
-├── index.html               # page hôte de l'application monopage (entrée Vite)
+├── index.html               # page hôte de l'application monopage (entrée Vite, favicon, thème avant rendu)
 ├── package.json             # dépendances et scripts npm
 ├── package-lock.json        # versions figées (npm ci)
 ├── tsconfig.json            # TypeScript strict, JSX SolidJS
 ├── vite.config.ts           # Vite : plugin Solid, proxy /v1 en dev
+├── public/
+│   └── favicon.svg          # icône de l'onglet (copiée telle quelle dans dist/)
 ├── scripts/
 │   └── gen-api.mjs          # contrats OpenAPI → src/api/generated/*.ts
 └── src/
     ├── index.tsx            # point d'entrée : monte <App /> dans #root
     ├── App.tsx              # routeur, garde d'authentification, coquille (menu, en-tête, toasts)
-    ├── styles.css           # thème sombre « salle de contrôle »
+    ├── styles.css           # thème émeraude clair / sombre (variables :root) et styles des écrans
+    ├── layout.css           # structure : sidebar (accordéon, rail, tiroir), en-tête, popovers, infobulles, connexion
     ├── api/
     │   ├── client.ts        # clients openapi-fetch typés + gql()
     │   └── generated/       # GÉNÉRÉ, non suivi par git (auth, dashboard, inventory, logs, orders, payments .ts)
-    ├── components/          # DataTable (+ Select, Person, Pill, IconAction), Freshness, ProductForm, RoleGuard
-    ├── lib/                 # auth (session JWT), sse, alerts, todo, format
+    ├── components/          # Brand (Logo, ThemeButton), DataTable (+ Select, Person, Pill, IconAction), Freshness,
+    │                        # Loader (Spinner, squelettes, Empty, Hint), ProductForm, RoleGuard
+    ├── lib/                 # auth (session JWT), sse, alerts, todo, format, theme (+ stored), autotitle
     └── pages/               # un fichier par onglet + Login
 ```
 
 | Fichier / dossier | Rôle |
 |---|---|
 | `compose.yaml` | Service `frontend` : build de `docker/images/frontend/Dockerfile` (contexte = racine), image `watchstore/frontend:dev`, labels Traefik, variables `*_PORT` pour `/tools.json`, logs fluentd. **Fichier de démarrage.** |
-| `index.html` | Page hôte : `<div id="root">`, script `/src/index.tsx`, polices Google. **Point d'entrée Vite.** |
+| `index.html` | Page hôte : `<div id="root">`, script `/src/index.tsx`, polices Google (DM Sans, JetBrains Mono), favicon `/favicon.svg`, `theme-color` émeraude, petit script qui pose `<html data-theme>` depuis `localStorage` avant le premier rendu. **Point d'entrée Vite.** |
 | `package.json` | Scripts `gen:api`, `dev`, `build`, `preview`, `test`, `lint` ; dépendances `solid-js`, `@solidjs/router`, `openapi-fetch` ; outils `vite`, `vite-plugin-solid`, `typescript`, `openapi-typescript`, `vitest`. **Config.** |
 | `package-lock.json` | Arbre de dépendances figé, utilisé par `npm ci` (CI et image). |
 | `tsconfig.json` | `strict`, `noUncheckedIndexedAccess`, `jsx: preserve` + `jsxImportSource: solid-js`, `moduleResolution: bundler`, `include: ["src"]`. **Config.** |
 | `vite.config.ts` | Plugin Solid, serveur de dev port 5173 avec proxy `/v1` → `http://localhost:8080`, build `es2022`. **Config.** |
 | `.gitignore` | Exclut les types générés, `node_modules/`, `dist/`. |
+| [`public/`](public/README.md) | Fichiers statiques copiés sans transformation à la racine de `dist/` : `favicon.svg`. |
 | [`scripts/`](scripts/README.md) | `gen-api.mjs` : génération des types depuis les contrats. |
-| [`src/`](src/README.md) | Code de l'application (entrée, routeur, styles). |
+| [`src/`](src/README.md) | Code de l'application (entrée, routeur, `styles.css`, `layout.css`). |
 | [`src/api/`](src/api/README.md) | Clients HTTP typés et GraphQL ; `generated/` = **fichiers générés**. |
-| [`src/components/`](src/components/README.md) | Composants réutilisables (tableaux, badges, formulaire produit, garde de rôle). |
-| [`src/lib/`](src/lib/README.md) | État et services transverses : session JWT, SSE, alertes sonores, compteurs « À traiter », formats. |
+| [`src/components/`](src/components/README.md) | Composants réutilisables (logo et bouton de thème, tableaux avec export CSV, loaders et aides « i », badges, formulaire produit, garde de rôle). |
+| [`src/lib/`](src/lib/README.md) | État et services transverses : session JWT, SSE, alertes sonores, compteurs « À traiter », formats, thème clair/sombre et état d'interface mémorisé, infobulles automatiques. |
 | [`src/pages/`](src/pages/README.md) | Les huit onglets et l'écran de connexion. |
 
 Image de production : [`docker/images/frontend/`](../docker/images/frontend/) (`Dockerfile`, `nginx.conf`,
@@ -123,6 +140,30 @@ La table `SECTIONS` de `src/App.tsx` filtre la barre latérale selon le rôle (r
 
 `service_account` (comptes techniques) n'a aucun onglet. Masquer un onglet ou un bouton (`RoleGuard`) n'est
 qu'un confort : une route saisie à la main affiche la page, mais l'API répond 403 (ou `FORBIDDEN` en GraphQL).
+
+### Coquille et interface (`src/App.tsx`, `src/layout.css`)
+
+- **Barre latérale** : sections en accordéon (la section de la page affichée reste ouverte), repliable en **rail**
+  d'icônes (libellés en infobulle), **tiroir** sur petit écran (bouton burger, fermeture par Échap ou clic sur le fond).
+- **En-tête** : fil d'Ariane, « Aller à… » (palette Ctrl/⌘ + K), indicateur LIVE, horloge, son des alertes,
+  bascule clair/sombre (`ThemeButton`), cloche de notifications (`Bell` : 20 dernières alertes hors `info`, compteur
+  de non lues, « Tout marquer lu », lien vers le journal), menu de compte, barre de progression pendant le
+  chargement d'une page (pages découpées en `lazy()`).
+- **Thème** : variables CSS de `styles.css` (`:root` clair ; sombre via `prefers-color-scheme` ou
+  `:root[data-theme="dark"]`) ; `lib/theme.ts` bascule l'attribut, `index.html` le pose avant le rendu.
+- **Aides** : `Hint` (« i ») et `data-tip` (infobulle CSS au survol et au focus), `title` automatique pour le reste.
+- **Tableaux** : `DataTable` trie, filtre, pagine et **exporte en CSV** (séparateur `;`, BOM UTF-8) les lignes filtrées.
+
+État d'interface mémorisé dans `localStorage` (jamais le jeton) :
+
+| Clé | Contenu | Écrite par |
+|---|---|---|
+| `watchstore.theme` | `light` ou `dark` | `lib/theme.ts` (`toggleTheme`) ; lue par `index.html` |
+| `watchstore.sidebar.rail` | menu replié (booléen JSON) | `App.tsx` via `stored()` |
+| `watchstore.sidebar.closed` | titres des sections fermées (tableau JSON) | `App.tsx` via `stored()` |
+| `watchstore.alerts.seen` | horodatage (ms) de la dernière lecture des notifications | `App.tsx` (`Bell`) |
+| `watchstore.sound` | `off` si le son est coupé | `lib/alerts.ts` |
+| `watchstore.email` | dernier e-mail saisi à la connexion | `pages/Login.tsx` |
 
 ### Appels API par page
 
@@ -276,7 +317,7 @@ La pile Docker doit tourner (`make up`) pour que le proxy `/v1` réponde. En dev
 | `JAEGER_PORT` | Port de Jaeger (`/tools.json`) | `16686` |
 | `FLINK_UI_PORT` | Port de l'interface Flink (`/tools.json`) | `8084` |
 | `FLUENT_BIT_PORT` | Entrée Forward de Fluent Bit (driver de logs) | `24224` |
-| `DEMO_PASSWORD` | Mot de passe des comptes de démonstration (écran de connexion) | `CHANGE_ME` (remplacé par `make init`) |
+| `DEMO_PASSWORD` | Mot de passe des comptes de démonstration créés par `seed-auth` (à saisir sur l'écran de connexion, qui ne liste plus ces comptes) | `CHANGE_ME` (remplacé par `make init`) |
 
 Le code du front ne lit aucune variable `import.meta.env` : tout passe par des chemins relatifs.
 
@@ -325,6 +366,12 @@ Quel fichier ouvrir pour… :
 | Changer les pastilles « À traiter » | `src/lib/todo.ts` |
 | Ajouter un client pour un nouveau contrat | `scripts/gen-api.mjs` + `src/api/client.ts` |
 | Libellés de statuts / types d'alertes | `src/lib/format.ts` |
+| Couleurs du thème (clair et sombre) | variables `:root` de `src/styles.css` |
+| Mise en page : sidebar, en-tête, infobulles, page de connexion | `src/layout.css` |
+| Logo, favicon, bouton clair/sombre | `src/components/Brand.tsx` + `public/favicon.svg` |
+| Loaders, squelettes, aide « i » | `src/components/Loader.tsx` |
+| Export CSV d'un tableau | `exportName` et `columns[].csv` de `src/components/DataTable.tsx` |
+| Cloche de notifications | `Bell` dans `src/App.tsx` |
 | Champs du formulaire produit | `src/components/ProductForm.tsx` |
 | Ports de la page Outils | `docker/images/frontend/nginx.conf` + `compose.yaml` |
 
@@ -346,11 +393,17 @@ Quel fichier ouvrir pour… :
   - Déconnexion après rechargement : normal, le jeton est en mémoire.
   - `npm run dev` : erreurs réseau sur `/v1` → la gateway n'écoute pas sur `localhost:8080`.
   - Modification non visible après `make up` : l'image n'est pas reconstruite, utiliser `make restart s=frontend`.
+- **Changer le logo** : modifier le dessin à la fois dans `Logo` (`Brand.tsx`) et dans `public/favicon.svg`.
+- **Nouvelle couleur** : l'ajouter dans les **trois** blocs de variables de `styles.css` (clair, sombre système,
+  sombre forcé), sinon un des thèmes l'ignore.
 - **Pièges** : le décodage du JWT côté front ne vérifie rien (affichage seulement) ; `npm run test` (Vitest) ne
   trouve aucun fichier de test aujourd'hui ; les comptes « du jour » de `lib/todo.ts` sont plafonnés à 100
-  (`limit=100`).
+  (`limit=100`) ; un menu ou un thème « bloqué » se réinitialise en vidant les clés `watchstore.*` du `localStorage` ;
+  légendes écrites à la main en retard sur `streaming/jobs` : `FLINK_READS` (`Flow.tsx`) n'a pas d'entrée pour
+  `order-peak` ni `fraud-detection`, le texte de `Tools.tsx` parle de « 5 jobs » (7 dans le code), `ALERT_TYPE` n'a
+  pas de libellé pour `order_peak` (le code brut s'affiche).
 
 ---
-Liens : [README racine](../README.md) · [scripts/](scripts/README.md) · [src/](src/README.md) ·
+Liens : [README racine](../README.md) · [public/](public/README.md) · [scripts/](scripts/README.md) · [src/](src/README.md) ·
 [src/api/](src/api/README.md) · [src/components/](src/components/README.md) · [src/lib/](src/lib/README.md) ·
 [src/pages/](src/pages/README.md)

@@ -22,7 +22,7 @@ flowchart TB
   MK["Makefile<br/>make init, up, up-*, demo..."] --> ROOT["compose.yaml (racine)<br/>include uniquement"]
   ENV[".env (make init depuis .env.example)"] -.-> ROOT
   ROOT --> CMP["docker/compose/*.yaml<br/>composants partagés"]
-  ROOT --> SVC["services/&lt;nom&gt;/compose.yaml<br/>frontend/compose.yaml"]
+  ROOT --> SVC["services/&lt;nom&gt;/compose.yaml<br/>frontend/compose.yaml<br/>storefront/compose.yaml"]
   CMP -->|"build"| IMG["docker/images/&lt;langage&gt;"]
   SVC -->|"build (SERVICE_DIR)"| IMG
   NS["scripts/new-service.sh"] -->|"copie"| TPL["docker/templates/"]
@@ -35,7 +35,7 @@ flowchart TB
 - **Entrant** : le `Makefile`, la CI (`docker compose ... config`, `make up` dans le job e2e), le hook
   pre-commit `compose-config`, `scripts/new-service.sh` (lit `docker/templates/`).
 - **Sortant** : configuration de `infra/`, code des services, `libs/`, `contracts/`, `streaming/`, `lake/`,
-  `frontend/` (copiés dans les images), `secrets/` (montés).
+  `frontend/`, `storefront/` (copiés dans les images), `secrets/` (montés).
 - **Protocoles** : aucun par lui-même ; il câble les conteneurs sur le réseau par défaut `watchstore_default`
   et publie quelques ports sur `127.0.0.1`.
 
@@ -54,13 +54,14 @@ docker/
 │   ├── lake.yaml                 PySpark, cron                               (profil lake)
 │   ├── observability.yaml        Prometheus, Grafana, OpenTelemetry, Jaeger  (profil obs)
 │   └── tools.yaml                données de démo (toujours), générateur de trafic (profil demo), sauvegarde (profil backup)
-├── images/                       une image par LANGAGE (python, php, frontend, flink, spark) + swagger, backup
-│   ├── backup/  flink/  frontend/  php/  python/  spark/  swagger/
+├── images/                       une image par LANGAGE (python, php, frontend, flink, spark) + storefront, swagger, backup
+│   ├── backup/  flink/  frontend/  php/  python/  spark/  storefront/  swagger/
 └── templates/                    modèles utilisés par `make new-service`
     ├── compose.template.yaml
     ├── python/  php/
-services/<nom>/compose.yaml       un fichier par microservice
-frontend/compose.yaml
+services/<nom>/compose.yaml       un fichier par microservice (dont services/shop, API de la boutique)
+frontend/compose.yaml             console d'exploitation (derrière Traefik, port GATEWAY_PORT)
+storefront/compose.yaml           boutique en ligne (Nginx, port STOREFRONT_PORT, /api relayé vers shop)
 infra/<composant>/                configuration de chaque composant (montée en lecture seule)
 scripts/                          init-env.sh, new-service.sh
 secrets/                          clés JWT et secrets générés (ignorés par git)
@@ -82,14 +83,15 @@ Points d'entrée : `compose.yaml` (racine) et le `Makefile`. Aucun fichier gén�
 |---|---|
 | `make init` | Rien : crée `.env` avec des secrets aléatoires et les clés JWT (une seule fois) |
 | `make config` | Rien : valide toute la configuration |
-| `make up` | Socle : bases, outils d'admin, gateway, logs, 7 services, front, données de démo |
+| `make up` | Socle : bases, outils d'admin, gateway, logs, 8 services, console, boutique, données de démo |
 | `make up-stream` | Socle + Kafka, Debezium, Flink |
 | `make up-lake` | Socle + streaming + lake et cron |
 | `make up-obs` | Socle + Prometheus, Grafana, traces |
 | `make up-all` | Tout (sauf le générateur `demo` et la sauvegarde `backup`, lancés à la demande) |
 | `make down` / `make reset` | Arrête / arrête et efface les données |
 
-Les 7 services contiennent leur vrai code. Un service créé par `make new-service` démarre avec un code
+Les 8 services contiennent leur vrai code (shop, créé par `make new-service`, a ensuite été écrit à la main et sa
+route Traefik retirée : la boutique l'atteint par son propre Nginx). Un service créé par `make new-service` démarre avec un code
 de départ qui répond déjà sur `/healthz` et `/metrics` et écrit ses logs au format commun.
 
 ### Ajouter un service
@@ -157,7 +159,7 @@ Docker Desktop) ; `make up` seul est bien plus léger.
 | `COMPOSE_PROFILES` | profils d'un `docker compose up` sans option | vide |
 | `BIND_ADDRESS` | adresse des ports publiés | `127.0.0.1` |
 | `*_VERSION`, `MINIO_IMAGE`, `SPARK_IMAGE` | versions épinglées | section « Versions des images » |
-| `*_PORT` | ports publiés | 8080, 8083, 8085, 5050, 8081, 9000/9001, 5432, 27017, 3000, 9090, 16686, 8084, 29092, 24224 |
+| `*_PORT` | ports publiés | 8080, 8083, 8085, 5050, 8081, 9000/9001, 5432, 27017, 3000, 9090, 16686, 8084, 29092, 24224, 8090 (`STOREFRONT_PORT`, boutique) |
 | `HOST_UID` (facultatif, hors `.env.example`) | uid qui exécute `auth` (lecture de la clé privée JWT) | `1000` |
 
 Dépannage DNS du build PHP sous Docker Desktop Linux : builder `watchstore-dns`, détecté par le `Makefile`.

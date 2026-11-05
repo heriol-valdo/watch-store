@@ -1,3 +1,11 @@
+/*
+ * Compte client facultatif (route /compte), séparé des comptes de la console (schéma shop, pas de JWT).
+ * Non connecté (Auth) : onglets connexion / création (POST /api/account/login ou /register, mot de passe ≥ 10 caractères) ;
+ *   le serveur pose le cookie HttpOnly ws_session ; ?retour=commande renvoie ensuite vers /commande.
+ * Connecté (Dashboard) : GET /api/account/orders = toutes les commandes passées avec cet e-mail, même en invité
+ *   avant la création du compte (shop retrouve le client Orders par e-mail) ; lien « Suivre » vers /suivi ;
+ *   déconnexion (POST /api/account/logout, session supprimée côté serveur).
+ */
 import { A, useNavigate, useSearchParams } from "@solidjs/router";
 import { createResource, createSignal, For, Show } from "solid-js";
 import { api, ApiError } from "../api";

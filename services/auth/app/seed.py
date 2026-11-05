@@ -5,7 +5,9 @@ Lancé par le conteneur seed-auth (docker/compose/tools.yaml, « python -m app.s
 Entrées : DATABASE_URL, DEMO_PASSWORD, SVC_ORDERS_API_KEY, SVC_CATALOG_API_KEY, SVC_WEB_API_KEY.
 Sorties : un compte <rôle>@watchstore.local par rôle humain (admin, catalog_manager, analyst, logistics), créé s'il
 n'existe pas (mot de passe existant conservé) ; comptes techniques svc-orders, svc-catalog, svc-web dont la clé et les
-scopes sont réécrits à chaque passage (tables auth.users, auth.user_roles, auth.service_clients)."""
+scopes sont réécrits à chaque passage (tables auth.users, auth.user_roles, auth.service_clients).
+svc-web sert à la boutique (services/shop) et au générateur de trafic : orders:create (clients, commandes) et
+fraud:read (état de fraude d'un client lu au Dashboard avant le paiement)."""
 import asyncio
 import os
 

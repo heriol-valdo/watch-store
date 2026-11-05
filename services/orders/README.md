@@ -42,6 +42,7 @@ Orders ne publie jamais directement dans Kafka et n'importe jamais le code d'un 
 flowchart LR
   FRONT["Front SolidJS<br/>(onglet Commandes)"] -->|"HTTP /v1/orders<br/>via Traefik :8080"| T["Traefik<br/>rate limit + ForwardAuth"]
   GEN["Générateur de trafic<br/>svc-web"] -->|"POST /v1/customers, /v1/orders"| T
+  SHOP["Boutique services/shop<br/>svc-web"] -->|"GET/POST /v1/customers, /v1/orders<br/>direct :8000"| O
   T -->|"HTTP :8000"| O["orders<br/>(FastAPI)"]
   CAT["catalog (PHP)"] -->|"GET /v1/order-lines/exists<br/>direct :8000, svc-catalog"| O
   O -->|"POST /v1/auth/token<br/>(jeton svc-orders)"| AUTH["auth"]
@@ -59,6 +60,7 @@ flowchart LR
 | Sens | Qui / quoi | Protocole | Détail |
 |---|---|---|---|
 | Entrant | Front, admin, générateur de trafic (`svc-web`), tests e2e | HTTP via Traefik `:8080` | préfixes `/v1/orders`, `/v1/order-lines`, `/v1/customers` (labels de `compose.yaml`, middleware `api-chain@file`) |
+| Entrant | boutique `services/shop` (`svc-web`, scope `orders:create`) | HTTP direct `http://orders:8000` | `GET /v1/customers?email=`, `POST /v1/customers`, `POST /v1/orders`, `GET /v1/orders?customer_id=`, `GET /v1/orders/{id}` |
 | Entrant | catalog (`svc-catalog`, scope `orders:exists`) | HTTP direct `http://orders:8000` | `GET /v1/order-lines/exists` : refuser la suppression d'un produit déjà commandé |
 | Sortant | auth | HTTP `POST /v1/auth/token` | jeton du compte technique `svc-orders` (cache jusqu'à 60 s avant expiration) |
 | Sortant | catalog | HTTP GraphQL `POST /v1/catalog/graphql` | `productsByIds` : nom, statut, prix courant |
@@ -111,7 +113,8 @@ services/orders/
 |---|---|---|
 | `POST /v1/orders` | `admin`, `service_account` (`orders:create`) | Saga ; en-tête `Idempotency-Key` obligatoire (8 à 64 caractères). Codes : 201, 202, 402, 409, 422, 503. |
 | `POST /v1/customers` | `admin`, `service_account` (`orders:create`) | Crée un client (email mis en minuscules, pays `FR` par défaut) ; 409 `EMAIL_TAKEN`. |
-| `GET /v1/orders` | `admin`, `analyst`, `logistics`, `service_account` | Liste : `status`, `limit` (plafonné à 100, défaut 20), `from` (défaut : 30 derniers jours). `next_cursor` toujours `null`. |
+| `GET /v1/customers?email=` | `admin`, `service_account` (`orders:create`) | Recherche d'un client par e-mail (espaces retirés, minuscules) : `customer_id`, `email`, `first_name`, `last_name`, `country_code`, `created_at` ; 404 `NOT_FOUND`. Sert à la boutique à rattacher les commandes d'un invité ou d'un compte au même client. |
+| `GET /v1/orders` | `admin`, `analyst`, `logistics`, `service_account` | Liste : `status`, `customer_id`, `limit` (plafonné à 100, défaut 20), `from` (défaut : 30 derniers jours ; avec `customer_id`, tout l'historique du client). `next_cursor` toujours `null`. |
 | `GET /v1/orders/{order_id}` | idem | Commande + `lines` + `history` ; 404 `NOT_FOUND`. |
 | `PATCH /v1/orders/{order_id}/status` | `admin`, `logistics` | Changement manuel (machine à états ci-dessous) ; `reason` obligatoire pour `cancelled` (422 `REASON_REQUIRED`). |
 | `GET /v1/order-lines/exists?product_id=` | `admin`, `service_account` (`orders:exists`) | `{"ordered": true|false}` (index `idx_lines_product`). |
@@ -160,7 +163,7 @@ sequenceDiagram
     O-->>C: 503 DEPENDENCY_UNAVAILABLE
   end
   I-->>O: 201 reservation_id (outbox stock_reserved côté inventory)
-  O->>P: POST /v1/payments (Idempotency-Key pay-ORDER_ID, montant total)
+  O->>P: POST /v1/payments (Idempotency-Key pay-ORDER_ID, montant total, customer_id)
   alt Payments injoignable
     O->>I: POST /v1/reservations/ID/release (compensation)
     O->>DB: TX : payment_failed (payment_unavailable) + outbox order_payment_failed + réponse 503 figée
@@ -189,7 +192,7 @@ sequenceDiagram
 | 1. Prix | `_priced_lines` | Requête GraphQL `PRODUCTS_QUERY` ; nom et prix **copiés** dans les lignes (le catalogue peut changer ensuite). | 409 `PRODUCT_UNAVAILABLE` si produit absent ou pas `ACTIVE` ; 503 si le catalogue ne répond pas. Aucune commande créée, la clé n'est pas enregistrée : un nouvel essai avec la même clé rejoue tout. |
 | 2. Commande `pending` | `repo.create_pending_order` | Une transaction : `orders`, `idempotency_keys` (`response_code=202`, corps `NULL` = en cours), `order_lines`, `order_status_history`, outbox `order_created`. | Requête concurrente avec la même clé : violation de `idempotency_keys_pkey` → `IdempotencyConflict` → rejeu ou 409 `IDEMPOTENCY_IN_PROGRESS`. |
 | 3. Réservation | `_reserve` | `POST /v1/reservations` avec `Idempotency-Key: resa-<order_id>` ; Inventory réserve tout ou rien. | 409 → `cancelled` / `insufficient_stock` (réponse 409 figée) ; `ApiError` (503) → `cancelled` / `inventory_unavailable`. |
-| 4. Paiement | `payments.request("POST", "/v1/payments")` | `Idempotency-Key: pay-<order_id>`, corps `{order_id, amount_cents, method, card_last4}`. | `ApiError` → compensation, raison `payment_unavailable`, code 503. |
+| 4. Paiement | `payments.request("POST", "/v1/payments")` | `Idempotency-Key: pay-<order_id>`, corps `{order_id, amount_cents, customer_id}` + le bloc `payment` sans ses champs vides (`method`, `card_last4`, `card_fingerprint`, `stripe_payment_method`) : Payments s'en sert pour Stripe et pour la détection de fraude par client. | `ApiError` → compensation, raison `payment_unavailable`, code 503. |
 | 5b. Refus | `_compensate` | `POST .../release`, puis `payment_failed` avec la `refusal_reason` (`CARD_DECLINED_TEST`, `AMOUNT_OVER_LIMIT`), réponse **402** avec la commande. | Libération en échec : log `compensation_deferred` ; la réservation expirera (TTL 15 min) et Inventory la libérera seul. |
 | 5a. Payé | `inventory.request(".../confirm")` puis `_finish("paid")` | Statut `paid`, `reservation_id` et `payment_id` mémorisés, réponse **201**. | Confirmation en échec : log `confirm_deferred`, `attach_ids`, réponse **202** figée ; la réconciliation finalisera. |
 
@@ -302,7 +305,7 @@ remboursement**, le traitement est manuel.
 
 1. **Entrée** : le JSON de `POST /v1/orders` est validé par `CreateOrderRequest` (généré du contrat :
    `product_id` au format `WS-NNNNNN`, `quantity` 1 à 10, 1 à 20 lignes, `method` `card|paypal|transfer`,
-   `card_last4` 4 chiffres).
+   `card_last4` 4 chiffres, `card_fingerprint` 64 caractères hexadécimaux, `stripe_payment_method` `pm_...`).
 2. **Enrichissement** : `saga._priced_lines` interroge le Catalogue (MongoDB derrière GraphQL) et calcule
    `total_cents`.
 3. **Persistance** : `repository.create_pending_order` écrit la commande et l'événement `order_created`.
@@ -460,7 +463,8 @@ Erreurs fréquentes et pièges :
 | commande bloquée en `pending` | réconciliation désactivée (`ORDERS_RECONCILE_INTERVAL_S=0`) ou passages en échec (`order_reconcile_failed`, ex. 502 `UNEXPECTED_RESPONSE` sur un 403 de scope) |
 | 500 au lieu de 503 si Auth est arrêté | `ServiceTokenProvider` lève une erreur httpx hors `ApiError` |
 | `contract_models.py` modifié à la main | la CI échoue (`diff -q`) : régénérer depuis le contrat |
-| Paramètres `customer_id` et `cursor` de `GET /v1/orders` | déclarés dans le contrat mais ignorés par le code ; `next_cursor` vaut toujours `null` |
+| Paramètre `cursor` de `GET /v1/orders` | déclaré dans le contrat mais ignoré par le code ; `next_cursor` vaut toujours `null` |
+| `GET /v1/customers?email=` absent de Swagger | route ajoutée pour la boutique, pas encore décrite dans `contracts/openapi/orders.v1.yaml` |
 
 ---
 

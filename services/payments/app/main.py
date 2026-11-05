@@ -5,13 +5,17 @@ Deux prestataires :
 - Stripe en mode test, si STRIPE_SECRET_KEY (sk_test_...) est défini ET que la boutique envoie un payment method
   Stripe (pm_...) : PaymentIntent confirmé côté serveur, avec la même Idempotency-Key (jamais deux débits).
 
-Entrées : POST /v1/payments (Idempotency-Key pay-<order_id> posée par la Saga d'Orders), GET /v1/payments?order_id=
+Entrées : POST /v1/payments (Idempotency-Key pay-<order_id> posée par la Saga d'Orders ; corps order_id, amount_cents,
+  method, card_last4?, customer_id?, card_fingerprint?, stripe_payment_method?), GET /v1/payments?order_id=
   (réconciliation d'Orders) et GET /v1/payments/{id} ; rôles admin ou service_account avec le scope payments:charge.
-Sorties : 201 captured, 402 refused (+ refusal_reason), 200 sur rejeu d'un paiement capturé ; table payments.payments
-  et outbox payment_captured / payment_refused publiée par Debezium dans watchstore.payments.v1.
+Sorties : 201 captured, 402 refused (+ refusal_reason, ex. CARD_DECLINED_TEST, AMOUNT_OVER_LIMIT, INSUFFICIENT_FUNDS,
+  AUTHENTICATION_REQUIRED), 200 sur rejeu d'un paiement capturé, 503 PAYMENT_PROVIDER_UNAVAILABLE si Stripe est
+  injoignable ; champ provider (simulation | stripe) ; table payments.payments (customer_id, card_fingerprint,
+  provider, provider_ref) et outbox payment_captured / payment_refused publiée par Debezium dans watchstore.payments.v1.
 L'événement porte le client, l'empreinte de la carte et le montant : c'est ce que lit la détection de fraude
 (streaming, FraudDetectionJob), en plus des jobs KPI, pic de refus et pic de commandes.
-Règles : un seul paiement par Idempotency-Key ; card_last4 et idem_key ne sont jamais renvoyés.
+Règles : un seul paiement par Idempotency-Key (INSERT ... ON CONFLICT (idem_key) DO NOTHING : une requête concurrente
+  reçoit le résultat déjà enregistré) ; card_last4, idem_key, empreinte et provider_ref ne sont jamais renvoyés.
 """
 from contextlib import asynccontextmanager
 from uuid import UUID

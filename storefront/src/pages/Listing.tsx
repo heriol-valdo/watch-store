@@ -1,3 +1,10 @@
+/*
+ * Liste des montres (route /montres/:category?), avec filtre de catégorie, recherche et tri.
+ * Entrées : paramètre d'URL category (automatique, quartz, connectee, bracelet), ?q= (recherche de l'en-tête),
+ *   ?tri= (nouveautes, prix-croissant, prix-decroissant, nom : clés de SORTS côté shop).
+ * Appel : api.products({ category, search, sort }) -> GET /api/products (100 produits au plus, filtre ACTIVE).
+ * Affiche : fil d'Ariane, puces de catégorie, nombre de montres, grille de ProductCard (squelettes pendant le chargement).
+ */
 import { useParams, useSearchParams } from "@solidjs/router";
 import { createResource, For, Show } from "solid-js";
 import { api } from "../api";

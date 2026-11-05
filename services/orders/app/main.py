@@ -1,8 +1,9 @@
 """Service Commandes (Python / FastAPI). Contrat : contracts/openapi/orders.v1.yaml.
 
 Rôle : point d'entrée HTTP (app.main:app, port 8000) ; routes POST/GET /v1/orders, GET /v1/orders/{id},
-  PATCH /v1/orders/{id}/status, POST /v1/customers, GET /v1/order-lines/exists.
-Entrées : requêtes routées par Traefik (ou appel direct de svc-catalog) ; JWT RS256 revérifié ici par require_role
+  PATCH /v1/orders/{id}/status, POST /v1/customers, GET /v1/customers?email= (recherche d'un client par e-mail),
+  GET /v1/order-lines/exists. GET /v1/orders accepte customer_id (historique complet d'un client, sans borne de 30 jours).
+Entrées : requêtes routées par Traefik, ou appels directs de svc-catalog et de la boutique (services/shop, compte svc-web) ; JWT RS256 revérifié ici par require_role
   (rôle + scope des comptes techniques) ; en-tête Idempotency-Key (8 à 64 caractères) obligatoire sur POST /v1/orders.
 Sorties : réponses JSON du contrat (Order, OrderSummary, erreurs {code, message, trace_id}) ; en-tête
   Idempotent-Replayed: true quand la réponse est un rejeu figé.

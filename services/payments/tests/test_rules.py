@@ -1,8 +1,11 @@
-"""Règle de décision du paiement simulé (app.main.decide), testée sans base ni HTTP.
+"""Règles pures du paiement (app.main.decide et app.main.stripe_outcome), testées sans base ni HTTP.
 
-Entrées : montant en centimes et 4 derniers chiffres de la carte.
+Entrées : montant en centimes et 4 derniers chiffres de la carte (simulation) ; code HTTP et corps JSON d'une
+réponse Stripe (PaymentIntent ou erreur), construits à la main : aucun appel réseau.
 Vérifie : carte 0000 -> CARD_DECLINED_TEST (prioritaire), montant > PAYMENT_LIMIT_CENTS -> AMOUNT_OVER_LIMIT,
 sinon None (paiement accepté). Le seuil vient de Settings (500000 centimes par défaut).
+Stripe : succeeded -> (None, id du PaymentIntent, empreinte de latest_charge) ; erreur 402 -> decline_code en
+majuscules (INSUFFICIENT_FUNDS) ; requires_action (3-D Secure) -> AUTHENTICATION_REQUIRED.
 """
 import os
 

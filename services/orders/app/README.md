@@ -44,7 +44,7 @@ app/
 | `__init__.py` | Marque le paquet ; aucune logique. |
 | `config.py` | `Settings(BaseServiceSettings)` : URL des services, compte `svc-orders`, réglages de résilience (ADR-012) et de réconciliation, lus dans l'environnement. |
 | `contract_models.py` | **Généré** par `datamodel-codegen` depuis `contracts/openapi/orders.v1.yaml` ; comparé par la CI. Utilisés ici : `CreateOrderRequest`, `StatusChangeRequest`. |
-| `main.py` | **Point d'entrée** : `create_app`, `lifespan` (pool asyncpg 2 à 10, trois `ResilientClient`, `OrderSaga`, tâche `orders_reconcile`), routes `/v1/orders`, `/v1/customers`, `/v1/order-lines/exists`, `PATCH .../status`. |
+| `main.py` | **Point d'entrée** : `create_app`, `lifespan` (pool asyncpg 2 à 10, trois `ResilientClient`, `OrderSaga`, tâche `orders_reconcile`), routes `/v1/orders` (liste filtrable par `customer_id`), `/v1/customers` (`POST` création, `GET ?email=` recherche, `find_customer`), `/v1/order-lines/exists`, `PATCH .../status`. |
 | `saga.py` | `OrderSaga.run` (étapes 1 à 5), `reconcile_pending` / `reconcile`, helpers `_reserve`, `_priced_lines`, `_compensate`, `_finish`, `_replay`, `_result` ; `SagaResult` ; `_expect`, `json_loads`. |
 | `repository.py` | `create_pending_order`, `transition`, `save_response`, `attach_ids`, `change_status`, `load_order`, `find_by_idempotency_key`, `order_lines`, `stale_pending_orders`, `check_transition` + `MANUAL_TRANSITIONS`, `IdempotencyConflict`. |
 
@@ -54,7 +54,8 @@ app/
   comptes techniques), délègue la création de commande à `app.state.saga.run` et rend la réponse figée
   (`JSONResponse` avec le code d'origine, en-tête `Idempotent-Replayed` sur un rejeu).
 - **saga.py** enchaîne : prix (GraphQL `productsByIds`) → commande `pending` → réservation
-  (`resa-<order_id>`) → paiement (`pay-<order_id>`) → confirmation (`paid`, 201) ou libération
+  (`resa-<order_id>`) → paiement (`pay-<order_id>`, avec `customer_id` et le bloc `payment` sans ses champs vides :
+  empreinte de carte et payment method Stripe éventuels, venus de la boutique) → confirmation (`paid`, 201) ou libération
   (`payment_failed`, 402). Échec de confirmation après paiement : réponse 202, la réconciliation finalise.
   La réconciliation est protégée par le verrou consultatif `RECONCILE_LOCK = 0x57410001`.
 - **repository.py** garantit l'atomicité : chaque changement d'état écrit statut + historique + outbox (+
@@ -97,6 +98,8 @@ Variables : voir le tableau de [../README.md](../README.md), section 6 (`DATABAS
 | Pour... | Ouvrir |
 |---|---|
 | changer le code HTTP renvoyé à un refus de paiement | `saga.py`, branche `p.status_code == 402` |
+| changer ce qui est transmis à Payments (client, carte) | `saga.py`, étape 4 (`json=` de `POST /v1/payments`) |
+| changer la recherche de client de la boutique | `main.py`, `find_customer` |
 | ajouter une colonne à la réponse `Order` | contrat, puis `repository.load_order` |
 | changer une règle de transition manuelle | `repository.MANUAL_TRANSITIONS` |
 | changer la fréquence de réconciliation | variable `ORDERS_RECONCILE_INTERVAL_S` (`config.reconcile_interval_s`) |

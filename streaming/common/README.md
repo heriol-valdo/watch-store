@@ -2,7 +2,7 @@
 
 ## 1. Présentation et rôle
 
-Module Maven `streaming-common` (paquet `com.watchstore.streaming.common`). Il regroupe tout ce que les six jobs
+Module Maven `streaming-common` (paquet `com.watchstore.streaming.common`). Il regroupe tout ce que les sept jobs
 ont en commun, pour qu'un job ne contienne que **sa** logique métier :
 
 - lecture d'un topic Kafka en `read_committed`, avec offsets dans les checkpoints ;
@@ -19,7 +19,7 @@ Il n'a pas de point d'entrée : c'est une bibliothèque embarquée dans le jar d
 flowchart LR
   K[["Kafka<br/>payments · inventory · clickstream"]] -->|"KafkaSource read_committed"| P["common/<br/>Pipelines.events"]
   P --> POD["ParseOrDeadLetter"]
-  POD -->|"EventEnvelope + watermarks"| J["jobs/<br/>6 jobs"]
+  POD -->|"EventEnvelope + watermarks"| J["jobs/<br/>7 jobs"]
   POD -->|"sortie latérale"| DLQ[["&lt;topic&gt;.dlq"]]
   J -->|"Pipelines.postgres"| PG[("PostgreSQL analytics")]
   J -->|"Pipelines.sinkAlerts"| PG

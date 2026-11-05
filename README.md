@@ -13,19 +13,21 @@ Sommaire : [1. Présentation](#1-présentation-et-rôle) · [2. Architecture](#2
 
 | Brique | Langage | Où |
 |---|---|---|
-| Commandes (Saga), Stock, Paiement, Dashboard, Auth, Logs | Python (FastAPI) | `services/` |
+| Commandes (Saga), Stock, Paiement (simulé ou Stripe en mode test), Dashboard, Auth, Logs, Boutique (API `shop`) | Python (FastAPI) | `services/` |
 | Catalogue (GraphQL sur MongoDB) | PHP (Symfony, FrankenPHP) | `services/catalog` |
-| Temps réel : KPI, rupture, fraude, panier abandonné, entrepôts, pic de commandes | Java (Flink) | `streaming/` |
+| Temps réel : KPI, rupture, pic de refus de paiement, panier abandonné, entrepôts, pic de commandes, fraude par client | Java (Flink) | `streaming/` |
 | Lakehouse raw > staging > curated > consumption | Python (PySpark, Delta) | `lake/` |
-| Front à 8 onglets (console par rôle) | TypeScript (SolidJS) | `frontend/` |
+| Console d'exploitation à 8 onglets (par rôle) | TypeScript (SolidJS) | `frontend/` |
+| Boutique en ligne publique (catalogue, panier, paiement, compte client, suivi) | TypeScript (SolidJS) | `storefront/` (+ API `services/shop`) |
 | Bases et stockage | | PostgreSQL, MongoDB, Redis, MinIO (Silo) |
 | Transport | | Kafka, Debezium, Traefik |
 | Logs et observabilité | | Fluent Bit, Loki, Prometheus, Grafana, OpenTelemetry, Jaeger |
 | Administration | | pgAdmin, Mongo Express, Swagger UI |
 
-Ce que fait la plateforme : vendre des montres (catalogue, commandes, stock réparti sur trois entrepôts,
-paiement simulé), publier chaque fait métier comme un événement, calculer des indicateurs et des alertes en
-temps réel, archiver l'historique dans un lakehouse, et tracer toute l'activité (logs, audit chaîné,
+Ce que fait la plateforme : vendre des montres (boutique en ligne publique, catalogue, commandes, stock réparti
+sur trois entrepôts, paiement simulé ou Stripe en mode test), publier chaque fait métier comme un événement,
+calculer des indicateurs et des alertes en temps réel (dont la détection de fraude par client, qui bloque un client
+suspect à la caisse), archiver l'historique dans un lakehouse, et tracer toute l'activité (logs, audit chaîné,
 métriques, traces). Dans l'application, l'admin dispose aussi de **Flux & orchestration** (la chaîne en
 direct), **Outils** (toutes les consoles en un clic) et **Comptes & accès** (comptes, rôles, permissions). Les
 alertes critiques sont sonores.
@@ -38,7 +40,10 @@ et la documentation d'ensemble.
 
 ```mermaid
 flowchart LR
-  B["Navigateur"] --> T["Traefik :8080<br/>routage + JWT"]
+  B["Navigateur<br/>(console)"] --> T["Traefik :8080<br/>routage + JWT"]
+  C["Navigateur<br/>(client de la boutique)"] --> SF["storefront :8090<br/>Nginx, /api"]
+  SF --> SH["shop<br/>(compte technique svc-web)"]
+  SH --> S
   T --> S["Services /v1<br/>orders, inventory, payments,<br/>catalog, auth, dashboard, logs"]
   S --> DB[("PostgreSQL + outbox<br/>MongoDB")]
   DB -->|"Debezium"| K[["Kafka"]]
@@ -51,7 +56,9 @@ flowchart LR
 
 | Échange | Protocole | Exemple |
 |---|---|---|
-| Navigateur → services | HTTP via Traefik (`:8080`), JWT RS256 | `POST /v1/orders` |
+| Navigateur → services (console) | HTTP via Traefik (`:8080`), JWT RS256 | `POST /v1/orders` |
+| Navigateur → boutique | HTTP sur `:8090` (Nginx du storefront), `/api` relayé vers `shop`, cookie de session client | `POST /api/checkout` |
+| Boutique (shop) → services | HTTP direct, jeton du compte technique `svc-web` | Orders `POST /v1/orders`, Dashboard `GET /v1/fraud/customers/{id}` |
 | Service → service | HTTP direct sur le réseau Docker (`http://<service>:8000`), jeton de compte technique | Orders → Inventory `POST /v1/reservations` |
 | Orders → Catalogue | GraphQL | `productsByIds` |
 | Services → bases | SQL (un schéma et un rôle `svc_<nom>` par service), MongoDB | `orders.orders`, `catalog.products` |
@@ -69,12 +76,12 @@ compose.yaml          inclut docker/compose/*.yaml et services/*/compose.yaml (a
 Makefile              make init · up · up-all · demo · chaos-* · new-service · test
 docker/
   compose/            data · gateway · logging · streaming · lake · observability · tools
-  images/             une image par langage : python · php · frontend · flink · spark (+ swagger, backup)
+  images/             une image par langage : python · php · frontend · storefront · flink · spark (+ swagger, backup)
   templates/          modèles de service pour make new-service
 contracts/            OpenAPI · GraphQL · événements · logs · gabarits du catalogue (source de vérité)
-services/<nom>/       code + compose.yaml du service
+services/<nom>/       code + compose.yaml du service (8 services, dont shop : l'API de la boutique)
 libs/                 bibliothèque commune Python et PHP (transverse, rien de métier)
-streaming/  lake/  frontend/
+streaming/  lake/  frontend/ (console)  storefront/ (boutique en ligne)
 infra/<composant>/    configuration de chaque composant (PostgreSQL, Mongo, Kafka, Traefik, Grafana...)
 tools/                générateur de trafic, scripts de panne, sauvegarde, validation des contrats
 tests/e2e/            parcours complets
@@ -94,7 +101,7 @@ secrets/              clés générées (ignorées par git)
 | `ruff.toml` | Règles Python communes (E, F, I, B ; 180 caractères ; exclut les `contract_models.py` générés) |
 | `.editorconfig` | UTF-8, LF, indentation 4 espaces (2 pour TS/JS/JSON/YAML/CSS/HTML), tabulations dans le `Makefile` |
 | `.pre-commit-config.yaml` | Vérifications avant commit (gitleaks, ruff, YAML/JSON/TOML, contrats, `docker compose config`), installées par `make hooks` |
-| `.gitignore` | `.env*` (sauf l'exemple), `secrets/*` (sauf son README), caches et dépendances |
+| `.gitignore` | `.env*` (sauf l'exemple), `secrets/*` (sauf son README), caches et dépendances, outils d'assistance locaux (`.claude/`, `CLAUDE.md`) |
 | `.env` (non versionné) | Valeurs réelles, généré par `make init` |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -108,8 +115,8 @@ secrets/              clés générées (ignorées par git)
 3. Chaque écriture métier ajoute un événement dans la table `outbox` de son schéma, dans la même transaction.
    **Debezium** lit le WAL de PostgreSQL (et le change stream MongoDB du catalogue) et publie dans **Kafka**
    (`watchstore.<domaine>.v1`).
-4. **Flink** (6 jobs Java) calcule les KPI à la minute et détecte rupture de stock, pic de refus de paiement,
-   panier abandonné, saturation d'entrepôt et pic de commandes ; il écrit dans le schéma PostgreSQL `analytics`
+4. **Flink** (7 jobs Java) calcule les KPI à la minute et détecte rupture de stock, pic de refus de paiement,
+   panier abandonné, saturation d'entrepôt, pic de commandes et fraude par client ; il écrit dans le schéma PostgreSQL `analytics`
    (écriture idempotente, checkpoints dans MinIO). Les KPI arrivent avec environ 10 minutes de retard : c'est la
    tolérance accordée aux événements tardifs.
 5. Le service **Dashboard** lit `analytics` et pousse les nouvelles alertes au front en Server-Sent Events.
@@ -117,6 +124,10 @@ secrets/              clés générées (ignorées par git)
    jobs nocturnes planifiés par Ofelia alimentent staging, curated et consumption.
 7. Tous les logs passent par **Fluent Bit** vers Loki ; les événements de sécurité vont aussi dans Kafka puis
    dans le journal d'audit chaîné du service Logs. Prometheus, Jaeger et Grafana complètent l'observabilité.
+8. **Boutique en ligne** : le client navigue sur `storefront` (`:8090`) ; Nginx relaie `/api` vers le service
+   **shop**, qui lit le catalogue et le stock, rattache la commande au client par son e-mail (invité ou compte),
+   consulte l'état de fraude du client au Dashboard (alertes du job `FraudDetectionJob`) puis lance la Saga
+   ci-dessus avec une clé d'idempotence fournie par le navigateur (jamais deux débits).
 
 Mécanismes clés et où les lire :
 
@@ -130,6 +141,7 @@ Mécanismes clés et où les lire :
 | Fenêtres, watermarks, exactly-once | `streaming/` | ADR-009, `docs/streaming/jobs.md` |
 | Zones du lake, pseudonymisation HMAC | `lake/jobs/` | ADR-005, `docs/lake/zones.md` |
 | Audit chaîné par hachage | `services/logs/` | ADR-020, `docs/logging.md` |
+| Boutique : rattachement par e-mail, blocage anti-fraude, limite de débit | `services/shop/app/main.py`, `storefront/` | [services/shop/README.md](services/shop/README.md) |
 
 Le détail de chaque étape (fichiers, topics, fenêtres, planning des jobs, limites connues) et le dépannage
 sont dans **[docs/FLUX.md](docs/FLUX.md)**.
@@ -178,7 +190,7 @@ Windows : WSL 2 ou Git Bash. Mémoire : environ 4 Go pour `make up`, 16 Go conse
 
 ```bash
 make init       # crée .env avec des secrets aléatoires + clés JWT (une seule fois)
-make up         # socle : bases, outils d'admin, gateway, logs, 7 services, front, données de démo
+make up         # socle : bases, outils d'admin, gateway, logs, 8 services, console, boutique, données de démo
 make urls       # adresses utiles
 ```
 
@@ -197,7 +209,8 @@ Les comptes et le catalogue d'exemple sont créés automatiquement au démarrage
 
 | Interface | Adresse | Profil |
 |---|---|---|
-| Application (front + API `/v1`) | http://localhost:8080 | socle |
+| Application (console + API `/v1`) | http://localhost:8080 | socle |
+| Boutique en ligne (storefront + API `/api`) | http://localhost:8090 | socle |
 | Contrats OpenAPI (Swagger) | http://localhost:8083 | socle |
 | pgAdmin | http://localhost:5050 | socle |
 | Mongo Express | http://localhost:8081 | socle |
@@ -210,7 +223,8 @@ Les comptes et le catalogue d'exemple sont créés automatiquement au démarrage
 
 Tous les ports sont liés à `127.0.0.1` : rien n'est exposé sur le réseau. Ce sont les valeurs par défaut de
 `.env.example` : si un port est déjà pris sur votre machine, changez la variable `*_PORT` correspondante dans
-`.env` (par exemple `GRAFANA_PORT=3001`), puis relancez ; `make urls` affiche les adresses réelles.
+`.env` (par exemple `GRAFANA_PORT=3001`), puis relancez ; `make urls` affiche les adresses réelles (sauf, pour
+l'instant, celle de la boutique : `STOREFRONT_PORT`).
 
 Profils Docker Compose : socle (aucun profil), `stream`, `lake` (exige `stream`), `obs`, `demo` (exige `stream`)
 et `backup` (conteneur ponctuel de `make backup-check`). Détail service par service :
@@ -224,10 +238,12 @@ Variables les plus utiles (toutes dans `.env.example`) :
 | `BIND_ADDRESS` | adresse des ports publiés | `127.0.0.1` |
 | `GATEWAY_PORT` et les autres `*_PORT` | ports publiés | voir le tableau ci-dessus |
 | `DEMO_PASSWORD` | mot de passe des comptes de démonstration | généré par `make init` |
-| `SVC_WEB_API_KEY` | clé du compte technique `svc-web` (générateur, tests e2e) | généré |
+| `SVC_WEB_API_KEY` | clé du compte technique `svc-web` (service shop de la boutique, générateur, tests e2e) | généré |
+| `STOREFRONT_PORT` | port de la boutique en ligne | `8090` |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | clés Stripe de **test** (payments, shop) ; vides = paiement simulé | vides |
 | `JWT_ACCESS_TTL_SECONDS` | durée du jeton d'accès | `900` |
 | `PAYMENT_LIMIT_CENTS` | montant au-delà duquel Payments refuse | `500000` (5 000 €) |
-| `PG_SERVICE_SCHEMAS` | schémas et rôles PostgreSQL créés à l'initialisation | `orders inventory payments auth analytics logs` |
+| `PG_SERVICE_SCHEMAS` | schémas et rôles PostgreSQL créés à l'initialisation | `orders inventory payments auth analytics logs shop` |
 | `LOKI_RETENTION` | conservation des logs | `168h` |
 | `TZ` | fuseau (cron, lake) | `Europe/Paris` |
 | `LOG_LEVEL` | niveau de log des services | `INFO` |
@@ -270,6 +286,13 @@ curl -s -X POST http://localhost:8080/v1/catalog/graphql -H "Authorization: Bear
 curl -N http://localhost:8080/v1/dashboard/alerts/stream -H "Authorization: Bearer $TOKEN"         # alertes en direct (SSE)
 ```
 
+API de la boutique (sans jeton : c'est le service shop qui porte le compte technique) :
+
+```bash
+curl -s http://localhost:8090/api/config                     # {"stripe_publishable_key":null,"payment_provider":"simulation"}
+curl -s "http://localhost:8090/api/products?category=automatique&sort=prix-croissant"
+```
+
 ### Interroger les données
 
 ```bash
@@ -302,6 +325,8 @@ Détails Docker et ajout d'un service : [docker/README.md](docker/README.md).
 | changer le planning nocturne | `infra/cron/ofelia.ini` |
 | ajouter une variable | `.env.example` (puis la passer dans le compose concerné) |
 | changer un droit | `docs/security/rbac_matrix.md` puis `require_role(...)` dans le service |
+| changer une page de la boutique | `storefront/src/pages/` (API : `services/shop/app/main.py`) |
+| changer une règle anti-fraude | `streaming/alert_rules.yaml`, `FraudDetectionJob`, `services/dashboard/app/main.py` (`fraud_status`) |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -335,6 +360,9 @@ et alertes affichées à l'écran.
 à observer : `docker compose logs cron`), les tables curated `fact_order_lines`, `fact_shipments`, `dim_date`,
 les tâches PostgreSQL planifiées (partitions, purge outbox), `make backup-check`, les alertes
 `LogPipelineStalled` et `BatchJobNotSucceeded` (page `/alerts` de Prometheus ; pas d'Alertmanager).
+Boutique : `SHOP_DB_PWD` n'est pas transmis au conteneur `postgres` (`docker/compose/data.yaml`) alors que `shop`
+figure dans `PG_SERVICE_SCHEMAS` : sur une base neuve, le script d'initialisation de PostgreSQL s'arrête en erreur ;
+le service shop n'a ni contrat OpenAPI ni tests.
 
 ### Carte de la documentation
 
@@ -343,21 +371,23 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 | Dossier | README | Contenu |
 |---|---|---|
 | Vue d'ensemble des flux | [docs/FLUX.md](docs/FLUX.md) | Chemin des données de bout en bout, ports, rôles, Saga, topics, jobs, dépannage |
-| `services/` | [services/README.md](services/README.md) | Les 7 microservices, conventions communes |
+| `services/` | [services/README.md](services/README.md) | Les 8 microservices, conventions communes |
 | `services/auth/` | [services/auth/README.md](services/auth/README.md) | Connexion, JWT RS256, comptes, rôles, ForwardAuth |
 | `services/orders/` | [services/orders/README.md](services/orders/README.md) | Commandes, clients, Saga, réconciliation |
 | `services/inventory/` | [services/inventory/README.md](services/inventory/README.md) | Entrepôts, stock, réservations |
-| `services/payments/` | [services/payments/README.md](services/payments/README.md) | Paiement simulé |
+| `services/payments/` | [services/payments/README.md](services/payments/README.md) | Paiement simulé ou Stripe (mode test) |
 | `services/catalog/` | [services/catalog/README.md](services/catalog/README.md) | Catalogue PHP, GraphQL sur MongoDB |
 | `services/dashboard/` | [services/dashboard/README.md](services/dashboard/README.md) | KPI, alertes SSE, santé de la plateforme |
 | `services/logs/` | [services/logs/README.md](services/logs/README.md) | Recherche dans Loki, journal d'audit chaîné |
+| `services/shop/` | [services/shop/README.md](services/shop/README.md) | API de la boutique : catalogue, comptes clients, commande, anti-fraude ([app](services/shop/app/README.md)) |
 | `libs/` | [libs/README.md](libs/README.md) | Bibliothèques communes ([Python](libs/python/README.md), [PHP](libs/php/README.md)) |
 | `infra/` | [infra/README.md](infra/README.md) | Configuration de chaque composant partagé |
 | `infra/<composant>/` | [postgres](infra/postgres/README.md) · [mongo](infra/mongo/README.md) · [minio](infra/minio/README.md) · [kafka](infra/kafka/README.md) · [kafka-connect](infra/kafka-connect/README.md) · [traefik](infra/traefik/README.md) · [swagger](infra/swagger/README.md) · [fluent-bit](infra/fluent-bit/README.md) · [loki](infra/loki/README.md) · [prometheus](infra/prometheus/README.md) · [grafana](infra/grafana/README.md) · [otel](infra/otel/README.md) · [cron](infra/cron/README.md) · [pgadmin](infra/pgadmin/README.md) | Un README par composant |
 | `streaming/` | [streaming/README.md](streaming/README.md) | Jobs Flink en Java ([common](streaming/common/README.md), [jobs](streaming/jobs/README.md)) |
 | `lake/` | [lake/README.md](lake/README.md) | Lakehouse PySpark + Delta ([jobs](lake/jobs/README.md), [conf](lake/conf/README.md), [tests](lake/tests/README.md)) |
-| `frontend/` | [frontend/README.md](frontend/README.md) | Front SolidJS ([src](frontend/src/README.md), [scripts](frontend/scripts/README.md)) |
-| `docker/` | [docker/README.md](docker/README.md) | Organisation de la pile ([compose](docker/compose/README.md), [images](docker/images/README.md), [templates](docker/templates/README.md)) |
+| `frontend/` | [frontend/README.md](frontend/README.md) | Console d'exploitation SolidJS ([src](frontend/src/README.md), [scripts](frontend/scripts/README.md)) |
+| `storefront/` | [storefront/README.md](storefront/README.md) | Boutique en ligne SolidJS ([public](storefront/public/README.md), [src](storefront/src/README.md), [pages](storefront/src/pages/README.md)) |
+| `docker/` | [docker/README.md](docker/README.md) | Organisation de la pile ([compose](docker/compose/README.md), [images](docker/images/README.md) dont [storefront](docker/images/storefront/README.md), [templates](docker/templates/README.md)) |
 | `contracts/` | [contracts/README.md](contracts/README.md) | Contrats : [openapi](contracts/openapi/README.md), [graphql](contracts/graphql/README.md), [events](contracts/events/README.md), [logs](contracts/logs/README.md), [catalog](contracts/catalog/README.md) |
 | `docs/` | [docs/README.md](docs/README.md) | [ADR](docs/adr/README.md), [diagrammes](docs/diagrams/README.md), [lake](docs/lake/README.md), [planning](docs/planning/README.md), [sécurité](docs/security/README.md), [streaming](docs/streaming/README.md), [logs](docs/logging.md) |
 | `tools/` | [tools/README.md](tools/README.md) | [traffic-generator](tools/traffic-generator/README.md), [chaos](tools/chaos/README.md), [backup](tools/backup/README.md), [ci](tools/ci/README.md) |
@@ -369,8 +399,8 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 
 Par où commencer selon le besoin : démarrer la pile → section 6 puis `docker/README.md` ; comprendre une
 commande → `docs/FLUX.md` ; modifier une API → `contracts/README.md` puis le README du service ; ajouter une
-alerte → `streaming/README.md` ; ajouter une table au lake → `lake/README.md` ; comprendre une décision →
-`docs/adr/README.md`.
+alerte → `streaming/README.md` ; modifier la boutique → `storefront/README.md` puis `services/shop/README.md` ;
+ajouter une table au lake → `lake/README.md` ; comprendre une décision → `docs/adr/README.md`.
 
 ---
-Liens : [docker/](docker/README.md) · [contracts/](contracts/README.md) · [docs/](docs/README.md) · [services/](services/README.md) · [libs/](libs/README.md) · [infra/](infra/README.md) · [streaming/](streaming/README.md) · [lake/](lake/README.md) · [frontend/](frontend/README.md) · [tools/](tools/README.md) · [tests/](tests/README.md) · [scripts/](scripts/README.md) · [secrets/](secrets/README.md) · [.github/](.github/README.md)
+Liens : [docker/](docker/README.md) · [contracts/](contracts/README.md) · [docs/](docs/README.md) · [services/](services/README.md) · [libs/](libs/README.md) · [infra/](infra/README.md) · [streaming/](streaming/README.md) · [lake/](lake/README.md) · [frontend/](frontend/README.md) · [storefront/](storefront/README.md) · [tools/](tools/README.md) · [tests/](tests/README.md) · [scripts/](scripts/README.md) · [secrets/](secrets/README.md) · [.github/](.github/README.md)

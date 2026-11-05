@@ -6,6 +6,11 @@ Un fichier par onglet de la console, plus l'écran de connexion. Chaque page est
 (`lazy()` dans `App.tsx`, sauf `Login`), lit ses données par `api/client.ts`, les affiche avec les composants
 partagés et se rafraîchit par minuterie. Les rôles requis sont fixés dans `SECTIONS` de `App.tsx`.
 
+Conventions communes à toutes les pages (refonte de l'interface) : titre de page et cartes accompagnés d'une aide
+« i » (`Hint` de `components/Loader.tsx`), loaders au **premier** chargement seulement (`pending()`,
+`SkeletonCards`, `SkeletonList`, `Empty`), tableaux exportables en CSV (`exportName` de `DataTable`), couleurs
+issues des variables du thème émeraude clair / sombre.
+
 ## 2. Positionnement dans l'architecture
 
 ```mermaid
@@ -19,6 +24,8 @@ flowchart LR
   OB -->|"REST"| LOGS["logs"]
   AD & LG -->|"REST"| AUTH["auth"]
   TO -->|"GET /tools.json"| NG["Nginx du front"]
+  OV & OR & CA & LO & FL & OB & TO & AD & LG -.-> LD["components/Loader (Hint, squelettes)"]
+  LG -.-> BR["components/Brand (Logo, ThemeButton)"]
 ```
 
 ## 3. Structure détaillée
@@ -31,15 +38,15 @@ pages/
 
 | Fichier | Route | Rôles | Rôle de l'écran |
 |---|---|---|---|
-| `Overview.tsx` | `/` | admin, catalog_manager, analyst, logistics | 4 KPI vs hier, commandes par heure (aujourd'hui / hier), « À traiter », journal des alertes, dernières commandes, stock critique, entrepôts, santé |
-| `Orders.tsx` | `/commandes` | admin, analyst, logistics | Liste filtrable ; transitions de statut pour admin et logistics |
+| `Overview.tsx` | `/` | admin, catalog_manager, analyst, logistics | Sections titrées : **Ventes du jour** (4 KPI vs hier), **Activité et priorités** (commandes par heure aujourd'hui / hier, « À traiter »), **Alertes temps réel** (journal), **Opérations** (dernières commandes, stock critique, entrepôts), **Plateforme** (santé, admin) |
+| `Orders.tsx` | `/commandes` | admin, analyst, logistics | Liste filtrable, export CSV ; transitions de statut pour admin et logistics |
 | `Catalog.tsx` | `/catalogue` | admin, catalog_manager, analyst, logistics | Fiches produit (GraphQL), recherche, catégories ; création / modification (admin, catalog_manager) |
 | `Logistics.tsx` | `/logistique` | admin, analyst, logistics | Remplissage des entrepôts (Flink) |
 | `Flow.tsx` | `/flux` | admin | Chaîne API → Debezium → Kafka → Flink → lake, retard des consommateurs, jobs du lake, santé |
 | `Observability.tsx` | `/observabilite` | admin | Santé (Prometheus), recherche de logs (Loki), journal d'audit et vérification de la chaîne |
 | `Tools.tsx` | `/outils` | admin | Consoles techniques, état et liens (ports via `/tools.json`) |
-| `Admin.tsx` | `/admin` | admin | Comptes, rôles, matrice des permissions, comptes techniques, accès refusés |
-| `Login.tsx` | (sans session) | — | Connexion, comptes de démonstration |
+| `Admin.tsx` | `/admin` | admin | Comptes, rôles, matrice des permissions, comptes techniques, accès refusés (trois tableaux exportables) |
+| `Login.tsx` | (sans session) | — | Carte de connexion centrée (logo, bascule clair / sombre, « Mot de passe oublié ? ») |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -72,7 +79,12 @@ Règles métier visibles à l'écran :
   LogQL est construite par le service Logs et affichée. « suivre la requête » filtre sur le `trace_id`.
 - **Admin** : un admin ne peut ni retirer son propre rôle admin, ni se désactiver, ni se supprimer ; mot de passe
   de 12 caractères minimum (générateur intégré). `MATRIX` est une copie de `docs/security/rbac_matrix.md`.
-- **Login** : seul l'e-mail est mémorisé (`localStorage`, `watchstore.email`).
+- **Login** : seul l'e-mail est mémorisé (`localStorage`, `watchstore.email`). Les comptes de démonstration ne
+  sont plus proposés à l'écran : on saisit l'e-mail et `DEMO_PASSWORD`. « Mot de passe oublié ? » n'appelle aucune
+  API : il explique que l'administrateur réinitialise le mot de passe (Comptes & accès, bouton clé). Pendant l'envoi,
+  le bouton affiche un `Spinner` et « Connexion… ».
+- **Exports CSV** : `commandes` (Orders), `comptes`, `comptes-techniques`, `acces-refuses` (Admin),
+  `sante-services`, `audit` (Observability) ; seules les lignes filtrées sont exportées.
 
 ## 5. Flux de données et interactions
 
@@ -82,9 +94,9 @@ Route → page (`lazy`) → `createResource` → client API → Traefik → serv
 
 ## 6. Démarrage et exécution
 
-Comptes de démonstration (créés par `seed-auth`, mot de passe `DEMO_PASSWORD` du `.env`) :
-`admin@watchstore.local`, `analyst@watchstore.local`, `logistics@watchstore.local`,
-`catalog_manager@watchstore.local`. Données temps réel : `make up-stream` ; pages Flux / Observabilité
+Comptes de démonstration (créés par `seed-auth`, mot de passe `DEMO_PASSWORD` du `.env`, à saisir à la main :
+l'écran de connexion ne les liste plus) : `admin@watchstore.local`, `analyst@watchstore.local`,
+`logistics@watchstore.local`, `catalog_manager@watchstore.local`. Données temps réel : `make up-stream` ; pages Flux / Observabilité
 complètes : `make up-all`. Console : http://localhost:8080.
 
 ## 7. Exemples pratiques
@@ -95,7 +107,10 @@ complètes : `make up-all`. Console : http://localhost:8080.
 - **Suivre une requête de bout en bout** : Observabilité, filtre niveau `error`, bouton « suivre la requête » sur
   une ligne → recherche par `trace_id` sur tous les services.
 - **Vérifier l'audit** : Observabilité → « Vérifier l'intégrité » → « Chaîne intacte (N entrées vérifiées) ».
-- **Voir une alerte en direct** : `make demo-rupture` puis Vue d'ensemble → toast + son + journal.
+- **Voir une alerte en direct** : `make demo-rupture` puis Vue d'ensemble → toast + son + journal + compteur de
+  la cloche.
+- **Exporter les commandes payées du jour** : Commandes, filtre « Payée », période « Aujourd'hui », bouton
+  « Exporter » → `commandes-AAAA-MM-JJ.csv` (colonnes Client, Statut, Date, Montant), à ouvrir dans Excel.
 
 ## 8. Guide de navigation et de maintenance
 
@@ -104,13 +119,19 @@ complètes : `make up-all`. Console : http://localhost:8080.
 | KPI, graphique horaire, carte « À traiter » | `Overview.tsx` (compteurs : `lib/todo.ts`) |
 | Transitions de statut proposées | `NEXT` dans `Orders.tsx` (doit rester un sous-ensemble des transitions acceptées par le service orders) |
 | Champs affichés par type de montre | requête `LIST` de `Catalog.tsx` |
-| Légendes des jobs Flink | `FLINK_READS` de `Flow.tsx` |
+| Légendes des jobs Flink | `FLINK_READS` de `Flow.tsx` (pas d'entrée aujourd'hui pour `order-peak` ni `fraud-detection`) |
+| Textes d'aide « i » d'un écran | les `<Hint text=…>` et `help:` de colonnes de la page concernée |
+| Colonnes exportées en CSV | `csv:` des colonnes + `exportName` du `DataTable` de la page |
+| Carte de connexion | `Login.tsx` (structure) et section « Connexion » de `layout.css` |
 | Liste des consoles | `TOOLS` de `Tools.tsx` + `nginx.conf` + `compose.yaml` |
 | Matrice des permissions affichée | `MATRIX` de `Admin.tsx` |
+
+Textes écrits à la main à surveiller quand la chaîne évolue : `Tools.tsx` décrit Flink comme « Les 5 jobs temps
+réel » (7 jobs dans `streaming/jobs`) ; l'aide du journal des alertes (`Overview.tsx`) ne cite pas la fraude.
 
 Erreurs fréquentes : page vide pour un rôle non prévu (403 de l'API, liste vide) ; « Prometheus ne répond pas »
 → profil `obs` arrêté ; « Journal d'audit vide » → profil `stream` arrêté. Logs utiles :
 `make logs s=dashboard`, `make logs s=logs`, `make logs s=auth`.
 
 ---
-Liens : [README parent](../README.md)
+Liens : [README parent](../README.md) · [components/](../components/README.md) · [lib/](../lib/README.md)

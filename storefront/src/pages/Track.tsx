@@ -1,3 +1,10 @@
+/*
+ * Suivi de commande sans compte (route /suivi?email=...&ref=...).
+ * Appel : api.lookup(email, ref) -> GET /api/orders/lookup : l'e-mail ET la référence doivent correspondre
+ *   (sinon 404 ; limite de débit par IP et par e-mail côté shop, 429 au-delà).
+ * Affiche : statut (format.ts ORDER_STATUS), frise paid > preparing > shipped > delivered, lignes et total.
+ *   Recherche lancée d'emblée si les deux paramètres sont dans l'URL (liens de Confirmation et Account).
+ */
 import { useSearchParams } from "@solidjs/router";
 import { createSignal, For, onMount, Show } from "solid-js";
 import { api, ApiError } from "../api";

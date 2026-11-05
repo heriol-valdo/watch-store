@@ -81,7 +81,7 @@ le format JSON des alertes : `Alert.java` / `Json.java`.
 
 ## 8. Guide de navigation et de maintenance
 
-- Toute modification ici touche les six jobs : relancer `mvn -B verify` et reconstruire l'image Flink.
+- Toute modification ici touche les sept jobs : relancer `mvn -B verify` et reconstruire l'image Flink.
 - Changer la formule de `alertId` recrée des doublons pour les alertes déjà écrites (identifiants différents).
 - Changer les noms de champs d'`EventEnvelope` casse la lecture : ils suivent le contrat `contracts/events/`.
 

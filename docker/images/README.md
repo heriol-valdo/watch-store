@@ -4,14 +4,16 @@
 
 Une image par **langage**, pas par service : un nouveau service Python ou PHP réutilise l'image
 de son langage en passant `SERVICE_DIR` dans son `compose.yaml`. Contexte de build = racine du dépôt
-(pour pouvoir copier `libs/`, `contracts/`, `streaming/`, `lake/`...). S'ajoutent deux images d'outillage :
-Swagger UI (fusion des contrats) et la sauvegarde.
+(pour pouvoir copier `libs/`, `contracts/`, `streaming/`, `lake/`...). S'ajoutent l'image de la boutique en ligne
+(`storefront/`, deuxième front Node + Nginx) et deux images d'outillage : Swagger UI (fusion des contrats) et la
+sauvegarde.
 
 | Image | Utilisée par | Particularité |
 |---|---|---|
-| `python/` | auth, orders, inventory, payments, dashboard, logs (+ seed-auth) | `requirements.txt` du service, bibliothèque commune installée si présente |
+| `python/` | auth, orders, inventory, payments, dashboard, logs, shop (+ seed-auth) | `requirements.txt` du service, bibliothèque commune installée si présente |
 | `php/` | catalog | FrankenPHP, `composer install` si `composer.json` existe |
-| `frontend/` | frontend | page d'attente tant que `package.json` n'existe pas |
+| `frontend/` | frontend (console) | page d'attente tant que `package.json` n'existe pas |
+| `storefront/` | storefront (boutique) | Nginx sur son propre port, relaie `/api` vers shop, CSP limitée à Stripe.js et Google Fonts |
 | `flink/` | jobmanager, taskmanager, soumission | démarre sans job tant que `streaming/pom.xml` n'existe pas |
 | `spark/` | lake-ingest, lake-batch | PySpark + Delta + connecteurs |
 | `swagger/` | swagger-ui | ajoute une documentation unique « Toutes les API » fusionnée depuis `contracts/` |
@@ -32,6 +34,7 @@ flowchart LR
     ST["streaming/"]
     LK["lake/"]
     FE["frontend/"]
+    SF["storefront/"]
     TB["tools/backup"]
     SW["infra/swagger/merge_contracts.py"]
   end
@@ -42,6 +45,7 @@ flowchart LR
   SV --> PHP
   CON --> PHP
   FE --> FRONT["frontend/"]
+  SF --> SFI["storefront/"]
   CON --> FRONT
   ST --> FL["flink/"]
   LK --> SP["spark/"]
@@ -51,6 +55,7 @@ flowchart LR
   PY --> C1["services/*/compose.yaml<br/>tools.yaml (seed-auth)"]
   PHP --> C2["services/catalog/compose.yaml"]
   FRONT --> C3["frontend/compose.yaml"]
+  SFI --> C8["storefront/compose.yaml"]
   FL --> C4["docker/compose/streaming.yaml"]
   SP --> C5["docker/compose/lake.yaml"]
   SWG --> C6["docker/compose/gateway.yaml"]
@@ -72,6 +77,7 @@ docker/images/
 ├── php/         Dockerfile
 ├── python/      Dockerfile
 ├── spark/       Dockerfile, run-job.sh
+├── storefront/  Dockerfile, nginx.conf
 └── swagger/     Dockerfile
 ```
 
@@ -87,6 +93,8 @@ docker/images/
 | `python/Dockerfile` | Python slim + lib commune + `requirements.txt` + `uvicorn` | `watchstore/<service>:dev` |
 | `spark/Dockerfile` | Image Spark officielle + delta-spark + `lake/` | `watchstore/lake:dev` |
 | `spark/run-job.sh` | `spark-submit` d'un job de `lake/jobs/` | |
+| `storefront/Dockerfile` | `npm run build` de la boutique (sans `contracts/`, sans page d'attente), service par Nginx | `watchstore/storefront:dev` |
+| `storefront/nginx.conf` | Configuration Nginx fixe : application monopage, relais `/api/` → `shop:8000`, CSP et en-têtes de sécurité | |
 | `swagger/Dockerfile` | Fusionne les contrats (`merge_contracts.py`) puis Swagger UI | `watchstore/swagger-ui:dev` |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -99,7 +107,7 @@ docker/images/
   `pom.xml`, lake sans `raw_ingest.py`) pour que la pile démarre avant que chaque brique soit écrite.
 - **Conventions communes** des services (images Python et PHP) : port 8000, `HEALTHCHECK` sur `/healthz`,
   contrats copiés dans `/contracts` en lecture.
-- **Multi-étapes** : `flink`, `frontend` et `swagger` compilent dans une première étape et ne gardent que le
+- **Multi-étapes** : `flink`, `frontend`, `storefront` et `swagger` compilent dans une première étape et ne gardent que le
   résultat ; les images finales ne contiennent ni Maven, ni Node, ni les sources Java.
 
 ## 5. Flux de données et interactions
@@ -131,7 +139,7 @@ docker compose build swagger-ui       # après modification d'un contrat
 |---|---|---|
 | `PYTHON_VERSION` | base des images Python et de l'étape de fusion Swagger | `3.12` |
 | `PHP_FRANKENPHP_VERSION` | base FrankenPHP | `1-php8.3` |
-| `NODE_VERSION` / `NGINX_VERSION` | build et service du front | `22` / `1.27-alpine` |
+| `NODE_VERSION` / `NGINX_VERSION` | build et service des deux fronts (console et boutique) | `22` / `1.27-alpine` |
 | `FLINK_VERSION` | image Flink | `1.19.1-java17` |
 | `SPARK_IMAGE` | image Spark officielle | `spark:3.5.2-python3` |
 | `SWAGGER_UI_VERSION` | Swagger UI | `v5.17.14` |
@@ -158,7 +166,7 @@ docker run --rm --entrypoint ls watchstore/flink:dev /opt/flink/usrlib   # watch
 | ajouter un paquet système aux services Python | `python/Dockerfile` (`apt-get install`) |
 | ajouter un connecteur JVM au lake | `spark/Dockerfile` (`SPARK_PACKAGES`) |
 | changer la soumission des jobs Flink | `flink/submit-jobs.sh` |
-| changer le routage Nginx du front | `frontend/nginx.conf` |
+| changer le routage Nginx du front | `frontend/nginx.conf` (console), `storefront/nginx.conf` (boutique, relais `/api`, CSP) |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -172,4 +180,4 @@ docker run --rm --entrypoint ls watchstore/flink:dev /opt/flink/usrlib   # watch
   `app/` ne réinstalle pas les dépendances.
 
 ---
-Liens : [README parent (docker/)](../README.md) · [backup](backup/README.md) · [flink](flink/README.md) · [frontend](frontend/README.md) · [php](php/README.md) · [python](python/README.md) · [spark](spark/README.md) · [swagger](swagger/README.md) · [docker/compose](../compose/README.md)
+Liens : [README parent (docker/)](../README.md) · [backup](backup/README.md) · [flink](flink/README.md) · [frontend](frontend/README.md) · [php](php/README.md) · [python](python/README.md) · [spark](spark/README.md) · [storefront](storefront/README.md) · [swagger](swagger/README.md) · [docker/compose](../compose/README.md)

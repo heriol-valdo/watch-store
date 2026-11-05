@@ -58,7 +58,7 @@ Entrées : variables d'environnement du conteneur (`PG_SERVICE_SCHEMAS`, `ORDERS
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| `PG_SERVICE_SCHEMAS` | liste des schémas à créer | `"orders inventory payments auth analytics logs"` |
+| `PG_SERVICE_SCHEMAS` | liste des schémas à créer | `"orders inventory payments auth analytics logs shop"` |
 | `<NOM>_DB_PWD` | mot de passe de `svc_<nom>` | `CHANGE_ME` (remplacé par `make init`) |
 | `BACKUP_DB_PWD`, `CDC_DB_PWD` | mots de passe de `backup_ro`, `svc_cdc` | `CHANGE_ME` |
 
@@ -78,6 +78,9 @@ docker compose exec postgres psql -U postgres -d watchstore -c '\du'
 - Ajouter un service avec données : son nom dans `PG_SERVICE_SCHEMAS` et `<NOM>_DB_PWD` dans `.env.example`
   (fait par `make new-service`), **et** dans `docker/compose/data.yaml` (environnement du conteneur `postgres`),
   sinon la variable n'arrive pas dans le conteneur.
+- Incohérence actuelle : `shop` figure dans `PG_SERVICE_SCHEMAS` (`.env.example`) mais `SHOP_DB_PWD` n'est pas
+  transmis au conteneur `postgres` par `docker/compose/data.yaml` : sur un volume vide, l'init s'arrête sur
+  « Mot de passe SHOP_DB_PWD absent du .env ». Ajouter `SHOP_DB_PWD: ${SHOP_DB_PWD}` à son environnement.
 - Une variable modifiée dans `.env.example` n'est pas recopiée dans un `.env` existant.
 - Base déjà initialisée : `../add-schema.sh` (via `make db-add-schema`), sans les droits par défaut de `backup_ro`.
 - Un `README.md` dans ce dossier est ignoré par l'image (seuls `*.sh`, `*.sql`, `*.sql.gz`... sont exécutés).

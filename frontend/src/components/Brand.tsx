@@ -1,3 +1,11 @@
+/*
+ * Identité visuelle de la console (aucun appel réseau).
+ * Logo : montre stylisée en SVG sur un carré dégradé émeraude (#10b981 -> #047857), même dessin que public/favicon.svg ;
+ * chaque instance reçoit un identifiant de dégradé unique (logo-g0, logo-g1...) pour éviter les collisions dans le DOM.
+ * ThemeButton : bouton soleil / lune qui appelle toggleTheme() de lib/theme.ts (bascule <html data-theme> et mémorise
+ * le choix dans localStorage, clé watchstore.theme) ; libellé accessible et infobulle data-tip.
+ * Utilisé par App.tsx (barre latérale et en-tête) et pages/Login.tsx (carte de connexion, bouton en haut à droite).
+ */
 import { theme, toggleTheme } from "../lib/theme";
 
 const SUN = "M12 3v2M12 19v2M5 5l1.4 1.4M17.6 17.6 19 19M3 12h2M19 12h2M5 19l1.4-1.4M17.6 6.4 19 5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z";

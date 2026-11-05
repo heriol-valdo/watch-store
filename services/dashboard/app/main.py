@@ -2,18 +2,20 @@
 Contrat : contracts/openapi/dashboard.v1.yaml.
 
 Entrées : GET /v1/dashboard/{summary, orders-hourly, alerts, alerts/stream} (admin, catalog_manager, analyst, logistics),
-/v1/logistics/warehouses/fill-rate (admin, analyst, logistics), /v1/platform/{health, pipeline} (admin).
+/v1/logistics/warehouses/fill-rate (admin, analyst, logistics), /v1/platform/{health, pipeline} (admin),
+/v1/fraud/customers/{customer_id} (admin, ou service_account avec le scope fraud:read : la boutique, compte svc-web).
 Lit : analytics.kpi_windows, analytics.alerts, analytics.warehouse_fill (rôle svc_analytics, search_path analytics) ;
 Prometheus (up, service:error_ratio:5m, débits HTTP, offsets et retard Kafka, métriques batch du lake) ; API REST de
 Kafka Connect (/connectors?expand=status) et de Flink (/jobs/overview, /jobs/{id}/checkpoints) ; infra/cron/ofelia.ini.
 Sorties : JSON, et Server-Sent Events (event: alert) pour les nouvelles alertes, table interrogée chaque seconde.
-Règles : panier moyen = CA / commandes calculé ici ; comparaison avec hier à heure égale ; 503 si Prometheus est absent
-(health) ; une source muette de l'écran Flux est listée dans « unavailable » au lieu de faire échouer la réponse.
+Règles : client bloqué (blocked) s'il a au moins une alerte fraud_* critique de moins de FRAUD_BLOCK_MINUTES (30) minutes,
+jusqu'à blocked_until = dernière alerte critique + FRAUD_BLOCK_MINUTES ; panier moyen = CA / commandes calculé ici ;
+comparaison avec hier à heure égale ; 503 si Prometheus est absent (health) ; une source muette de l'écran Flux est listée dans « unavailable » au lieu de faire échouer la réponse.
 """
 import asyncio
-from datetime import timedelta
 import json
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 import asyncpg
 import httpx

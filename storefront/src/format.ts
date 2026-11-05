@@ -1,3 +1,12 @@
+/*
+ * Mise en forme et libellés partagés par les pages de la boutique (aucun appel réseau).
+ * euros (centimes -> « 1 234,00 € »), date (ISO -> « 5 novembre 2026 »), fr-FR.
+ * CATEGORIES : id d'URL (/montres/<id>), valeur de l'API (AUTOMATIQUE, QUARTZ, CONNECTEE, BRACELET : enum du catalogue,
+ *   passée en filtre GraphQL par shop), libellé et accroche ; categoryLabel(api) -> libellé.
+ * ORDER_STATUS : libellés des statuts de commande d'Orders (pending, paid, preparing, shipped, delivered,
+ *   payment_failed, cancelled).
+ * ATTR_LABELS / attrList : libellés et unités des caractéristiques (attributs GraphQL des fragments de shop).
+ */
 export const euros = (cents: number) => (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 export const date = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 

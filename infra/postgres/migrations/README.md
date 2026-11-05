@@ -16,6 +16,9 @@ flowchart LR
   PG --> O["services/orders (idempotence)"]
   PG --> CR["cron (partitions, purge)"]
   PG --> BK["make backup-check (backup_ro)"]
+  PG --> PAY["services/payments<br/>(colonnes fraude / Stripe)"]
+  PG --> FL["Flink FraudDetectionJob<br/>(types d'alerte fraud_*)"]
+  PG --> SH["services/shop<br/>(schéma shop)"]
 ```
 
 ## 3. Structure détaillée
@@ -23,19 +26,22 @@ flowchart LR
 ```
 infra/postgres/migrations/
 ├── 2026-10-29_maintenance.sql
-└── 2026-10-29_orders_idempotency.sql
+├── 2026-10-29_orders_idempotency.sql
+└── 2026-11-03_shop_fraude.sql
 ```
 
 | Fichier | Équivalent pour une base neuve | Effet |
 |---|---|---|
 | `2026-10-29_maintenance.sql` | `sql/10_maintenance.sql` + droits sur les séquences de `init/00_roles_and_schemas.sh` | crée ou remplace `orders.create_future_partitions` et les trois `purge_outbox` ; `GRANT SELECT ON ALL SEQUENCES` des schémas orders, inventory, payments, auth à `backup_ro` (sinon `pg_dump` échoue) |
 | `2026-10-29_orders_idempotency.sql` | colonne et index de `sql/01_orders.sql` | `idempotency_keys.response_body jsonb`, index `idx_idem_order` ; fige le corps des réponses des commandes déjà finalisées (forme de `repository.load_order`) ou un corps d'erreur générique (409 / 503) |
+| `2026-11-03_shop_fraude.sql` | colonnes de `sql/03_payments.sql`, contrainte et index de `sql/05_analytics.sql`, tout `sql/11_shop.sql` | `payments.payments` : `customer_id`, `card_fingerprint`, `provider` (défaut `simulation`), `provider_ref`, index `idx_payments_customer` ; `analytics.alerts` : contrainte `alerts_alert_type_check` supprimée puis recréée avec les quatre `fraud_*`, index `idx_alerts_subject` ; schéma `shop` : `accounts`, `sessions`, `idx_sessions_expiry`. **Prérequis** : `make db-add-schema NAME=shop` (rôle `svc_shop`, `SHOP_DB_PWD` dans `.env`) |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 - Convention de nommage : `AAAA-MM-JJ_<sujet>.sql` ; l'ordre chronologique est l'ordre d'application.
-- Idempotence : `CREATE OR REPLACE FUNCTION`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `UPDATE`
-  limités aux lignes où `response_body IS NULL`.
+- Idempotence : `CREATE OR REPLACE FUNCTION`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`,
+  `CREATE TABLE IF NOT EXISTS`, `DROP CONSTRAINT IF EXISTS` puis `ADD CONSTRAINT`, `UPDATE` limités aux lignes où
+  `response_body IS NULL`.
 - Propriété : `SET ROLE svc_<nom>` avant de créer, pour que les objets appartiennent au service comme à l'init.
 - Il n'y a pas de table de suivi des migrations appliquées.
 
@@ -43,7 +49,9 @@ infra/postgres/migrations/
 
 Entrée : la base en place. Sorties : fonctions appelées par `infra/cron/ofelia.ini`, colonne lue et écrite par
 `services/orders/app/repository.py` (rejeu d'un `POST /v1/orders` avec la même clé d'idempotence), droits utilisés
-par `tools/backup/backup_restore.sh`.
+par `tools/backup/backup_restore.sh` ; colonnes écrites par `services/payments` (`INSERT` de `customer_id`,
+`card_fingerprint`, `provider`, `provider_ref`), types d'alerte acceptés pour `FraudDetectionJob`, tables du
+service `shop`.
 
 ## 6. Démarrage et exécution
 
@@ -52,9 +60,15 @@ docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USE
   < infra/postgres/migrations/2026-10-29_maintenance.sql
 docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < infra/postgres/migrations/2026-10-29_orders_idempotency.sql
+make db-add-schema NAME=shop       # une seule fois : rôle svc_shop et schéma shop
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < infra/postgres/migrations/2026-11-03_shop_fraude.sql
 ```
 
-Prérequis : conteneur `postgres` démarré. Inutile après un `make reset` (la base neuve a déjà tout).
+Prérequis : conteneur `postgres` démarré. Inutile après un `make reset` (la base neuve a déjà tout). Appliquer
+`2026-11-03_shop_fraude.sql` **avant** de démarrer les nouvelles versions de payments, de shop et de Flink : sans
+elle, l'`INSERT` de payments échoue (colonnes absentes) et le sink JDBC de `FraudDetectionJob` est rejeté par le
+`CHECK` de `alert_type`.
 
 ## 7. Exemples pratiques
 
@@ -65,6 +79,11 @@ docker compose exec postgres psql -U postgres -d watchstore -c '\d orders.idempo
 
 # Vérifier les fonctions de maintenance
 docker compose exec postgres psql -U postgres -d watchstore -c '\df orders.*'
+
+# Vérifier la migration boutique / fraude
+docker compose exec postgres psql -U postgres -d watchstore -c '\d payments.payments' -c '\dt shop.*'
+# ... customer_id | uuid ... provider | text | not null default 'simulation'::text ...
+# shop | accounts | table | svc_shop   /   shop | sessions | table | svc_shop
 ```
 
 ## 8. Guide de navigation et de maintenance
@@ -73,7 +92,9 @@ docker compose exec postgres psql -U postgres -d watchstore -c '\df orders.*'
   même contenu, idempotente.
 - Rejouer une migration déjà appliquée ne doit rien casser : tester deux fois de suite.
 - Logs : la sortie de `psql` s'affiche dans le terminal ; erreurs fréquentes : `role "svc_x" does not exist`
-  (schéma pas encore créé : `make db-add-schema`).
+  (schéma pas encore créé : `make db-add-schema`), par exemple `svc_shop` pour `2026-11-03_shop_fraude.sql`.
+- `make db-add-schema` ne pose pas les droits par défaut de `backup_ro` (contrairement à l'init) : sur une base
+  migrée, `backup_ro` ne lit pas `shop.*` sans `GRANT` manuel.
 
 ---
 Parent : [infra/postgres](../README.md)

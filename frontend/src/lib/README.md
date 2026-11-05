@@ -4,7 +4,8 @@
 
 Services transverses du front, sans interface : la session JWT (`auth.ts`), la lecture du flux SSE des alertes
 (`sse.ts`), le flux d'alertes partagé avec son et notification (`alerts.ts`), les compteurs « À traiter »
-(`todo.ts`) et le formatage français (`format.ts`).
+(`todo.ts`), le formatage français (`format.ts`), le thème clair / sombre et l'état d'interface mémorisé
+(`theme.ts`), et les infobulles automatiques (`autotitle.ts`).
 
 ## 2. Positionnement dans l'architecture
 
@@ -19,6 +20,11 @@ flowchart LR
   TD --> AU
   APP["App.tsx"] --> AL & TD & AU
   OV["pages/Overview"] --> AL & TD
+  APP --> TH["theme.ts (stored)"]
+  BR["components/Brand (ThemeButton)"] --> TH
+  IDX["index.tsx"] --> AT["autotitle.ts"]
+  TH -.->|"data-theme"| HTML["&lt;html&gt; + variables CSS"]
+  AT -.->|"attribut title"| DOM["DOM de la page"]
   AU -->|"POST /v1/auth/login, /v1/auth/refresh"| AUTH["service auth"]
   SSE -->|"SSE GET /v1/dashboard/alerts/stream"| D["service dashboard"]
 ```
@@ -29,8 +35,10 @@ flowchart LR
 lib/
 ├── alerts.ts
 ├── auth.ts
+├── autotitle.ts
 ├── format.ts
 ├── sse.ts
+├── theme.ts
 └── todo.ts
 ```
 
@@ -40,7 +48,9 @@ lib/
 | `sse.ts` | `subscribeAlerts(onAlert)` : SSE par `fetch` en flux avec `Authorization`, reconnexion 2 s ; type `LiveAlert`. |
 | `alerts.ts` | `liveAlerts()` (singleton : historique + direct, 50 dernières, `latest` en toast 8 s, son), `playAlert()`, `resetAlerts()`. |
 | `todo.ts` | `todo()` (singleton : compteurs rafraîchis toutes les 20 s), `resetTodo()`. |
-| `format.ts` | `euros`, `dateTime`, `pct`, `int`, `ago` ; libellés `ORDER_STATUS`, `ALERT_TYPE`, `SEVERITY`. |
+| `format.ts` | `euros`, `dateTime`, `pct`, `int`, `ago` ; libellés `ORDER_STATUS`, `ALERT_TYPE` (dont les 4 types de fraude), `SEVERITY`. |
+| `theme.ts` | Signal `theme()` (`light` / `dark`, initialisé depuis `<html data-theme>` ou la préférence système), `toggleTheme()` ; `stored(key, défaut)` : signal persistant en JSON dans `localStorage`. |
+| `autotitle.ts` | `startAutoTitles()` : pose un `title` sur tout élément interactif ou en-tête qui n'a ni `title` ni `data-tip`, au démarrage puis à chaque ajout dans le DOM. |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -59,6 +69,20 @@ lib/
   (commandes du jour, `limit=100`). Chaque requête n'est faite que pour les rôles autorisés (les rôles sont lus à la
   création du singleton).
 - Les singletons utilisent `createRoot` pour vivre hors des composants ; `reset*()` les détruit à la déconnexion.
+- **Types d'alertes** (`ALERT_TYPE`) : `low_stock`, `payment_failure_spike`, `abandoned_cart`,
+  `warehouse_saturation` et, depuis le job Flink `FraudDetectionJob`, `fraud_repeated_refusals`,
+  `fraud_multiple_cards`, `fraud_order_burst` (critiques) et `fraud_abnormal_amount` (attention). Un type absent
+  (ex. `order_peak` du job `OrderPeakJob`) s'affiche avec son code brut.
+- **Thème** : `index.html` pose `data-theme` avant le premier rendu à partir de `watchstore.theme` ; `theme.ts`
+  relit cet attribut (sinon `matchMedia("(prefers-color-scheme: dark)")`). `toggleTheme()` écrit l'attribut et la clé.
+  Les couleurs sont uniquement des variables CSS (`styles.css`).
+- **État d'interface** : `stored()` renvoie `[lecture, écriture]` ; l'écriture met à jour le signal et
+  `localStorage` (erreurs de stockage ignorées : navigation privée, quota). Clés utilisées par `App.tsx` :
+  `watchstore.sidebar.rail`, `watchstore.sidebar.closed`, `watchstore.alerts.seen`.
+- **Infobulles automatiques** : le texte vient, dans l'ordre, de `aria-label`, du `placeholder` ou du `<label>`
+  d'un champ, du libellé d'une liste (`Choisir : …`), sinon du texte de l'élément (120 caractères max). Un
+  `MutationObserver` regroupe les passes par `requestAnimationFrame`. Les explications métier restent écrites à la
+  main (`data-tip`, `Hint`).
 
 ## 5. Flux de données et interactions
 
@@ -94,16 +118,28 @@ const jwt = await accessToken();                                           // re
 import { ago, euros } from "./format";
 euros(129900);   // "1 299,00 €"
 ago(new Date(Date.now() - 180_000).toISOString());   // "il y a 3 min"
+ALERT_TYPE["fraud_multiple_cards"];                   // "Fraude : cartes multiples"
+
+import { theme, toggleTheme, stored } from "./theme";
+toggleTheme();                                        // <html data-theme="dark">, localStorage watchstore.theme = "dark"
+const [rail, setRail] = stored("watchstore.sidebar.rail", false);
+setRail(true);                                        // localStorage : watchstore.sidebar.rail = "true"
 ```
 
 ## 8. Guide de navigation et de maintenance
 
 - Nouveau type d'alerte émis par Flink : ajouter son libellé dans `ALERT_TYPE` (`format.ts`).
+- Nouvel état d'interface à retenir entre deux visites : `stored("watchstore.<nom>", défaut)` ; ne jamais y
+  ranger le jeton ni une donnée sensible.
+- Un élément affiche une infobulle inattendue : lui donner un `title` ou un `data-tip` explicite (prioritaires sur
+  `autotitle.ts`), ou un `aria-label` plus juste.
 - Nouveau statut de commande : `ORDER_STATUS` (`format.ts`) et, si besoin, `TONE`/`NEXT` de `pages/Orders.tsx`.
 - Nouvelle pastille de menu : calculer le compteur dans `todo.ts`, le brancher dans `SECTIONS` (`App.tsx`).
 - Pas d'alertes : vérifier `make logs s=dashboard` et que le profil `stream` tourne ; dans le navigateur, onglet
   Réseau, la requête `alerts/stream` doit rester ouverte.
 - Piège : appeler `liveAlerts()` ou `todo()` avant la connexion crée le singleton avec une session vide.
+- Piège : `theme.ts` lit `document` et `matchMedia` dès son import : il ne peut pas être importé hors navigateur
+  (tests Node sans DOM).
 
 ---
-Liens : [README parent](../README.md)
+Liens : [README parent](../README.md) · [components/](../components/README.md)

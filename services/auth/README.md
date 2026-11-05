@@ -25,6 +25,7 @@ il arrive automatiquement dans le journal d'audit chaîné du service Logs.
 flowchart LR
   FE["Front SolidJS"] -->|"HTTP /v1/auth/login, /refresh, /me"| T["Traefik :8080"]
   GEN["Générateur de trafic"] -->|"HTTP /v1/auth/token (svc-web)"| T
+  SHOP["Boutique services/shop"] -->|"POST /v1/auth/token direct (svc-web)"| A
   T -->|"ForwardAuth GET /v1/auth/verify"| A["auth :8000"]
   T -->|"/v1/auth (rate-limit)<br/>/v1/admin (api-chain)"| A
   ORD["orders"] -->|"POST /v1/auth/token direct<br/>http://auth:8000"| A
@@ -40,7 +41,7 @@ flowchart LR
 | Sens | Qui / quoi | Protocole |
 |---|---|---|
 | Entrant | Traefik (routes `/v1/auth`, `/v1/admin`, ForwardAuth de toutes les routes `api-chain`) | HTTP |
-| Entrant | `orders`, `catalog` : jeton de compte technique, appel direct sur le réseau Docker | HTTP |
+| Entrant | `orders`, `catalog`, `shop` (compte `svc-web`) : jeton de compte technique, appel direct sur le réseau Docker | HTTP |
 | Entrant | Front (connexion, refresh, profil, écran admin), générateur de trafic (compte `svc-web`) | HTTP via Traefik |
 | Sortant | PostgreSQL, schéma `auth` (rôle `svc_auth`, `search_path = auth`) | SQL (asyncpg) |
 | Sortant | Redis `redis://redis:6379/0` : compteur de tentatives | protocole Redis |
@@ -112,7 +113,9 @@ Mécanismes :
   `service_token_refused`, `admin_user_created`, `admin_role_changed`, `admin_user_updated`, `admin_user_deleted`,
   `admin_password_reset`, plus `access_denied` émis par la bibliothèque commune.
 - **Comptes techniques** (`seed.py`) : `svc-orders` {`catalog:read`, `inventory:reserve`, `payments:charge`},
-  `svc-catalog` {`inventory:init`, `orders:exists`}, `svc-web` {`orders:create`}.
+  `svc-catalog` {`inventory:init`, `orders:exists`}, `svc-web` {`orders:create`, `fraud:read`} (boutique et générateur
+  de trafic ; `fraud:read` ouvre `GET /v1/fraud/customers/{id}` du Dashboard). Les scopes sont réécrits à chaque
+  `make seed` : une base existante doit être re-seedée pour que `svc-web` obtienne `fraud:read`.
 
 Tables du schéma `auth` (`infra/postgres/sql/04_auth.sql`) : `users`, `roles` (5 lignes fixes), `user_roles`,
 `service_clients`, `refresh_tokens`, `access_denials`.

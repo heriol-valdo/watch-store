@@ -1,7 +1,10 @@
 <!doctype html>
 <!--
   Page hôte de l'application monopage, point d'entrée de Vite (dev et build).
-  Charge src/index.tsx (module ES) qui monte <App /> dans #root ; polices Google JetBrains Mono et Space Grotesk.
+  Charge src/index.tsx (module ES) qui monte <App /> dans #root ; polices Google DM Sans et JetBrains Mono.
+  Favicon /favicon.svg (copié depuis public/ par Vite) ; theme-color émeraude #059669.
+  Petit script en ligne : relit localStorage « watchstore.theme » et pose <html data-theme> AVANT le premier rendu
+  (évite un flash clair/sombre) ; le reste du thème est géré par src/lib/theme.ts.
   En production, Nginx renvoie ce fichier pour toute route inconnue (try_files $uri /index.html) :
   /commandes, /catalogue, /admin... sont routées côté navigateur par @solidjs/router.
 -->

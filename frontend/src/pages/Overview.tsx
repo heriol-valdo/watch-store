@@ -6,6 +6,8 @@
  * Selon le rôle : dernières commandes (GET /v1/orders, limit 7) et entrepôts (fill-rate) pour admin, analyst, logistics ;
  * santé des services (GET /v1/platform/health) pour admin.
  * « À traiter » : compteurs de lib/todo.ts ; journal des alertes : flux SSE partagé de lib/alerts.ts, filtrable par gravité.
+ * Sections titrées : Ventes du jour, Activité et priorités, Alertes temps réel, Opérations, Plateforme (admin) ;
+ * chaque KPI et carte porte une aide « i » (Hint) ; loaders (pending, SkeletonList, Empty) au premier chargement seulement.
  * Tout l'écran est rechargé toutes les 15 s (et par le bouton Actualiser).
  */
 import { A } from "@solidjs/router";

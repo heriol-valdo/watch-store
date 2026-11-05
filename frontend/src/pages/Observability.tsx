@@ -5,6 +5,7 @@
  * des filtres, jamais de LogQL : la requête Loki est construite et validée par le service Logs (affichée à l'écran).
  * « suivre la requête » relance la recherche sur le trace_id lu dans une ligne de log JSON.
  * Audit : GET /v1/audit?limit=50 et GET /v1/audit/verify (contrôle de la chaîne d'empreintes : valid, checked, broken_at_id).
+ * Export CSV (DataTable exportName) : sante-services et audit ; « Recherche dans les logs… » pendant une recherche.
  */
 import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi, logsApi } from "../api/client";

@@ -1,5 +1,10 @@
 /* Boutique WatchStore : sobre et lumineuse. Fond blanc, titres en Cormorant, texte en DM Sans,
-   boutons noirs, une seule touche de couleur (émeraude) pour les détails. */
+   boutons noirs, une seule touche de couleur (émeraude) pour les détails.
+   Feuille unique, importée par src/index.tsx, sans framework CSS ; thème clair seulement (color-scheme: light).
+   Variables de :root (--bg, --ink, --accent, --bad...) ; polices chargées par index.html (Google Fonts).
+   Blocs commentés dans l'ordre : boutons, en-tête, sections, accueil, grille et vignettes, fiche produit, panier
+   latéral, commande, confirmation / suivi / compte, pied de page et notification, chargement ; @media en ligne
+   (mobile, prefers-reduced-motion). */
 :root { --bg:#fff; --soft-bg:#f6f5f2; --ink:#111; --text:#2b2b2b; --muted:#77736c; --line:#e7e4de; --accent:#047857; --accent-soft:#e8f3ee;
   --bad:#b42318; --warn:#b45309; --serif:"Cormorant Garamond", Georgia, serif; --sans:"DM Sans", system-ui, sans-serif; color-scheme: light; }
 * { box-sizing:border-box; }

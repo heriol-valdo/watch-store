@@ -64,8 +64,9 @@ Pour tester un nouvel opérateur, copier `LowStockDetectorTest` et remplacer l'o
 
 ## 8. Guide de navigation et de maintenance
 
-- Les tests ne couvrent pas `PaymentFailureSpikeJob`, `AbandonedCartJob`, `WarehouseFillJob` ni les fenêtres
-  `windowAll` : candidats pour de nouveaux tests.
+- Les tests ne couvrent pas `PaymentFailureSpikeJob`, `AbandonedCartJob`, `WarehouseFillJob`, `FraudDetectionJob`
+  (`AbnormalAmount` est une `KeyedProcessFunction` testable avec `KeyedOneInputStreamOperatorTestHarness`) ni les
+  fenêtres `windowAll` : candidats pour de nouveaux tests.
 - Un test qui casse après un changement de règle : mettre à jour à la fois le test, `alert_rules.yaml` et `docs/streaming/jobs.md`.
 - Rapports Surefire : `streaming/jobs/target/surefire-reports/`.
 

@@ -4,8 +4,9 @@
 
 Ce dossier contient les fichiers Compose des **composants partagés** : bases de données, gateway, collecte des
 logs, transport d'événements, temps réel, lake, observabilité et outils. Aucun microservice métier n'est
-déclaré ici : chaque service a son propre `compose.yaml` dans `services/<nom>/` (et le front dans
-`frontend/compose.yaml`).
+déclaré ici : chaque service a son propre `compose.yaml` dans `services/<nom>/` (et les deux fronts dans
+`frontend/compose.yaml`, console derrière Traefik, et `storefront/compose.yaml`, boutique en ligne sur
+`STOREFRONT_PORT` dont le Nginx relaie `/api` vers `services/shop`).
 
 Les sept fichiers sont **inclus** par `compose.yaml` à la racine (directive `include`, Compose v2.20 ou plus
 récent), avec `project_directory: .` (tous les chemins relatifs partent de la racine du dépôt) et
@@ -32,7 +33,7 @@ flowchart LR
   ROOT --> LAKE["lake.yaml<br/>profil lake"]
   ROOT --> OBS["observability.yaml<br/>profil obs"]
   ROOT --> TOOLS["tools.yaml<br/>socle, demo, backup"]
-  ROOT --> SVC["services/*/compose.yaml<br/>frontend/compose.yaml"]
+  ROOT --> SVC["services/*/compose.yaml<br/>frontend/compose.yaml<br/>storefront/compose.yaml"]
   ENV[".env (make init)"] -.->|"variables"| ROOT
   INFRA["infra/&lt;composant&gt;/<br/>montés en lecture seule"] -.->|"volumes :ro"| DATA
   INFRA -.-> GW
@@ -128,8 +129,8 @@ Volumes nommés : `pgdata`, `mongodata`, `miniodata`, `pgadmindata` (data), `lok
   - `x-logging` : pilote Docker `fluentd` vers `localhost:${FLUENT_BIT_PORT:-24224}`, `fluentd-async: "true"`
     (un collecteur arrêté ne bloque pas les conteneurs), tag `docker.{{.Name}}`. `fluent-bit` et `loki` ne
     l'utilisent pas (pas de boucle).
-  - `x-flink-env` (streaming) : `FLINK_JOBS` (6 classes : LowStockAlert, KpiRealtime, PaymentFailureSpike,
-    AbandonedCart, WarehouseFill, OrderPeak), `ANALYTICS_JDBC_URL`, `FLINK_PROPERTIES` (8 slots, RocksDB,
+  - `x-flink-env` (streaming) : `FLINK_JOBS` (7 classes : LowStockAlert, KpiRealtime, PaymentFailureSpike,
+    AbandonedCart, WarehouseFill, OrderPeak, FraudDetection), `ANALYTICS_JDBC_URL`, `FLINK_PROPERTIES` (8 slots, RocksDB,
     checkpoints et savepoints dans `s3://watchstore-checkpoints`, rétention à l'annulation, redémarrage
     `exponential-delay`, reporter Prometheus sur 9249).
   - `x-flink-build` : build commun aux trois conteneurs Flink.
@@ -183,7 +184,8 @@ flowchart LR
 ```
 
 Ordre de démarrage du socle : `postgres`, `mongo`, `redis`, `minio`, `fluent-bit`, `loki` → services
-(`service_healthy` sur leurs bases) → `seed-auth` (attend `auth` healthy) et `seed-catalog` (attend `mongo`).
+(`service_healthy` sur leurs bases) → `seed-auth` (attend `auth` healthy) et `seed-catalog` (attend `mongo`) ;
+`shop` attend `orders` (démarré) et `postgres` (healthy), puis `storefront` attend `shop` (démarré).
 Avec `stream` : `kafka` → `kafka-init` → `flink-submit` ; `kafka-connect` → `connect-init`.
 
 ## 6. Démarrage et exécution
@@ -214,7 +216,7 @@ Variables principales (toutes dans `.env.example`) :
 | `FLINK_UI_PORT`, `KAFKA_EXTERNAL_PORT` | interface Flink, Kafka depuis la machine | 8084, 29092 |
 | `GRAFANA_PORT`, `PROMETHEUS_PORT`, `JAEGER_PORT` | observabilité | 3000, 9090, 16686 |
 | `FLUENT_BIT_PORT` | entrée forward du collecteur (utilisée par le démon Docker) | 24224 |
-| `PG_SERVICE_SCHEMAS`, `*_DB_PWD` | schémas PostgreSQL et mots de passe des rôles | `orders inventory payments auth analytics logs` |
+| `PG_SERVICE_SCHEMAS`, `*_DB_PWD` | schémas PostgreSQL et mots de passe des rôles | `orders inventory payments auth analytics logs shop` |
 | `MINIO_BUCKETS` | buckets créés par `minio-init` | `watchstore-lake watchstore-checkpoints watchstore-media watchstore-backups` |
 | `KAFKA_BOOTSTRAP` | adresse Kafka interne | `kafka:9092` |
 | `LOKI_RETENTION` | durée de conservation des logs | `168h` |
@@ -230,7 +232,7 @@ docker compose --profile stream --profile lake up -d     # équivalent de make u
 
 ```bash
 # Lister les services de chaque couche
-docker compose config --services                                        # socle : 21 services
+docker compose config --services                                        # socle : 23 services (dont shop et storefront)
 docker compose --profile stream --profile lake --profile obs --profile demo --profile backup config --services
 
 # Recréer les topics après ajout d'une ligne dans infra/kafka/topics.txt
@@ -278,6 +280,9 @@ Quel fichier ouvrir pour...
     la planification.
   - Une variable nouvelle va dans `.env.example`, jamais en dur ici ; pas de secret dans ces fichiers.
   - `make reset` efface tous les volumes nommés : les scripts d'initialisation des bases sont rejoués.
+  - `data.yaml` transmet à `postgres` un `<NOM>_DB_PWD` par schéma de `PG_SERVICE_SCHEMAS`, sauf `SHOP_DB_PWD`
+    (schéma `shop` ajouté avec la boutique) : sur une base neuve, le script d'initialisation s'arrête en erreur
+    tant que cette variable n'est pas ajoutée à l'environnement de `postgres`.
 
 ---
 Liens : [README parent (docker/)](../README.md) · [docker/images](../images/README.md) · [docker/templates](../templates/README.md) · [README racine](../../README.md) · [infra/](../../infra/README.md)

@@ -1,3 +1,14 @@
+/*
+ * Page de paiement (route /commande) : coordonnées, carte, récapitulatif, puis POST /api/checkout.
+ * Entrées : panier (store.ts), compte éventuel (pré-remplit et verrouille l'e-mail), GET /api/config (mode de paiement).
+ * Paiement : simulation (numéro vérifié par Luhn, seuls card_last4 et card_fingerprint SHA-256 partent) ou Stripe en
+ *   mode test (iframe Stripe Elements, createPaymentMethod -> stripe_payment_method pm_...) ; voir payment.ts.
+ * Idempotence : checkout_id = UUID gardé en sessionStorage (watchstore.checkout_id) ; un double clic, un rechargement
+ *   ou une panne réseau rejoue la MÊME clé (shop -> Orders Idempotency-Key web-<checkout_id>) : jamais deux débits.
+ *   La clé est oubliée après un succès ou une réponse définitive (402, 403, 409, 422).
+ * Option « créer un compte » : POST /api/account/register avant la commande (EMAIL_TAKEN ignoré).
+ * Sortie : panier vidé, navigation vers /confirmation/<order_ref>?email=... ; sinon message d'erreur de shop affiché.
+ */
 import { A, useNavigate } from "@solidjs/router";
 import { createEffect, createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { api, ApiError } from "../api";

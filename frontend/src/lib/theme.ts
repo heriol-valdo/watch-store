@@ -1,5 +1,13 @@
-// Thème clair / sombre : <html data-theme>, choix mémorisé (sinon préférence du système).
-// index.html pose l'attribut avant le premier rendu pour éviter un flash de la mauvaise couleur.
+/*
+ * Thème clair / sombre : <html data-theme>, choix mémorisé (sinon préférence du système).
+ * index.html pose l'attribut avant le premier rendu pour éviter un flash de la mauvaise couleur.
+ * theme() : signal « light » | « dark » ; toggleTheme() : bascule, écrit data-theme et localStorage (clé watchstore.theme) ;
+ * les couleurs elles-mêmes sont les variables CSS de styles.css (:root, :root[data-theme="dark"]).
+ * stored(key, défaut) : petit état d'interface persistant (JSON dans localStorage, jamais bloquant si le stockage est
+ * indisponible) ; utilisé par App.tsx : watchstore.sidebar.rail (menu replié), watchstore.sidebar.closed (sections
+ * fermées), watchstore.alerts.seen (dernière lecture des notifications).
+ * Utilisé par components/Brand.tsx (ThemeButton) et App.tsx. Aucun appel réseau.
+ */
 import { createSignal } from "solid-js";
 
 type Theme = "light" | "dark";

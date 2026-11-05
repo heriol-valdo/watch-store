@@ -11,6 +11,17 @@ technique svc-web (orders:create, fraud:read), dont la clé reste côté serveur
 - Fraude : avant de payer, l'état du client est lu au Dashboard (alertes du job Flink FraudDetectionJob) ;
   un client bloqué est refusé sans appel à la Saga. Limite de débit par adresse IP et par e-mail en plus.
 - Comptes clients facultatifs, séparés des comptes de la console : mot de passe scrypt, session en cookie HttpOnly.
+
+Entrées : requêtes HTTP du navigateur sous /api (relayées par Nginx du conteneur storefront, en-tête X-Real-IP) :
+  GET /api/config, GET /api/products, GET /api/products/{id}, POST /api/checkout, GET /api/orders/lookup,
+  POST /api/account/register|login|logout, GET /api/account/me, GET /api/account/orders ; cookie ws_session.
+Sorties : JSON ; erreurs {code, message} via ApiError (401, 402 PAYMENT_REFUSED, 403 PAYMENT_BLOCKED, 404, 409, 429, 502).
+Appels sortants (ResilientClient : retry, disjoncteur, bulkhead ; jeton svc-web obtenu auprès d'Auth /v1/auth/token) :
+  Catalog POST /v1/catalog/graphql (products, productsByIds), Inventory GET /v1/inventory/{id},
+  Orders GET/POST /v1/customers, POST /v1/orders (Idempotency-Key web-<checkout_id>), GET /v1/orders, GET /v1/orders/{id},
+  Dashboard GET /v1/fraud/customers/{id}.
+Données propres : PostgreSQL schéma shop (rôle svc_shop) : tables accounts et sessions (infra/postgres/sql/11_shop.sql).
+Aucun événement Kafka produit ; la limite de débit (deque en mémoire) est propre à chaque réplica.
 """
 import hashlib
 import hmac

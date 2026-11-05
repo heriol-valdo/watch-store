@@ -1,3 +1,13 @@
+/*
+ * Indicateurs de chargement et aide contextuelle, partagés par toutes les pages (aucun appel réseau).
+ * pending(resource) : vrai seulement au PREMIER chargement (state « pending ») ; un rafraîchissement par minuterie garde
+ * l'ancienne valeur à l'écran sans afficher de loader.
+ * Spinner (cercle, taille --s), Loading (bloc « Chargement… » role=status), SkeletonList (lignes fantômes qui pulsent),
+ * SkeletonCards (cartes fantômes : catalogue, entrepôts, rôles), Empty (loader tant que la ressource n'a jamais répondu,
+ * puis le message « vide » passé en enfant).
+ * Hint : petit « i » rond dont l'explication s'affiche au survol ou au focus clavier (attribut data-tip, styles dans layout.css).
+ * Utilisé par Overview, Orders, Catalog, Logistics, Flow, Observability, Tools, Admin, Login et ProductForm.
+ */
 import { For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 

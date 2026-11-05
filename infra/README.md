@@ -91,7 +91,7 @@ infra/
 ├── pgadmin/         servers.json : serveur PostgreSQL pré-déclaré
 ├── postgres/
 │   ├── init/        00_roles_and_schemas.sh : rôles svc_<nom>, schémas, puis sql/
-│   ├── sql/         tables de chaque service, publication CDC, audit, maintenance
+│   ├── sql/         tables de chaque service (dont shop), publication CDC, audit, maintenance
 │   │   └── cron/    SQL des jobs nocturnes (non exécuté à l'init)
 │   ├── migrations/  évolutions d'une base déjà initialisée
 │   └── add-schema.sh
@@ -214,7 +214,7 @@ Variables principales (toutes dans `.env.example`) :
 | `COMPOSE_PROJECT_NAME` | préfixe des conteneurs (`watchstore-postgres-1`), filtré par Prometheus et Ofelia | `watchstore` |
 | `BIND_ADDRESS` | adresse d'écoute des ports publiés | `127.0.0.1` |
 | `TZ` | fuseau des conteneurs postgres, cron, lake | `Europe/Paris` |
-| `PG_SERVICE_SCHEMAS` | schémas et rôles créés à l'init PostgreSQL | `"orders inventory payments auth analytics logs"` |
+| `PG_SERVICE_SCHEMAS` | schémas et rôles créés à l'init PostgreSQL | `"orders inventory payments auth analytics logs shop"` |
 | `<NOM>_DB_PWD`, `BACKUP_DB_PWD`, `CDC_DB_PWD` | mots de passe des rôles PostgreSQL | `CHANGE_ME` (remplacé par `make init`) |
 | `MONGO_CATALOG_PWD`, `MONGO_CDC_PWD`, `MONGO_BACKUP_PWD` | utilisateurs MongoDB | `CHANGE_ME` |
 | `MINIO_BUCKETS` | buckets créés par `minio-init` | `"watchstore-lake watchstore-checkpoints watchstore-media watchstore-backups"` |

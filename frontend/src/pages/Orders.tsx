@@ -5,6 +5,7 @@
  * paid -> preparing | cancelled, preparing -> shipped | cancelled, shipped -> delivered ; motif obligatoire pour annuler.
  * Les statuts pending, paid et payment_failed sont posés par la Saga du service Orders, pas par cet écran.
  * Recherche, tri et pagination côté navigateur (DataTable) ; erreurs de l'API affichées via apiError().
+ * Export CSV des lignes filtrées (bouton « Exporter », fichier commandes-AAAA-MM-JJ.csv) ; aides « i » (Hint, help).
  */
 import { createResource, createSignal, Show } from "solid-js";
 import { apiError, ordersApi } from "../api/client";

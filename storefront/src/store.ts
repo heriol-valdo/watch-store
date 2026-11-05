@@ -1,4 +1,11 @@
-// État partagé de la boutique : panier (mémorisé dans le navigateur), compte connecté, notifications.
+/*
+ * État partagé de la boutique (createRoot SolidJS, un seul exemplaire) : panier, compte connecté, notifications.
+ * Panier : lignes CartLine (prix unitaire copié au moment de l'ajout), mémorisé dans localStorage
+ *   (clé watchstore.cart) ; 10 exemplaires par montre et 20 lignes au plus (mêmes bornes que shop : Line et Checkout).
+ *   Le prix affiché n'est qu'indicatif : la Saga d'Orders recalcule le prix au Catalogue au moment de la commande.
+ * Compte : ressource api.me() (null si non connecté), modifiée par Account.tsx et Checkout.tsx (setAccount).
+ * drawer : ouverture du panier latéral (App.tsx) ; notify : message temporaire (3,2 s) affiché par App.tsx.
+ */
 import { createResource, createRoot, createSignal } from "solid-js";
 import { api, type Account, type Product } from "./api";
 
