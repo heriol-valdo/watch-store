@@ -55,7 +55,7 @@ Appels par page :
 | Page | Appels | Rafraîchissement |
 |---|---|---|
 | Overview | `GET /v1/dashboard/summary`, `GET /v1/dashboard/orders-hourly?day_offset=0` et `=1`, `GET /v1/inventory/low-stock`, GraphQL `products(first: 100)` ; `GET /v1/orders?limit=7` et `GET /v1/logistics/warehouses/fill-rate` (admin, analyst, logistics) ; `GET /v1/platform/health` (admin) ; alertes via `lib/alerts.ts` | 15 s |
-| Orders | `GET /v1/orders?limit=100[&status][&from]`, `PATCH /v1/orders/{order_id}/status` | après action |
+| Orders | `GET /v1/orders?limit=100&from=…[&status]` (`from` = minuit il y a 0, 7 ou 30 jours), `PATCH /v1/orders/{order_id}/status` | après action |
 | Catalog | GraphQL `products(filter: {search, category, status: ACTIVE}, first: 50)` ; `ProductForm` : `product`, `createProduct`, `updateProduct` | après enregistrement |
 | Logistics | `GET /v1/logistics/warehouses/fill-rate` | 10 s |
 | Flow | `GET /v1/platform/pipeline` | 5 s |
@@ -119,15 +119,16 @@ complètes : `make up-all`. Console : http://localhost:8080.
 | KPI, graphique horaire, carte « À traiter » | `Overview.tsx` (compteurs : `lib/todo.ts`) |
 | Transitions de statut proposées | `NEXT` dans `Orders.tsx` (doit rester un sous-ensemble des transitions acceptées par le service orders) |
 | Champs affichés par type de montre | requête `LIST` de `Catalog.tsx` |
-| Légendes des jobs Flink | `FLINK_READS` de `Flow.tsx` (pas d'entrée aujourd'hui pour `order-peak` ni `fraud-detection`) |
+| Légendes des jobs Flink | `FLINK_READS` de `Flow.tsx` (une entrée par job, nom sans le préfixe `watchstore-`) |
 | Textes d'aide « i » d'un écran | les `<Hint text=…>` et `help:` de colonnes de la page concernée |
 | Colonnes exportées en CSV | `csv:` des colonnes + `exportName` du `DataTable` de la page |
 | Carte de connexion | `Login.tsx` (structure) et section « Connexion » de `layout.css` |
 | Liste des consoles | `TOOLS` de `Tools.tsx` + `nginx.conf` + `compose.yaml` |
 | Matrice des permissions affichée | `MATRIX` de `Admin.tsx` |
 
-Textes écrits à la main à surveiller quand la chaîne évolue : `Tools.tsx` décrit Flink comme « Les 5 jobs temps
-réel » (7 jobs dans `streaming/jobs`) ; l'aide du journal des alertes (`Overview.tsx`) ne cite pas la fraude.
+Textes écrits à la main à surveiller quand la chaîne évolue : la description Flink de `Tools.tsx` (« Les 7 jobs
+temps réel »), `API_SERVICES` de `Flow.tsx` (8 services, dont `shop`) et l'aide du journal des alertes
+(`Overview.tsx`, qui liste les types d'alertes dont la fraude).
 
 Erreurs fréquentes : page vide pour un rôle non prévu (403 de l'API, liste vide) ; « Prometheus ne répond pas »
 → profil `obs` arrêté ; « Journal d'audit vide » → profil `stream` arrêté. Logs utiles :

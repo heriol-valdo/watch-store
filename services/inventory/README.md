@@ -72,7 +72,8 @@ services/inventory/
 │   ├── contract_models.py  GÉNÉRÉ depuis contracts/openapi/inventory.v1.yaml
 │   └── main.py             POINT D'ENTRÉE : routes, réservations, tâche d'expiration
 └── tests/
-    └── test_expiry.py      tâche de fond d'expiration
+    ├── test_expiry.py        tâche de fond d'expiration
+    └── test_reservations.py  POST /v1/reservations, même clé en concurrence
 ```
 
 | Fichier / dossier | Rôle |
@@ -90,7 +91,7 @@ services/inventory/
 
 | Route | Rôles (scope compte technique) | Comportement |
 |---|---|---|
-| `POST /v1/reservations` | `admin`, `service_account` (`inventory:reserve`) | En-tête `Idempotency-Key` obligatoire, corps `{order_id, lines:[{product_id, quantity}]}`. 201 `{reservation_id, status:"active"}` ; clé déjà vue : 200 avec la réservation existante (quel que soit son statut) ; 409 `INSUFFICIENT_STOCK`. |
+| `POST /v1/reservations` | `admin`, `service_account` (`inventory:reserve`) | En-tête `Idempotency-Key` obligatoire, corps `{order_id, lines:[{product_id, quantity}]}`. 201 `{reservation_id, status:"active"}` ; clé déjà vue : 200 avec la réservation existante (quel que soit son statut), y compris pour une requête simultanée avec la même clé ; 409 `INSUFFICIENT_STOCK`. |
 | `POST /v1/reservations/{id}/release` | idem | Compensation : `reserved` diminue ; statut `released` ; événement `stock_released`. |
 | `POST /v1/reservations/{id}/confirm` | idem | Sortie de stock : `reserved` et `on_hand` diminuent ; statut `confirmed` ; événement `stock_shipped`. |
 | `GET /v1/warehouses` | `admin`, `analyst`, `logistics` | Entrepôts + `units_on_hand`, `fill_pct`, `status` (`saturation_proche` si `fill_pct >= alert_threshold_pct`, sinon `normal`). |
@@ -106,7 +107,10 @@ services/inventory/
   demandée ; une ligne n'est **jamais répartie** sur plusieurs entrepôts.
 - **Garde SQL** : `reserve_line()` (PL/pgSQL) fait `UPDATE ... WHERE on_hand - reserved >= qty` et lève
   `P0001` sinon (converti en 409) ; contrainte `CHECK (reserved <= on_hand)`.
-- **Idempotence** : `reservations.idem_key` UNIQUE (`resa-<order_id>` côté Orders) ; `_close` relit le
+- **Idempotence** : `reservations.idem_key` UNIQUE (`resa-<order_id>` côté Orders) ; deux requêtes simultanées
+  avec la même clé : l'`INSERT` de la seconde attend le commit de la première puis viole la contrainte
+  `reservations_idem_key_key`, sa transaction est annulée (rien n'est réservé deux fois) et elle renvoie la
+  réservation enregistrée (200) ; `_close` relit le
   statut **sous `FOR UPDATE`** et renvoie l'état tel quel s'il n'est plus `active` (release, confirm et
   expiration rejouables sans double effet).
 - **Expiration** (`expire_reservations`, tâche `reservations_expire`) : toutes les
@@ -130,7 +134,7 @@ services/inventory/
 |---|---|
 | `warehouses` | `warehouse_id` `WH-XXX`, `kind` (`main`, `boutique`, `secure_vault`), `capacity_units`, `alert_threshold_pct` (90 par défaut). Démo : `WH-REI`, `WH-PAR`, `WH-LYO`. |
 | `stock_levels` | PK `(product_id, warehouse_id)`, `on_hand`, `reserved`, `reorder_threshold` (2 par défaut), `version` |
-| `stock_available` (vue) | `available = on_hand - reserved` |
+| `stock_available` (vue) | `product_id`, `warehouse_id`, `on_hand`, `reserved`, `available = on_hand - reserved`, `reorder_threshold`, `version` (schéma `StockLevel` du contrat ; base existante : `infra/postgres/migrations/2026-11-05_inventory_stock_version.sql`) |
 | `reservations` | `status` (`active`, `confirmed`, `released`, `expired`), `idem_key` UNIQUE, `expires_at` = création + 15 min |
 | `reservation_lines` | produit, entrepôt choisi, quantité |
 | `stock_movements` | journal des mouvements (`reason` enum) |
@@ -190,7 +194,7 @@ TOKEN=$(curl -s -X POST http://localhost:8080/v1/auth/login -H 'Content-Type: ap
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
 
 curl -s http://localhost:8080/v1/inventory/WS-000001 -H "Authorization: Bearer $TOKEN"
-# [{"product_id":"WS-000001","warehouse_id":"WH-REI","on_hand":130,"reserved":0,"available":130,"reorder_threshold":20}, ...]
+# [{"product_id":"WS-000001","warehouse_id":"WH-REI","on_hand":130,"reserved":0,"available":130,"reorder_threshold":20,"version":3}, ...]
 
 curl -s http://localhost:8080/v1/warehouses -H "Authorization: Bearer $TOKEN"
 # [{"warehouse_id":"WH-REI",...,"units_on_hand":...,"fill_pct":...,"status":"normal"}, ...]
@@ -229,9 +233,6 @@ arrêté 60 s → disjoncteur d'Orders ouvert).
   `reservation_expire_failed`, `reservations_expire_failed`.
 - Pièges :
   - `PUT /v1/inventory/{id}` remplace `on_hand` (valeur absolue), il n'ajoute pas.
-  - Deux requêtes simultanées avec la même `Idempotency-Key` : la seconde viole l'unicité de `idem_key`
-    (non interceptée → 500) ; le retry du client d'Orders retrouve alors la réservation existante.
-  - Le contrat expose `version` dans `StockLevel`, mais la vue `stock_available` ne la renvoie pas.
   - `make test` (racine) ne lance pas les tests d'inventory (boucle `auth orders payments logs`) ; la CI les lance.
 
 ---

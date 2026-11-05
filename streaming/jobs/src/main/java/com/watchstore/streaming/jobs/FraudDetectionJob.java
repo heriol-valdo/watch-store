@@ -10,7 +10,7 @@
  *   Dashboard GET /v1/fraud/customers/{id}, qui bloque le client à la caisse de la boutique après une alerte critique.
  * Variables : ALERT_FRAUD_WINDOW_MIN (10), ALERT_FRAUD_MAX_REFUSALS (3), ALERT_FRAUD_MAX_CARDS (3),
  *   ALERT_FRAUD_MAX_ATTEMPTS (6), ALERT_FRAUD_AMOUNT_CEILING_CENTS (400000), ALERT_FRAUD_AMOUNT_FACTOR (5).
- *   Checkpoint toutes les 5 s. Pas de test unitaire dédié.
+ *   Checkpoint toutes les 5 s. Testé par FraudDetectionTest.
  */
 package com.watchstore.streaming.jobs;
 

@@ -19,7 +19,7 @@ const TOOLS: Tool[] = [
   { key: "pgadmin", name: "pgAdmin", what: "La base PostgreSQL : un schéma par service (orders, inventory, payments, auth, logs) et analytics.", profile: "socle", login: "PGADMIN_EMAIL / PGADMIN_PASSWORD du .env" },
   { key: "mongo_express", name: "Mongo Express", what: "Le catalogue dans MongoDB (base catalog, collection products).", profile: "socle", login: "MONGO_EXPRESS_USER / MONGO_EXPRESS_PASSWORD du .env" },
   { key: "minio", name: "MinIO (Silo)", what: "Le stockage objet : images produits, data lake Delta (raw → consumption), checkpoints Flink, sauvegardes.", profile: "socle", login: "MINIO_ROOT_USER / MINIO_ROOT_PASSWORD du .env" },
-  { key: "flink", name: "Flink", what: "Les 5 jobs temps réel : état, débit, checkpoints, retard des watermarks.", profile: "stream" },
+  { key: "flink", name: "Flink", what: "Les 7 jobs temps réel (KPI, alertes, pic de commandes, fraude) : état, débit, checkpoints, retard des watermarks.", profile: "stream" },
   { key: "grafana", name: "Grafana", what: "Tableaux de bord techniques : métriques Prometheus, logs Loki, traces.", profile: "obs" },
   { key: "jaeger", name: "Jaeger", what: "Les traces de bout en bout : une requête suivie à travers la gateway et chaque service.", profile: "obs" },
 ];

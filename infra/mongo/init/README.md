@@ -68,8 +68,8 @@ docker compose exec mongo mongosh -u root -p "$MONGO_ROOT_PASSWORD" --quiet --ev
 ## 8. Guide de navigation et de maintenance
 
 - Modifier le validateur sur une base existante : `db.runCommand({collMod: "products", validator: {...}})`.
-- La dernière ligne de `01_catalog_collection.js` est un commentaire orphelin (« Utilisateur applicatif ») :
-  l'utilisateur est en réalité créé par `00_replica_and_users.js`.
+- Utilisateurs (`svc_catalog`, `svc_cdc`, `backup`) : uniquement dans `00_replica_and_users.js` ;
+  `01_catalog_collection.js` ne crée que la collection, ses index et le compteur.
 - Pièges : un document du seed qui ne respecte pas le validateur fait échouer `mongoimport`.
 
 ---

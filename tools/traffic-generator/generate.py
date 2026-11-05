@@ -12,7 +12,7 @@ Option --declined : carte de test 0000, tous les paiements sont refusés (démo 
 Lancé par : make demo (--rate 2), make demo-rupture (--rate 3 --burst WS-000001), make demo-refus (--rate 1 --declined),
 ou par défaut (CMD de l'image, 1 session/s) avec docker compose --profile stream --profile demo up -d traffic-generator.
 Entrées : GATEWAY_URL (http://traefik:8080), SVC_WEB_API_KEY (compte technique svc-web, scope orders:create),
-ANALYTICS_DSN (rôle backup_ro, lecture de orders.customers), Kafka kafka:9092.
+ANALYTICS_DSN (rôle backup_ro, lecture de orders.customers), KAFKA_BOOTSTRAP (kafka:9092 par défaut).
 Sorties : événements product_view / add_to_cart / checkout_started dans watchstore.clickstream.v1 (enveloppe commune,
 clé = session_id) ; POST /v1/customers et POST /v1/orders (Idempotency-Key gen-<session>) via Traefik.
 """
@@ -32,8 +32,9 @@ from confluent_kafka import Producer
 from customers import customers
 
 GATEWAY = os.environ.get("GATEWAY_URL", "http://traefik:8080")
+KAFKA_BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092")
 CATALOG = "query { products(filter: { status: ACTIVE }, first: 100) { edges { node { productId category currentPrice { cents } } } } }"
-producer = Producer({"bootstrap.servers": "kafka:9092", "enable.idempotence": True})
+producer = Producer({"bootstrap.servers": KAFKA_BOOTSTRAP, "enable.idempotence": True})
 
 
 def token() -> str:

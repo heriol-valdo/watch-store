@@ -29,9 +29,9 @@ que le service Dashboard expose au front.
 | `WarehouseFillJob` | taux de remplissage par entrepôt et alerte `warehouse_saturation` | Logistique |
 | `FraudDetectionJob` | alertes de fraude **par client** (`fraud_repeated_refusals`, `fraud_multiple_cards`, `fraud_order_burst`, `fraud_abnormal_amount`) ; une alerte critique bloque le client à la caisse de la boutique | Vue d'ensemble (alertes) ; boutique (blocage) |
 
-> Une partie de la documentation parle encore de « 5 » ou « 6 jobs » : il y en a **7** depuis l'ajout de
-> `OrderPeakJob` puis de `FraudDetectionJob` (voir `FLINK_JOBS` dans `docker/compose/streaming.yaml`), dont
-> **six jobs d'alerte**.
+> Il y a **7 jobs** depuis l'ajout de `OrderPeakJob` puis de `FraudDetectionJob` (voir `FLINK_JOBS` dans
+> `docker/compose/streaming.yaml`), dont **six jobs d'alerte** (tous sauf `KpiRealtimeJob`). Les ADR et le planning,
+> documents historiques, citent encore 5 ou 6 jobs.
 
 Le dossier ne contient aucune configuration d'infrastructure : le cluster (JobManager, TaskManager, soumission)
 est décrit dans `docker/compose/streaming.yaml` et l'image dans `docker/images/flink/`.
@@ -74,7 +74,7 @@ flowchart LR
 ```
 streaming/
 ├── pom.xml                  POM parent : versions, modules common et jobs, plugins
-├── alert_rules.yaml         seuils des alertes (documentation, non lu par le code)
+├── alert_rules.yaml         seuils des alertes (référence des défauts, non lu par le code)
 ├── common/                  module streaming-common (briques partagées)
 │   ├── pom.xml
 │   └── src/main/java/com/watchstore/streaming/common/
@@ -85,13 +85,13 @@ streaming/
     │   ├── KpiRealtimeJob.java  LowStockAlertJob.java  PaymentFailureSpikeJob.java  OrderPeakJob.java
     │   └── AbandonedCartJob.java  WarehouseFillJob.java  FraudDetectionJob.java
     └── src/test/java/com/watchstore/streaming/jobs/
-        └── LowStockDetectorTest.java  OrderPeakDetectorTest.java  StockoutTrackerTest.java
+        └── FraudDetectionTest.java  LowStockDetectorTest.java  OrderPeakDetectorTest.java  StockoutTrackerTest.java
 ```
 
 | Fichier / dossier | Rôle |
 |---|---|
 | `pom.xml` | POM parent (`packaging pom`) : Java 17, Flink 1.19.1, connecteurs Kafka et JDBC `3.2.0-1.19`, BOM Jackson 2.17.2, PostgreSQL 42.7.4, JUnit 5.10.3 ; Flink `provided`, connecteurs embarqués. **Point d'entrée du build.** |
-| `alert_rules.yaml` | Référence lisible des seuils et des variables `ALERT_*` correspondantes. **Configuration documentaire** : aucun code ne le lit. |
+| `alert_rules.yaml` | Référence documentaire des seuils et de leurs variables `ALERT_*` : mêmes valeurs que les défauts du code et que `.env.example`. Aucun code ne le lit (un seul mécanisme de configuration : les variables). |
 | `common/` | Module `streaming-common` : enveloppe, DLQ, sources/sinks, alertes. Voir [common/README.md](common/README.md). |
 | `jobs/` | Module des sept jobs (une classe `main` par job) et de leurs tests. Voir [jobs/README.md](jobs/README.md). |
 | `*/target/` | **Généré** par Maven (ignoré par git) ; `jobs/target/watchstore-streaming.jar` est le livrable. |
@@ -210,7 +210,7 @@ Prérequis : Docker Compose v2.20+, `make`, `.env` créé par `make init`. Pour 
 | `FLINK_VERSION` | image de base Flink | `1.19.1-java17` |
 | `FLINK_UI_PORT` | port local de l'interface Flink | `8084` |
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | identifiants S3 des checkpoints | `watchstore` / `CHANGE_ME` |
-| `ALERT_*` | seuils des alertes (voir section 4) | défauts du code ; **non déclarées** dans `.env.example` ni dans le compose |
+| `ALERT_*` | seuils des alertes (voir section 4) | déclarées dans `.env.example` (valeurs = défauts du code), passées par `x-flink-env` ; vide ou absente = défaut du code |
 
 Dépendances : `kafka-init` (topics de `infra/kafka/topics.txt`) et `minio-init` (bucket `watchstore-checkpoints`)
 doivent avoir réussi ; PostgreSQL doit avoir créé le schéma `analytics` ; Debezium (`kafka-connect`) alimente les topics.
@@ -272,8 +272,8 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/dashboard/sum
     dans l'interface Flink.
   - `NoSuchMethodError` Jackson : versions mélangées, d'où le BOM Jackson dans le POM parent.
   - Aucune alerte `order_peak` : préchauffage de 35 min après un démarrage sans état.
-  - Changer un seuil dans `alert_rules.yaml` **n'a aucun effet** : modifier le défaut dans le code ou poser la
-    variable `ALERT_*` dans `x-flink-env`.
+  - Changer un seuil : modifier la variable `ALERT_*` dans `.env` puis recréer les conteneurs Flink
+    (`make up-stream`) ; `alert_rules.yaml` n'est qu'une référence et n'a pas d'effet à lui seul.
 - **Pièges** : changer la logique d'un opérateur à état peut rendre un checkpoint incompatible (repartir sans
   état) ; le taux de rupture ne compte que les couples ayant émis au moins un événement dans la rétention Kafka (30 j).
 

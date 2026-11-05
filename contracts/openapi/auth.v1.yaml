@@ -3,7 +3,7 @@
 #          /auth/me, et l'administration /admin/users, /admin/users/{user_id}[/password], /admin/roles,
 #          /admin/clients, /admin/denials (rôle admin).
 # Entrées : identifiants (email + mot de passe, ou client_id + api_key), JWT RS256 en Authorization: Bearer.
-# Sorties : jetons d'accès (15 min) et de rafraîchissement, profils, comptes, rôles, accès refusés.
+# Sorties : jetons d'accès (15 min) et de rafraîchissement, profils, comptes, rôles, échecs de connexion.
 # Consommé par : services/auth/app/contract_models.py (modèles Pydantic générés par datamodel-codegen, comparés en CI),
 #   frontend/scripts/gen-api.mjs (types TypeScript src/api/generated/auth.ts), Swagger UI (docker/compose/gateway.yaml,
 #   infra/swagger/merge_contracts.py), tools/ci/validate_contracts.py (CI et pre-commit).
@@ -235,8 +235,12 @@ paths:
                     created_at: { type: string, format: date-time }
   /admin/denials:
     get:
-      summary: Derniers accès refusés (401 / 403)
-      description: "Rôle : admin uniquement"
+      summary: Derniers échecs de connexion (401 de /auth/login)
+      description: |
+        Rôle : admin uniquement.
+        Seuls les échecs de connexion (reason bad_credentials) sont écrits dans auth.access_denials. Les refus 401 / 403
+        de la vérification des jetons (tous services) sont dans le journal d'audit du service Logs (GET /audit,
+        action access_denied), pas ici.
       security: [ { bearerAuth: [] } ]
       parameters: [ { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } } ]
       responses:

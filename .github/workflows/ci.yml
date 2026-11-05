@@ -3,8 +3,8 @@
 # Déclencheurs : push sur main et develop, toute pull request. Détail de chaque job : .github/workflows/README.md.
 #   changes               dorny/paths-filter : quels langages ont changé (sorties python, php, java, lake, front)
 #   contracts-and-secrets gitleaks, tools/ci/validate_contracts.py, diff GraphQL incompatible (PR seulement)
-#   python / php          lint, modèles générés à jour, PHPStan niveau 6, tests unitaires (matrice par service)
-#   log-pipeline          fluent-bit --dry-run et docker compose config (toujours exécuté)
+#   python / php          lint, modèles générés à jour (make gen), PHPStan niveau 6, tests unitaires (matrice par service)
+#   log-pipeline          fluent-bit --dry-run et docker compose config, tous profils dont backup (toujours exécuté)
 #   java / lake / front   mvn verify ; ruff + pytest du lake ; npm ci + build (types générés depuis contracts/)
 #   e2e                   push uniquement : make up puis make test-e2e sur la pile réelle
 # Équivalent local rapide : .pre-commit-config.yaml (make hooks) ; tests locaux : make test.
@@ -34,7 +34,7 @@ jobs:
         with:
           filters: |
             contracts: &contracts ['contracts/**']
-            python: [*contracts, 'contracts/logs/**', 'services/orders/**', 'services/inventory/**', 'services/payments/**', 'services/dashboard/**', 'services/auth/**', 'services/logs/**', 'libs/python/**']
+            python: [*contracts, 'services/orders/**', 'services/inventory/**', 'services/payments/**', 'services/dashboard/**', 'services/auth/**', 'services/logs/**', 'services/shop/**', 'libs/python/**']
             php: [*contracts, 'services/catalog/**', 'libs/php/**', 'infra/mongo/seed/**']
             java: ['streaming/**', 'contracts/events/**']
             lake: ['lake/**', 'contracts/events/**']
@@ -49,7 +49,7 @@ jobs:
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install openapi-spec-validator graphql-core pyyaml
+      - run: pip install openapi-spec-validator graphql-core pyyaml jsonschema
       - run: python tools/ci/validate_contracts.py
       - name: Détecter un changement incompatible du schéma GraphQL
         if: github.event_name == 'pull_request'
@@ -61,7 +61,7 @@ jobs:
     needs: [changes, contracts-and-secrets]
     if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
-    strategy: { matrix: { service: [orders, inventory, payments, dashboard, auth, logs] } }
+    strategy: { matrix: { service: [orders, inventory, payments, dashboard, auth, logs, shop] } }   # = PY_SERVICES du Makefile
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -96,7 +96,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker run --rm -v $PWD/infra/fluent-bit:/fluent-bit/etc fluent/fluent-bit:3.1.9 /fluent-bit/bin/fluent-bit -c /fluent-bit/etc/fluent-bit.conf --dry-run
       - name: Configuration Docker Compose valide
-        run: bash scripts/init-env.sh && docker compose --profile stream --profile lake --profile obs --profile demo config --quiet
+        run: bash scripts/init-env.sh && docker compose --profile stream --profile lake --profile obs --profile demo --profile backup config --quiet
 
   java:
     needs: [changes]

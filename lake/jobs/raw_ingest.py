@@ -4,16 +4,19 @@ On garde le message tel quel + offset, partition et heure d'ingestion : la zone 
 au-delà de la rétention Kafka et permet de tout rejouer (ADR-007). Un checkpoint par topic.
 
 Entrées : topics watchstore.<t>.v1 listés dans TOPICS (orders, payments, inventory, shipments, clickstream, catalog,
-audit, alerts), lus depuis le début (earliest) en read_committed sur kafka:9092 (adresse codée en dur).
+audit, alerts), lus depuis le début (earliest) en read_committed sur KAFKA_BOOTSTRAP (défaut kafka:9092).
 Sortie : une table Delta par topic, s3a://watchstore-lake/raw/kafka/<topic>/, partitionnée par ingest_date
 (colonnes key, value, topic, partition, offset, kafka_ts, ingested_at, ingest_date), micro-lot toutes les minutes ;
 checkpoints dans s3a://watchstore-checkpoints/lake/raw/<t>. Lancé par le conteneur lake-ingest (run-job.sh).
 """
+import os
+
 from common import CHECKPOINTS, ZONES, spark
 from pyspark.sql import functions as F
 
 TOPICS = ["orders", "payments", "inventory", "shipments", "clickstream", "catalog", "audit",   # audit : conservation longue
           "alerts"]   # alertes Flink : lues par personne d'autre, archivées ici
+BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP") or "kafka:9092"   # passée au conteneur lake-ingest (lake.yaml)
 
 
 def main() -> None:
@@ -22,7 +25,7 @@ def main() -> None:
     for t in TOPICS:
         topic = f"watchstore.{t}.v1"
         df = (s.readStream.format("kafka")
-              .option("kafka.bootstrap.servers", "kafka:9092")
+              .option("kafka.bootstrap.servers", BOOTSTRAP)
               .option("subscribe", topic)
               .option("startingOffsets", "earliest")
               .option("kafka.isolation.level", "read_committed")

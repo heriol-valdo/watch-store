@@ -2,7 +2,8 @@
 
 Rôle : point d'entrée HTTP (app.main:app, port 8000) ; routes POST/GET /v1/orders, GET /v1/orders/{id},
   PATCH /v1/orders/{id}/status, POST /v1/customers, GET /v1/customers?email= (recherche d'un client par e-mail),
-  GET /v1/order-lines/exists. GET /v1/orders accepte customer_id (historique complet d'un client, sans borne de 30 jours).
+  GET /v1/order-lines/exists. GET /v1/orders accepte customer_id (historique complet d'un client, sans borne de 30 jours)
+  et cursor (pagination par clé created_at + order_id ; next_cursor opaque, null sur la dernière page, 422 INVALID_CURSOR).
 Entrées : requêtes routées par Traefik, ou appels directs de svc-catalog et de la boutique (services/shop, compte svc-web) ; JWT RS256 revérifié ici par require_role
   (rôle + scope des comptes techniques) ; en-tête Idempotency-Key (8 à 64 caractères) obligatoire sur POST /v1/orders.
 Sorties : réponses JSON du contrat (Order, OrderSummary, erreurs {code, message, trace_id}) ; en-tête
@@ -13,6 +14,7 @@ Interactions : PostgreSQL schéma orders (pool asyncpg, via repository.py) ; Sag
 Règles : changement manuel de statut réservé à admin et logistics, annulation avec motif obligatoire (422 REASON_REQUIRED),
   journal d'audit (category=audit) pour chaque changement accepté ou refusé.
 """
+import base64
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -91,18 +93,37 @@ async def find_customer(email: str):
     return dict(row)
 
 
+def encode_cursor(created_at: datetime, order_id: UUID) -> str:
+    """Curseur opaque = position de la dernière ligne lue (created_at, order_id), en base64 URL."""
+    return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{order_id}".encode()).decode().rstrip("=")
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
+    try:
+        created_at, order_id = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode().split("|")
+        return datetime.fromisoformat(created_at), UUID(order_id)
+    except (ValueError, UnicodeDecodeError):
+        raise ApiError(422, "INVALID_CURSOR", "Curseur de pagination illisible : reprendre sans cursor") from None
+
+
 @app.get("/v1/orders", dependencies=[require_role("admin", "analyst", "logistics", "service_account")])
 async def list_orders(status: str | None = None, limit: int = 20, from_: datetime | None = Query(None, alias="from"),
-                      customer_id: UUID | None = None):
-    # from (contrat) : borne basse de created_at ; sans elle, les 30 derniers jours (tout l'historique pour un client)
+                      customer_id: UUID | None = None, cursor: str | None = None):
+    # from (contrat) : borne basse de created_at ; sans elle, les 30 derniers jours (tout l'historique pour un client).
+    # Pagination par clé (created_at, order_id) : stable même si des commandes arrivent entre deux pages.
+    limit = max(1, min(limit, 100))
+    after_at, after_id = decode_cursor(cursor) if cursor else (None, None)
     rows = await app.state.pool.fetch(
         "SELECT o.order_id, o.order_ref, c.first_name || ' ' || c.last_name AS customer_name, o.status, "
         "o.total_cents, o.currency, o.created_at FROM orders o JOIN customers c USING (customer_id) "
         "WHERE ($1::order_status IS NULL OR o.status = $1::order_status) AND ($4::uuid IS NULL OR o.customer_id = $4) "
         "AND o.created_at >= COALESCE($3::timestamptz, CASE WHEN $4::uuid IS NULL THEN now() - interval '30 days' ELSE '-infinity' END) "
-        "ORDER BY o.created_at DESC LIMIT $2",
-        status, min(limit, 100), from_, customer_id)
-    return {"items": [dict(r) for r in rows], "next_cursor": None}
+        "AND ($5::timestamptz IS NULL OR (o.created_at, o.order_id) < ($5::timestamptz, $6::uuid)) "
+        "ORDER BY o.created_at DESC, o.order_id DESC LIMIT $2",
+        status, limit + 1, from_, customer_id, after_at, after_id)   # une ligne de plus : y a-t-il une page suivante ?
+    items = [dict(r) for r in rows[:limit]]
+    more = len(rows) > limit
+    return {"items": items, "next_cursor": encode_cursor(items[-1]["created_at"], items[-1]["order_id"]) if more else None}
 
 
 @app.get("/v1/orders/{order_id}", dependencies=[require_role("admin", "analyst", "logistics", "service_account")])

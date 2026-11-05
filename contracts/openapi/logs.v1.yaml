@@ -40,11 +40,12 @@ paths:
               schema:
                 type: object
                 properties:
-                  query: { type: string, description: requête LogQL générée, affichée pour transparence }
+                  query: { type: string, description: "requête LogQL générée, affichée pour transparence" }
                   count: { type: integer }
                   took_ms: { type: integer }
                   lines: { type: array, items: { $ref: '#/components/schemas/LogLine' } }
         '422': { description: Filtre ou période invalide }
+        '502': { description: "LOG_BACKEND_ERROR : Loki injoignable ou en erreur (format d'erreur commun code, message, trace_id)" }
         '401': { description: Jeton absent ou invalide }
         '403': { description: Réservé à admin }
   /logs/trace/{trace_id}:
@@ -62,7 +63,8 @@ paths:
                   trace_id: { type: string }
                   services: { type: array, items: { type: string } }
                   lines: { type: array, items: { $ref: '#/components/schemas/LogLine' } }
-                  jaeger_url: { type: string }
+                  jaeger_url: { type: string, description: "lien vers l'interface Jaeger (JAEGER_URL, port JAEGER_PORT)" }
+        '502': { description: "LOG_BACKEND_ERROR : Loki injoignable ou en erreur" }
   /logs/stats:
     get:
       summary: Nombre de lignes par service et par niveau sur une fenêtre (erreurs en tête)
@@ -73,11 +75,13 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { type: object, properties: { service: { type: string }, level: { type: string }, count: { type: integer } } } }
+        '502': { description: "LOG_BACKEND_ERROR : Loki injoignable ou en erreur" }
   /logs/services:
     get:
       summary: Services ayant produit des logs
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: string } } } } }
+        '502': { description: "LOG_BACKEND_ERROR : Loki injoignable ou en erreur" }
   /audit:
     get:
       summary: Journal d'audit (connexions, refus 401 et 403, actions d'administration)
@@ -113,7 +117,7 @@ components:
         service: { type: string }
         language: { type: string }
         level: { type: string }
-        line: { type: string, description: ligne JSON d'origine, données sensibles masquées }
+        line: { type: string, description: "ligne JSON d'origine, données sensibles masquées" }
     AuditEvent:
       type: object
       properties:

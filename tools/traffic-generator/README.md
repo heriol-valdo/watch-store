@@ -36,7 +36,7 @@ flowchart LR
 |---|---|---|---|
 | Entrant | `Makefile` | `docker compose run --rm` | profils `stream` et `demo` activés |
 | Sortant | `traefik:8080` (`GATEWAY_URL`) | HTTP | jeton du compte technique `svc-web` (scope `orders:create`), GraphQL du catalogue, création de clients et de commandes |
-| Sortant | `kafka:9092` (en dur) | Kafka | producteur idempotent vers `watchstore.clickstream.v1` ; consommateur `read_committed` de `watchstore.payments.v1` (comptage) |
+| Sortant | `kafka:9092` (`KAFKA_BOOTSTRAP`) | Kafka | producteur idempotent vers `watchstore.clickstream.v1` ; consommateur `read_committed` de `watchstore.payments.v1` (comptage) |
 | Sortant | `postgres:5432` (`ANALYTICS_DSN`) | SQL | rôle `backup_ro`, lecture seule de `orders.customers` et `analytics.kpi_windows` |
 
 ## 3. Structure détaillée
@@ -52,7 +52,7 @@ tools/traffic-generator/
 
 | Fichier | Rôle |
 |---|---|
-| `Dockerfile` | `python:3.12-slim` + `httpx`, `confluent-kafka`, `asyncpg` ; copie les `*.py` ; `CMD ["python", "generate.py"]`. Contexte de build = ce dossier (`docker/compose/tools.yaml`). |
+| `Dockerfile` | `python:${PYTHON_VERSION}-slim` (argument de build passé par `docker/compose/tools.yaml`, `3.12` par défaut) + `httpx`, `confluent-kafka`, `asyncpg` ; copie les `*.py` ; `CMD ["python", "generate.py"]`. Contexte de build = ce dossier (`docker/compose/tools.yaml`). |
 | `generate.py` | Boucle infinie de sessions ; options `--rate`, `--burst`, `--declined`. |
 | `customers.py` | `customers(n=160)` : liste de dicts `{email, first_name, last_name, phone, country_code}`, graine fixe `2026`. |
 | `compare_counts.py` | `kafka_count()` et `flink_count()`, affiche l'écart. |
@@ -124,6 +124,8 @@ Prérequis : `make up-stream` (le service dépend de `auth` et `orders` sains, e
 | `GATEWAY_URL` | Adresse de Traefik vue depuis le réseau Docker | `http://traefik:8080` (compose et code) |
 | `SVC_WEB_API_KEY` | Clé du compte technique `svc-web` | `CHANGE_ME` dans `.env.example` (aléatoire après `make init`) |
 | `ANALYTICS_DSN` | DSN PostgreSQL en lecture (`backup_ro`, mot de passe `BACKUP_DB_PWD`) | défini par `docker/compose/tools.yaml` ; sans lui, `generate.py` recrée tous les clients |
+| `KAFKA_BOOTSTRAP` | Adresse du broker Kafka (`generate.py` et `compare_counts.py`) | `kafka:9092` (`.env.example`, transmis par `docker/compose/tools.yaml` ; même défaut dans le code) |
+| `PYTHON_VERSION` (build) | Version de l'image de base `python:<version>-slim` | `3.12` (`.env.example`) |
 
 | Commande | Effet |
 |---|---|
@@ -172,7 +174,6 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 - **`405` au démarrage** : la route `/v1/auth` n'est pas encore connue de Traefik ; le conteneur redémarre seul (`restart: on-failure`).
 - **`409 INSUFFICIENT_STOCK`** : stock épuisé ; `PUT /v1/inventory/{product_id}` (voir `docs/FLUX.md`, section 15).
 - **Écart non nul dans `check-counts`** : attendre que le trafic continue au moins 10 minutes (tolérance de retard de `KpiRealtimeJob`).
-- Le Dockerfile épingle `python:3.12-slim` en dur : il ne suit pas `PYTHON_VERSION` de `.env.example`.
 
 ---
 Liens : [README parent](../README.md) · [chaos/](../chaos/README.md)

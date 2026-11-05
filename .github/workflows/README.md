@@ -62,7 +62,7 @@ Le workflow lit tout le dépôt : `contracts/`, `services/`, `libs/`, `streaming
 
 | Sortie | Chemins qui la déclenchent |
 |---|---|
-| `python` | `contracts/**`, `services/{orders,inventory,payments,dashboard,auth,logs}/**`, `libs/python/**` |
+| `python` | `contracts/**`, `services/{orders,inventory,payments,dashboard,auth,logs,shop}/**`, `libs/python/**` |
 | `php` | `contracts/**`, `services/catalog/**`, `libs/php/**`, `infra/mongo/seed/**` |
 | `java` | `streaming/**`, `contracts/events/**` |
 | `lake` | `lake/**`, `contracts/events/**` |
@@ -73,10 +73,10 @@ Le workflow lit tout le dépôt : `contracts/`, `services/`, `libs/`, `streaming
 | Job | `needs` / condition | Ce qu'il vérifie |
 |---|---|---|
 | `changes` | toujours | Calcule les sorties ci-dessus avec `dorny/paths-filter@v3`. |
-| `contracts-and-secrets` | toujours | `gitleaks/gitleaks-action@v2` sur tout l'historique (`fetch-depth: 0`) ; `python tools/ci/validate_contracts.py` (OpenAPI + GraphQL) ; sur une PR, `@graphql-inspector/cli diff` entre `contracts/graphql/catalog.v1.graphql` de la branche cible et celui de la PR (échoue sur un changement incompatible). |
-| `python` | `changes`, `contracts-and-secrets` ; si `python == 'true'` | Matrice `orders, inventory, payments, dashboard, auth, logs` (Python 3.12) : installe `libs/python/watchstore_common` et le `requirements.txt` du service ; régénère les modèles avec `datamodel-codegen` depuis `contracts/openapi/<service>.v1.yaml` et compare à `services/<service>/app/contract_models.py` (`diff -q`) ; `ruff check` du service et de `libs/python` ; `pytest -q` (code 5 = aucun test, accepté). |
+| `contracts-and-secrets` | toujours | `gitleaks/gitleaks-action@v2` sur tout l'historique (`fetch-depth: 0`) ; `pip install openapi-spec-validator graphql-core pyyaml jsonschema` puis `python tools/ci/validate_contracts.py` (OpenAPI, GraphQL, JSON Schema) ; sur une PR, `@graphql-inspector/cli diff` entre `contracts/graphql/catalog.v1.graphql` de la branche cible et celui de la PR (échoue sur un changement incompatible). |
+| `python` | `changes`, `contracts-and-secrets` ; si `python == 'true'` | Matrice `orders, inventory, payments, dashboard, auth, logs, shop` (Python 3.12, = `PY_SERVICES` du `Makefile`) : installe `libs/python/watchstore_common` et le `requirements.txt` du service ; régénère les modèles avec `datamodel-codegen` depuis `contracts/openapi/<service>.v1.yaml` (même commande que `make gen`) et compare à `services/<service>/app/contract_models.py` (`diff -q`) ; `ruff check` du service et de `libs/python` ; `pytest -q` (code 5 = aucun test, accepté). |
 | `php` | `changes`, `contracts-and-secrets` ; si `php == 'true'` | Matrice `catalog` (PHP 8.3, extensions mongodb, redis, pdo_pgsql) : `composer install`, PHPStan niveau 6 sur `src`, PHPUnit sur `tests`. |
-| `log-pipeline` | toujours | `fluent-bit --dry-run` (image `fluent/fluent-bit:3.1.9`) sur `infra/fluent-bit/fluent-bit.conf` ; `bash scripts/init-env.sh` puis `docker compose --profile stream --profile lake --profile obs --profile demo config --quiet`. |
+| `log-pipeline` | toujours | `fluent-bit --dry-run` (image `fluent/fluent-bit:3.1.9`) sur `infra/fluent-bit/fluent-bit.conf` ; `bash scripts/init-env.sh` puis `docker compose --profile stream --profile lake --profile obs --profile demo --profile backup config --quiet` (mêmes profils que `ALL` du `Makefile` et le hook pre-commit). |
 | `java` | `changes` ; si `java == 'true'` | Temurin 17, cache Maven : `cd streaming && mvn -B verify` (compilation + tests des jobs Flink). |
 | `lake` | `changes` ; si `lake == 'true'` | Python 3.11 + Java 17 ; `pyspark==3.5.2`, `delta-spark==3.2.0` ; `ruff check lake` puis `pytest -q` dans `lake/`. |
 | `front` | `changes`, `contracts-and-secrets` ; si `front == 'true'` | Node 22 : `npm ci && npm run build` dans `frontend/` (génère les types depuis `contracts/` puis vérifie avec `tsc`). |
@@ -108,7 +108,7 @@ Reproduire en local :
 | Job | Commande locale |
 |---|---|
 | `contracts-and-secrets` | `python tools/ci/validate_contracts.py` ; `gitleaks detect` ; `pre-commit run --all-files` |
-| `python` | `make test` (auth, orders, payments, logs + contrats) ou `cd services/<s> && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q` ; `ruff check services/<s> libs/python` |
+| `python` | `make test` (tous les services de `PY_SERVICES` + contrats), `make gen` (modèles) ou `cd services/<s> && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q` ; `ruff check services/<s> libs/python` |
 | `php` | `cd services/catalog && composer install && vendor/bin/phpstan analyse src --level=6 && vendor/bin/phpunit tests` |
 | `log-pipeline` | `make config` |
 | `java` | `cd streaming && mvn -B verify` |
@@ -130,19 +130,19 @@ Les vérifications rapides avant commit s'installent avec `make hooks` (gitleaks
 
 ## 8. Guide de navigation et de maintenance
 
-- **Nouveau service Python** : l'ajouter à la matrice `python` et à son filtre `paths-filter`.
+- **Nouveau service Python** : l'ajouter à la matrice `python`, à son filtre `paths-filter` et à `PY_SERVICES` du
+  `Makefile` (`make test`, `make gen`).
 - **Nouveau service PHP** : l'ajouter à la matrice `php` et au filtre `php`.
 - **Nouveau langage ou module** : une sortie dans `changes` + un job conditionné, puis l'ajouter aux `needs` de `e2e`.
 - **Versions** : Python 3.12 (services), 3.11 (lake), PHP 8.3, Java 17, Node 22, Fluent Bit 3.1.9 (à aligner avec
   `FLUENT_BIT_VERSION` de `.env.example`).
 - Logs d'un échec : onglet Actions de GitHub ; pour `e2e`, la dernière étape affiche les 200 dernières lignes de logs
   de chaque conteneur.
+- Modèles générés : en cas d'échec de `diff -q`, lancer `make gen` (même commande) et versionner le résultat.
 - Pièges connus :
-  - le job `log-pipeline` valide Compose sans `--profile backup`, alors que le `Makefile` (`ALL`) et le hook
-    pre-commit `compose-config` l'incluent : le service `backup` n'est pas vérifié en CI ;
-  - les modèles générés portent l'en-tête « par 'make gen' », mais le `Makefile` n'a pas de cible `gen` ;
-  - `contracts/openapi/dashboard.v1.yaml` existe mais pas `services/dashboard/app/contract_models.py` : si
-    `datamodel-codegen` réussit, `diff -q` échoue sur le fichier absent pour `python (dashboard)` ;
+  - `contracts/openapi/dashboard.v1.yaml` n'a que des schémas en ligne : `datamodel-codegen` ne trouve aucun modèle et
+    échoue, la comparaison est sautée pour `python (dashboard)`. Ajouter un schéma sous `components/schemas` imposerait
+    de générer et versionner `services/dashboard/app/contract_models.py` (sinon `diff -q` échoue sur le fichier absent) ;
   - un échec de `datamodel-codegen` est ignoré (`|| exit 0`) : la comparaison n'a alors pas lieu.
 
 ---

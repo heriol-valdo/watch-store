@@ -25,18 +25,27 @@ flowchart LR
 ```
 tests/Unit/
 ├── AttributeTemplatesTest.php
+├── JwtVerifierTest.php
+├── ProductDocumentTest.php
+├── ProductQueryTest.php
+├── ServiceHeadersTest.php
 └── TelemetryTest.php
 ```
 
 | Fichier | Rôle |
 |---|---|
 | `AttributeTemplatesTest.php` | Montre automatique complète acceptée ; montre connectée sans `autonomie_jours` refusée ; bracelet portant un `calibre` refusé. Lit le vrai fichier de gabarits du dépôt (`../../../../contracts/...`). |
+| `JwtVerifierTest.php` | `JwtVerifier` de `libs/php/watchstore-common` avec une paire RSA générée : jeton complet accepté ; sans `exp` → `invalid_token` (règle Python) ; expiré → `expired_token` ; sans `roles` → `invalid_claims`. |
+| `ProductDocumentTest.php` | `ProductDocument` : `collection_name`, `gender` et `alt` absents non écrits à `null` ; images `{object_key, role en minuscules}` ; `$set` de mise à jour sans `null`. |
+| `ProductQueryTest.php` | `ProductQuery` : `NEWEST` décroissant, `RELEVANCE` sur le score texte, départage par `product_id` ; parcours de toutes les pages pour chaque tri (sans trou ni doublon, prix égaux compris) ; curseur d'un autre tri ou illisible refusé ; filtre. |
+| `ServiceHeadersTest.php` | `Resolvers::serviceHeaders` : en-tête fourni par le contexte ; Auth injoignable → `ClientError` `DEPENDENCY_UNAVAILABLE`. |
 | `TelemetryTest.php` | `tracesEndpoint` (4317 → 4318, autre port conservé, surcharge, adresse vide → `null`) ; `handlerLabel` (`/v1/catalog/items/{id}/images`, `none` hors route) ; `currentPrice` (30 % pendant la période, prix plein avant). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 - Les tests lisent `contracts/` directement : un gabarit modifié dans le contrat est testé sans copie.
-- `TelemetryTest` utilise `MongoDB\BSON\UTCDateTime` : l'extension PHP `mongodb` est nécessaire.
+- `TelemetryTest` et `ProductDocumentTest` utilisent `MongoDB\BSON\UTCDateTime` : l'extension PHP `mongodb`
+  est nécessaire ; `JwtVerifierTest` utilise `openssl`.
 - Pas de bootstrap ni de `phpunit.xml` : PHPUnit est lancé sur le dossier `tests`.
 
 ## 5. Flux de données et interactions
@@ -63,7 +72,7 @@ Aucune variable d'environnement n'est requise. La CI lance ces tests quand `serv
 vendor/bin/phpunit tests --filter testPromotionAppliqueeSeulementPendantSaPeriode
 # OK (1 test, 2 assertions)
 vendor/bin/phpunit tests
-# OK (6 tests, …)
+# OK (21 tests, …)
 ```
 
 Ajouter un cas de gabarit :

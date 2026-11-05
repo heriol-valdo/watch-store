@@ -1,6 +1,6 @@
 /*
  * Onglet « Commandes » (route /commandes ; admin, analyst, logistics) : liste, filtres et changement de statut.
- * Lecture : GET /v1/orders (limit 100, status et from selon les filtres ; « 30 derniers jours » n'envoie pas de from).
+ * Lecture : GET /v1/orders (limit 100, status selon le filtre, from = minuit il y a 0, 7 ou 30 jours selon la période).
  * Écriture (admin, logistics) : PATCH /v1/orders/{order_id}/status {to_status, reason} ; transitions proposées (NEXT) :
  * paid -> preparing | cancelled, preparing -> shipped | cancelled, shipped -> delivered ; motif obligatoire pour annuler.
  * Les statuts pending, paid et payment_failed sont posés par la Saga du service Orders, pas par cet écran.
@@ -32,7 +32,7 @@ export default function Orders() {
   const [period, setPeriod] = createSignal("0");
   const [msg, setMsg] = createSignal<{ ok: boolean; text: string } | null>(null);
   const [orders, { refetch }] = createResource(() => ({ s: status(), p: period() }), async ({ s, p }) =>
-    ((await ordersApi.GET("/orders", { params: { query: { limit: 100, ...(s ? { status: s as never } : {}), ...(p !== "30" ? { from: since(Number(p)) } : {}) } as never } })).data?.items ?? []) as unknown as Order[]);
+    ((await ordersApi.GET("/orders", { params: { query: { limit: 100, ...(s ? { status: s as never } : {}), from: since(Number(p)) } as never } })).data?.items ?? []) as unknown as Order[]);
   const canChange = hasRole("admin", "logistics");
 
   async function change(o: Order, to: string) {

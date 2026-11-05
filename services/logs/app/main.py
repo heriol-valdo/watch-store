@@ -10,7 +10,8 @@ Entrées : GET /v1/logs/search, /v1/logs/trace/{trace_id}, /v1/logs/stats, /v1/l
 Sorties : lignes Loki masquées (masking.py), statistiques, entrées d'audit, résultat de vérification de la chaîne.
 Interagit avec : Loki (HTTP, /loki/api/v1/query_range, /query, /label/service/values), PostgreSQL (audit.events, rôle
 svc_logs), Kafka (tâche de fond consumer.run lancée dans le lifespan). Règles : période de 24 h au plus (422 INVALID_RANGE),
-500 lignes au plus, filtres validés un par un (422 INVALID_FILTER), Loki en erreur sur une recherche > 502 LOG_BACKEND_ERROR.
+500 lignes au plus, filtres validés un par un (422 INVALID_FILTER), Loki injoignable ou en erreur (search, trace, stats,
+services) > 502 LOG_BACKEND_ERROR. jaeger_url (vue par trace) part de JAEGER_URL (compose : http://localhost:${JAEGER_PORT}).
 """
 import asyncio
 import json
@@ -56,13 +57,22 @@ def _range(start: datetime | None, end: datetime | None) -> tuple[int, int]:
     return int(start.timestamp() * 1e9), int(end.timestamp() * 1e9)
 
 
-async def _query(q: str, start: int, end: int, limit: int) -> list[dict]:
-    r = await app.state.loki.get("/loki/api/v1/query_range", params={"query": q, "start": start, "end": end,
-                                                                      "limit": min(limit, settings.max_lines), "direction": "backward"})
-    if r.status_code != 200:
+async def _loki(path: str, params: dict | None = None) -> dict:
+    """Appel à Loki : panne réseau ou code différent de 200 > 502 LOG_BACKEND_ERROR (format d'erreur commun)."""
+    try:
+        r = await app.state.loki.get(path, params=params)
+    except httpx.HTTPError:
+        r = None
+    if r is None or r.status_code != 200:
         raise ApiError(502, "LOG_BACKEND_ERROR", "Le stockage des logs ne répond pas correctement")
+    return r.json()
+
+
+async def _query(q: str, start: int, end: int, limit: int) -> list[dict]:
+    body = await _loki("/loki/api/v1/query_range", {"query": q, "start": start, "end": end,
+                                                    "limit": min(limit, settings.max_lines), "direction": "backward"})
     out = []
-    for stream in r.json()["data"]["result"]:
+    for stream in body["data"]["result"]:
         for ts, line in stream["values"]:
             out.append({"ts": datetime.fromtimestamp(int(ts) / 1e9, UTC).isoformat(), **stream["stream"], "line": mask(line)})
     return sorted(out, key=lambda e: e["ts"], reverse=True)
@@ -89,26 +99,26 @@ async def by_trace(trace_id: str):
         q = logql.build(logql.LogFilter(trace_id=trace_id))
     except logql.InvalidFilter as e:
         raise ApiError(422, "INVALID_FILTER", str(e)) from None
-    s, e = _range(datetime.now(UTC) - timedelta(hours=24), None)
+    end = datetime.now(UTC)                      # une seule lecture de l'horloge : sinon la période dépasse 24 h (422)
+    s, e = _range(end - timedelta(hours=settings.max_range_hours), end)
     lines = sorted(await _query(q, s, e, settings.max_lines), key=lambda x: x["ts"])
     return {"trace_id": trace_id, "services": sorted({x.get("service", "?") for x in lines}), "lines": lines,
-            "jaeger_url": f"http://localhost:16686/trace/{trace_id}"}
+            "jaeger_url": f"{settings.jaeger_url.rstrip('/')}/trace/{trace_id}"}
 
 
 @app.get("/v1/logs/stats", dependencies=[ADMIN])
 async def stats(window_minutes: int = 15):
     """Nombre de lignes par service et par niveau sur la fenêtre (erreurs en tête)."""
     w = max(1, min(window_minutes, 1440))
-    r = await app.state.loki.get("/loki/api/v1/query", params={"query": f'sum by (service, level) (count_over_time({{project="watchstore"}}[{w}m]))'})
-    rows = [{**x["metric"], "count": int(float(x["value"][1]))} for x in r.json()["data"]["result"]]
+    body = await _loki("/loki/api/v1/query", {"query": f'sum by (service, level) (count_over_time({{project="watchstore"}}[{w}m]))'})
+    rows = [{**x["metric"], "count": int(float(x["value"][1]))} for x in body["data"]["result"]]
     rank = {"critical": 0, "error": 1, "warning": 2}
     return sorted(rows, key=lambda x: (rank.get(x.get("level"), 9), -x["count"]))
 
 
 @app.get("/v1/logs/services", dependencies=[ADMIN])
 async def services():
-    r = await app.state.loki.get("/loki/api/v1/label/service/values")
-    return r.json().get("data", [])
+    return (await _loki("/loki/api/v1/label/service/values")).get("data", [])
 
 
 @app.get("/v1/audit", dependencies=[ADMIN])

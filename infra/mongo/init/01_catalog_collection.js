@@ -80,5 +80,4 @@ db.products.createIndex({ "attributes.diametre_mm": 1 },            { name: "idx
 // Compteur pour attribuer product_id de façon unique (findOneAndUpdate atomique)
 db.counters.insertOne({ _id: "product_id", seq: 0 });
 
-// Utilisateur applicatif : lecture/écriture sur catalog uniquement
-// (mot de passe injecté depuis .env par le script d'init docker)
+// Les utilisateurs (svc_catalog en lecture/écriture sur catalog, svc_cdc, backup) sont créés par 00_replica_and_users.js

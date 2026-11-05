@@ -31,7 +31,7 @@ flowchart LR
 | Entrant | Navigateur sur `${BIND_ADDRESS}:${STOREFRONT_PORT}` | HTTP |
 | Sortant (serveur) | Nginx → `shop:8000` (`/api/`) | HTTP sur le réseau Docker |
 | Sortant (navigateur) | `/api/...` (même origine, cookie `ws_session`) | HTTP JSON |
-| Sortant (navigateur) | Stripe.js, Google Fonts, images MinIO `http://localhost:9000` | HTTPS / HTTP, autorisés par la CSP |
+| Sortant (navigateur) | Stripe.js, Google Fonts, images MinIO `MINIO_PUBLIC_ORIGIN` (`http://localhost:${MINIO_API_PORT}`) | HTTPS / HTTP, autorisés par la CSP |
 
 ## 3. Structure détaillée
 
@@ -58,7 +58,7 @@ storefront/
 | `package.json` | Nom `watchstore-storefront` ; scripts `dev` (vite), `build` (`tsc --noEmit && vite build`), `preview`, `lint` (`tsc --noEmit`) ; dépendances `solid-js` 1.9.17, `@solidjs/router` 0.14.10 ; outils `vite` 5.4.21, `vite-plugin-solid`, `typescript` 5.9.3 (versions exactes, pas de `^`). JSON : pas d'en-tête possible. |
 | `package-lock.json` | **Généré** par npm ; lu par `npm ci` dans l'image. Ne pas modifier à la main. |
 | `tsconfig.json` | ES2022, `moduleResolution: bundler`, `jsx: preserve` + `jsxImportSource: solid-js`, `strict`, `noUncheckedIndexedAccess`, types `vite/client`, inclut `src/`. JSON : pas d'en-tête possible. |
-| `vite.config.ts` | Plugin Solid, cible ES2022 ; dev sur le port 5174 avec proxy `/api` → `http://localhost:8090`. |
+| `vite.config.ts` | Plugin Solid, cible ES2022 ; dev sur le port 5174 avec proxy `/api` → `http://localhost:${STOREFRONT_PORT}` (lu dans le `.env` de la racine par `loadEnv`, 8090 par défaut). |
 | `public/` | Voir [public/README.md](public/README.md). |
 | `src/` | Voir [src/README.md](src/README.md). |
 
@@ -82,7 +82,7 @@ dans `src/api.ts`, car le service shop n'a pas encore de contrat OpenAPI. Pas de
   après un succès ou une réponse définitive (402, 403, 409, 422).
 - **Comptes facultatifs** : la commande en invité ne demande qu'un e-mail ; un compte créé avec le même e-mail retrouve
   toutes les commandes passées (rattachement par e-mail côté shop / Orders). Session = cookie HttpOnly.
-- **Sécurité** (`docker/images/storefront/nginx.conf`) : CSP stricte (seuls Stripe.js et Google Fonts comme tiers),
+- **Sécurité** (`docker/images/storefront/default.conf.template`) : CSP stricte (seuls Stripe.js et Google Fonts comme tiers),
   `X-Frame-Options DENY`, `nosniff`, corps limité à 64 ko ; aucune donnée de carte complète ne sort du navigateur.
 - **Visuels** (`src/WatchArt.tsx`) : photo du catalogue si elle se charge, sinon une illustration SVG propre à chaque
   référence.
@@ -120,14 +120,14 @@ Lancée par le socle : `make up` construit et démarre `storefront` et `shop`. O
 docker compose up -d --build storefront          # reconstruire après une modification de src/
 docker compose logs -f storefront                # logs d'accès Nginx (ou make logs s=storefront)
 
-# Développement avec rechargement à chaud (la pile doit tourner : le proxy vise le conteneur sur 8090)
+# Développement avec rechargement à chaud (la pile doit tourner : le proxy vise le conteneur sur STOREFRONT_PORT)
 cd storefront && npm ci && npm run dev           # http://localhost:5174
 npm run lint                                     # vérification TypeScript
 ```
 
 | Variable (`.env.example`) | Rôle | Défaut |
 |---|---|---|
-| `STOREFRONT_PORT` | Port publié de la boutique | `8090` |
+| `STOREFRONT_PORT` | Port publié de la boutique (et cible du proxy `/api` de `npm run dev`) | `8090` |
 | `BIND_ADDRESS` | Adresse d'écoute | `127.0.0.1` |
 | `NODE_VERSION`, `NGINX_VERSION` | Versions de l'image (build) | `22`, `1.27-alpine` |
 | `STRIPE_PUBLISHABLE_KEY` (service shop) | Active le champ carte Stripe (clé `pk_test_...`) | vide (simulation) |
@@ -137,7 +137,7 @@ npm run lint                                     # vérification TypeScript
 
 ```bash
 curl -sI localhost:8090/montres | head -1                 # HTTP/1.1 200 OK (index.html, routage SPA)
-curl -sI localhost:8090/ | grep -i content-security       # CSP de nginx.conf
+curl -sI localhost:8090/ | grep -i content-security       # CSP du gabarit Nginx
 curl -s localhost:8090/api/config                         # {"stripe_publishable_key":null,"payment_provider":"simulation"}
 ```
 
@@ -156,7 +156,7 @@ Scénarios de démonstration :
 | Ajouter un appel API | `src/api.ts` (et la route dans `services/shop/app/main.py`) |
 | Changer le style | `src/styles.css` (variables de `:root`) |
 | Changer les catégories, libellés, statuts | `src/format.ts` |
-| Autoriser un nouveau domaine tiers | CSP de `docker/images/storefront/nginx.conf` |
+| Autoriser un nouveau domaine tiers | CSP de `docker/images/storefront/default.conf.template` |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -165,13 +165,13 @@ Scénarios de démonstration :
 - Logs : `make logs s=storefront` (accès Nginx) et `make logs s=shop` (API) ; dans Grafana, Loki `{service="shop"}`.
 - Erreurs fréquentes :
   - « Le catalogue est momentanément indisponible » : shop ou catalog arrêté (`make logs s=shop`).
-  - Photos absentes : MinIO non joignable depuis le navigateur sur `localhost:9000` (illustration SVG affichée à la
-    place) ; la CSP n'autorise que ce port.
+  - Photos absentes : MinIO non joignable depuis le navigateur sur `localhost:${MINIO_API_PORT}` (illustration SVG
+    affichée à la place) ; la CSP n'autorise que `MINIO_PUBLIC_ORIGIN`.
   - Champ Stripe vide : clé `pk_test_...` invalide ou Stripe.js bloqué ; vider `STRIPE_PUBLISHABLE_KEY` revient à la
     simulation.
   - Échec du build de l'image : `docker compose build storefront --progress=plain` et lire la sortie de `tsc`.
-- Pièges : le port 8090 est écrit en dur dans `vite.config.ts` (proxy de développement) ; les en-têtes de sécurité de
-  Nginx ne s'appliquent pas aux fichiers statiques (voir le README de l'image) ; aucune clé Stripe live.
+- Pièges : l'origine des photos autorisée par la CSP est `MINIO_PUBLIC_ORIGIN` (voir le README de l'image) ;
+  aucune clé Stripe live.
 
 ---
 Liens : [README racine](../README.md) · [public/](public/README.md) · [src/](src/README.md) · [services/shop](../services/shop/README.md) · [docker/images/storefront](../docker/images/storefront/README.md) · [frontend/ (console)](../frontend/README.md)

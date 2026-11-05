@@ -2,7 +2,8 @@
 # Chemins relatifs à la racine du dépôt (project_directory: . dans l'inclusion).
 # Lit le schéma analytics (écrit par Flink) avec le rôle svc_analytics.
 # Routes (middleware api-chain) : /v1/dashboard (KPI, alertes, SSE), /v1/logistics (remplissage des entrepôts),
-# /v1/platform (santé et écran Flux, rôle admin).
+# /v1/platform (santé et écran Flux, rôle admin) ; /v1/fraud/customers/{id} (interne, sans route Traefik : appelée par
+# shop sur http://dashboard:8000, durée de blocage FRAUD_BLOCK_MINUTES).
 # Sources facultatives : Prometheus (profil obs), Kafka Connect et Flink (profil stream), infra/cron/ofelia.ini monté
 # en lecture seule (planning des jobs du lake). Une source absente ne bloque pas le démarrage.
 x-logging: &logging
@@ -32,6 +33,7 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
       KAFKA_CONNECT_URL: http://kafka-connect:8083     # écran Flux : état des connecteurs Debezium
       FLINK_URL: http://flink-jobmanager:8081           # écran Flux : jobs et checkpoints
+      FRAUD_BLOCK_MINUTES: ${FRAUD_BLOCK_MINUTES:-30}   # blocage d'un client après une alerte de fraude critique
     volumes:
       - ./secrets/jwt_public.pem:/run/secrets/jwt_public.pem:ro
       - ./infra/cron/ofelia.ini:/config/ofelia.ini:ro   # écran Flux : planification des jobs du lake

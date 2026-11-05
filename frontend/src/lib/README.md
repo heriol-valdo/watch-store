@@ -37,6 +37,7 @@ lib/
 ├── auth.ts
 ├── autotitle.ts
 ├── format.ts
+├── format.test.ts
 ├── sse.ts
 ├── theme.ts
 └── todo.ts
@@ -48,7 +49,8 @@ lib/
 | `sse.ts` | `subscribeAlerts(onAlert)` : SSE par `fetch` en flux avec `Authorization`, reconnexion 2 s ; type `LiveAlert`. |
 | `alerts.ts` | `liveAlerts()` (singleton : historique + direct, 50 dernières, `latest` en toast 8 s, son), `playAlert()`, `resetAlerts()`. |
 | `todo.ts` | `todo()` (singleton : compteurs rafraîchis toutes les 20 s), `resetTodo()`. |
-| `format.ts` | `euros`, `dateTime`, `pct`, `int`, `ago` ; libellés `ORDER_STATUS`, `ALERT_TYPE` (dont les 4 types de fraude), `SEVERITY`. |
+| `format.test.ts` | Tests Vitest de `format.ts` (`npm test`) : euros, int, `count` (« 100+ »), `ago`, un libellé `ALERT_TYPE` par type d'alerte Flink. |
+| `format.ts` | `euros`, `dateTime`, `pct`, `int`, `count` (compteur plafonné, « 100+ »), `ago` ; libellés `ORDER_STATUS`, `ALERT_TYPE` (dont les 4 types de fraude), `SEVERITY`. |
 | `theme.ts` | Signal `theme()` (`light` / `dark`, initialisé depuis `<html data-theme>` ou la préférence système), `toggleTheme()` ; `stored(key, défaut)` : signal persistant en JSON dans `localStorage`. |
 | `autotitle.ts` | `startAutoTitles()` : pose un `title` sur tout élément interactif ou en-tête qui n'a ni `title` ni `data-tip`, au démarrage puis à chaque ajout dans le DOM. |
 
@@ -66,13 +68,14 @@ lib/
   Activer le son joue un bip de confirmation (et débloque l'audio du navigateur par ce clic).
 - **Compteurs** : `critical`/`warning` = alertes de la dernière heure ; `lowStock`, `outOfStock` (disponible = 0) ;
   `saturated` (statut `saturation_proche`) ; `degraded` (santé ≠ `ok`) ; `failedPayments`, `pendingOrders`
-  (commandes du jour, `limit=100`). Chaque requête n'est faite que pour les rôles autorisés (les rôles sont lus à la
+  (commandes du jour, `limit=ORDERS_CAP` = 100, maximum du contrat) avec `failedPaymentsMore` / `pendingOrdersMore`
+  vrais quand l'API renvoie un `next_cursor` (plus de 100 commandes) : affichage « 100+ » via `count()`. Chaque requête n'est faite que pour les rôles autorisés (les rôles sont lus à la
   création du singleton).
 - Les singletons utilisent `createRoot` pour vivre hors des composants ; `reset*()` les détruit à la déconnexion.
-- **Types d'alertes** (`ALERT_TYPE`) : `low_stock`, `payment_failure_spike`, `abandoned_cart`,
-  `warehouse_saturation` et, depuis le job Flink `FraudDetectionJob`, `fraud_repeated_refusals`,
+- **Types d'alertes** (`ALERT_TYPE`) : `low_stock`, `payment_failure_spike`, `order_peak` (`OrderPeakJob`),
+  `abandoned_cart`, `warehouse_saturation` et, depuis le job Flink `FraudDetectionJob`, `fraud_repeated_refusals`,
   `fraud_multiple_cards`, `fraud_order_burst` (critiques) et `fraud_abnormal_amount` (attention). Un type absent
-  (ex. `order_peak` du job `OrderPeakJob`) s'affiche avec son code brut.
+  s'affiche avec son code brut ; `format.test.ts` vérifie que les neuf types du `CHECK` de `analytics.alerts` ont un libellé.
 - **Thème** : `index.html` pose `data-theme` avant le premier rendu à partir de `watchstore.theme` ; `theme.ts`
   relit cet attribut (sinon `matchMedia("(prefers-color-scheme: dark)")`). `toggleTheme()` écrit l'attribut et la clé.
   Les couleurs sont uniquement des variables CSS (`styles.css`).
@@ -128,7 +131,7 @@ setRail(true);                                        // localStorage : watchsto
 
 ## 8. Guide de navigation et de maintenance
 
-- Nouveau type d'alerte émis par Flink : ajouter son libellé dans `ALERT_TYPE` (`format.ts`).
+- Nouveau type d'alerte émis par Flink : ajouter son libellé dans `ALERT_TYPE` (`format.ts`) et le type dans `format.test.ts`.
 - Nouvel état d'interface à retenir entre deux visites : `stored("watchstore.<nom>", défaut)` ; ne jamais y
   ranger le jeton ni une donnée sensible.
 - Un élément affiche une infobulle inattendue : lui donner un `title` ou un `data-tip` explicite (prioritaires sur

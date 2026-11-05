@@ -44,8 +44,8 @@ app/
 | `__init__.py` | Marque le paquet ; aucune logique. |
 | `config.py` | `Settings(BaseServiceSettings)` : URL des services, compte `svc-orders`, réglages de résilience (ADR-012) et de réconciliation, lus dans l'environnement. |
 | `contract_models.py` | **Généré** par `datamodel-codegen` depuis `contracts/openapi/orders.v1.yaml` ; comparé par la CI. Utilisés ici : `CreateOrderRequest`, `StatusChangeRequest`. |
-| `main.py` | **Point d'entrée** : `create_app`, `lifespan` (pool asyncpg 2 à 10, trois `ResilientClient`, `OrderSaga`, tâche `orders_reconcile`), routes `/v1/orders` (liste filtrable par `customer_id`), `/v1/customers` (`POST` création, `GET ?email=` recherche, `find_customer`), `/v1/order-lines/exists`, `PATCH .../status`. |
-| `saga.py` | `OrderSaga.run` (étapes 1 à 5), `reconcile_pending` / `reconcile`, helpers `_reserve`, `_priced_lines`, `_compensate`, `_finish`, `_replay`, `_result` ; `SagaResult` ; `_expect`, `json_loads`. |
+| `main.py` | **Point d'entrée** : `create_app`, `lifespan` (pool asyncpg 2 à 10, trois `ResilientClient`, `OrderSaga`, tâche `orders_reconcile`), routes `/v1/orders` (liste filtrable par `customer_id`, paginée par curseur : `encode_cursor` / `decode_cursor`), `/v1/customers` (`POST` création, `GET ?email=` recherche, `find_customer`), `/v1/order-lines/exists`, `PATCH .../status`. |
+| `saga.py` | `OrderSaga.run` (étapes 1 à 5), `reconcile_pending` / `reconcile`, helpers `_reserve`, `_priced_lines`, `_compensate`, `_finish`, `_replay`, `_result` ; `SagaResult` ; `_unexpected` (4xx imprévu → 502), `_expect`, `json_loads`. |
 | `repository.py` | `create_pending_order`, `transition`, `save_response`, `attach_ids`, `change_status`, `load_order`, `find_by_idempotency_key`, `order_lines`, `stale_pending_orders`, `check_transition` + `MANUAL_TRANSITIONS`, `IdempotencyConflict`. |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -116,9 +116,10 @@ cd services/orders && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q tests/test_saga.py
 - Nouvel appel distant : passer par un `ResilientClient` (créé dans `lifespan`) avec `idempotent=True`
   seulement si une clé d'idempotence le rend sûr.
 - Logs : `make logs s=orders` ; Loki `{service="orders"} | json | logger="orders.saga"`.
-- Pièges : ne pas éditer `contract_models.py` ; un 4xx autre que 409/402 renvoyé par Inventory ou Payments
-  pendant `run` n'est pas traité explicitement (lecture de `reservation_id` / `payment_id` impossible,
-  réponse 500, commande laissée `pending` pour la réconciliation).
+- Pièges : ne pas éditer `contract_models.py` (le régénérer depuis le contrat).
+- Un 4xx autre que 409 (Inventory) ou 402 (Payments) pendant `run` est traité par `_unexpected` : commande
+  `cancelled` (`inventory_unexpected_response`) ou réservation libérée puis `payment_failed`
+  (`payment_unexpected_response`), réponse 502 `UNEXPECTED_RESPONSE` figée pour les rejeux.
 
 ---
 

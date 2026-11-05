@@ -25,12 +25,14 @@ flowchart LR
 ```
 app/
 ├── __init__.py
+├── contract_models.py
 └── main.py
 ```
 
 | Fichier | Rôle |
 |---|---|
 | `__init__.py` | Marque le paquet ; docstring seulement. |
+| `contract_models.py` | **Généré** par `make gen` depuis `contracts/openapi/shop.v1.yaml`, non importé, comparé en CI. Ne pas modifier. |
 | `main.py` | **Point d'entrée** : `Settings`, `create_app` (logs, erreurs, traces, `/healthz`, `/metrics`), `lifespan` (pool asyncpg 1 à 5 et quatre `ResilientClient`), puis les routes `/api/...` regroupées en trois blocs commentés : catalogue, comptes clients, commande et paiement. |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -48,10 +50,11 @@ app/
 | `open_session`, `current_account`, `public` | Création de session + cookie `ws_session`, lecture du compte par cookie, profil public. |
 | `register`, `login`, `logout`, `me`, `my_orders` | Routes `/api/account/...`. |
 | `Line`, `Card`, `Checkout` | Modèles de commande : `product_id` au format `WS-000000`, quantité 1 à 10, 1 à 20 lignes ; carte = `card_last4` + `card_fingerprint` (64 hexadécimaux) ou `stripe_payment_method` (`pm_...`). |
-| `limit()` | Anti-rafale en mémoire par action, IP (`X-Real-IP`) et e-mail, fenêtre 10 min ; 429 au-delà. |
+| `limit()`, `_purge()` | Anti-rafale en mémoire par action, IP (`X-Real-IP`) et e-mail, fenêtre 10 min (`WINDOW_S`) ; 429 au-delà. Les clés inactives depuis 10 min sont supprimées au plus une fois par minute (`PURGE_EVERY_S`). |
 | `find_customer`, `customer_for` | Client Orders par e-mail, création si absent (409 concurrent → relecture). |
 | `checkout` | Limite, client, contrôle de fraude (Dashboard), `POST /v1/orders` idempotent (`web-<checkout_id>`), traduction des codes. |
-| `lookup` | Suivi sans compte : e-mail + référence, parmi les 100 dernières commandes du client. |
+| `customer_orders()` | Générateur asynchrone : toutes les commandes d'un client, pages de 100 d'Orders suivies par `next_cursor` (`MAX_ORDER_PAGES` = 50) ; non 200 > 502 `ORDER_ERROR`. |
+| `lookup` | Suivi sans compte : e-mail + référence, cherchée dans toutes les commandes du client (arrêt dès qu'elle est trouvée). |
 
 Règles métier : un client bloqué par la fraude reçoit 403 sans appel à la Saga ; le même `checkout_id` renvoie
 toujours la même commande ; un compte n'est jamais nécessaire pour commander ; les tables `shop` ne contiennent

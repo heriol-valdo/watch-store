@@ -3,7 +3,7 @@
 ## 1. Présentation et rôle
 
 Un fichier OpenAPI 3.1 par service REST, écrit **avant le code** (contract-first). Chaque fichier décrit les routes
-publiques du service (sous `/v1`, derrière Traefik), les corps de requête et de réponse, les codes d'erreur et les
+publiques du service (sous `/v1`, derrière Traefik ; `shop.v1.yaml` : sous `/api`, derrière le Nginx du storefront), les corps de requête et de réponse, les codes d'erreur et les
 rôles attendus (dans `description`). Il sert à la fois de documentation (Swagger UI), de source de génération (modèles
 Pydantic des services Python, types TypeScript du front) et de référence pour les tests.
 
@@ -24,7 +24,9 @@ flowchart LR
 
 - **Entrant** : services Python (modèles générés), front (types générés), Swagger UI, CI et pre-commit.
 - **Sortant** : aucun.
-- **Protocole décrit** : HTTP REST JSON, authentification `bearerAuth` (JWT), serveur `http://localhost:8080/v1`.
+- **Protocole décrit** : HTTP REST JSON, authentification `bearerAuth` (JWT), serveur `http://localhost:8080/v1` ;
+  exception `shop.v1.yaml` : serveur `http://localhost:8090/api` (redéclaré sur chaque chemin pour la vue fusionnée),
+  sans JWT, session client en cookie `ws_session` (`sessionCookie`).
 
 ## 3. Structure détaillée
 
@@ -36,7 +38,8 @@ contracts/openapi/
 ├── inventory.v1.yaml
 ├── logs.v1.yaml
 ├── orders.v1.yaml
-└── payments.v1.yaml
+├── payments.v1.yaml
+└── shop.v1.yaml
 ```
 
 Chaque fichier commence par un bloc de commentaires `#` (rôle, routes, consommateurs). Aucun n'est généré.
@@ -44,20 +47,22 @@ Chaque fichier commence par un bloc de commentaires `#` (rôle, routes, consomma
 | Fichier | Service (code) | Routes | Composants notables |
 |---|---|---|---|
 | `auth.v1.yaml` | `services/auth` | `POST /auth/login`, `/auth/token`, `/auth/refresh` ; `GET /auth/verify` (ForwardAuth), `/auth/me` ; `/admin/users` (GET, POST), `/admin/users/{user_id}` (PATCH, DELETE), `/admin/users/{user_id}/password`, `/admin/roles` (GET, POST), `/admin/clients`, `/admin/denials` | `Role`, `TokenPair`… ; routes de connexion publiques (`security: []`) |
-| `dashboard.v1.yaml` | `services/dashboard` | `GET /dashboard/summary`, `/dashboard/orders-hourly`, `/dashboard/alerts`, `/dashboard/alerts/stream` (SSE), `/logistics/warehouses/fill-rate`, `/platform/pipeline`, `/platform/health` | lecture seule ; schémas en ligne |
+| `dashboard.v1.yaml` | `services/dashboard` | `GET /dashboard/summary`, `/dashboard/orders-hourly`, `/dashboard/alerts`, `/dashboard/alerts/stream` (SSE), `/logistics/warehouses/fill-rate`, `/platform/pipeline`, `/platform/health`, `/fraud/customers/{customer_id}` (interne, scope `fraud:read`) | lecture seule ; schémas en ligne (donc pas de `contract_models.py`) |
 | `inventory.v1.yaml` | `services/inventory` | `GET /warehouses` ; `GET`/`PUT /inventory/{product_id}` ; `GET /inventory/low-stock` ; `POST /reservations`, `/reservations/{reservation_id}/release`, `/reservations/{reservation_id}/confirm` | `ProductId` (`^WS-[0-9]{6}$`), `Warehouse`, `StockLevel`, `Reservation` |
 | `logs.v1.yaml` | `services/logs` | `GET /logs/search`, `/logs/trace/{trace_id}`, `/logs/stats`, `/logs/services`, `/audit`, `/audit/verify` | `Level`, `LogLine`, `AuditEvent` |
 | `orders.v1.yaml` | `services/orders` | `GET`/`POST /orders` ; `GET /orders/{order_id}` ; `PATCH /orders/{order_id}/status` ; `GET /order-lines/exists` ; `POST /customers` | `CreateOrderRequest`, `StatusChangeRequest`, `Order`, `OrderStatus`, `Error`, en-tête `IdempotentReplayed` |
 | `payments.v1.yaml` | `services/payments` | `GET`/`POST /payments` ; `GET /payments/{payment_id}` | `Payment`, `Error` |
+| `shop.v1.yaml` | `services/shop` | `GET /config`, `/products`, `/products/{product_id}` ; `POST /account/register`, `/account/login`, `/account/logout` ; `GET /account/me`, `/account/orders` ; `POST /checkout` ; `GET /orders/lookup` | `CheckoutRequest`, `CheckoutResult`, `Product`, `Profile`, `OrderTracking`, `Error` ; sécurité `sessionCookie` |
 
 ## 4. Fonctionnement technique et fonctionnel
 
-- **Génération Python** : le job CI `python` régénère, pour chaque service de la matrice, `contract_models.py` avec
-  `datamodel-codegen` (`pydantic_v2.BaseModel`, Python 3.12, `--use-annotated`) et le compare au fichier versionné
-  (`diff -q`). Les services importent ces modèles (ex. `CreateOrderRequest`, `StatusChangeRequest` dans
+- **Génération Python** : `make gen` régénère, pour chaque service qui a un contrat et un `app/contract_models.py`,
+  ce fichier avec `datamodel-codegen` (`pydantic_v2.BaseModel`, Python 3.12, `--use-annotated`) ; le job CI `python`
+  lance la même commande et la compare au fichier versionné (`diff -q`). Les services importent ces modèles (ex. `CreateOrderRequest`, `StatusChangeRequest` dans
   `services/orders/app/main.py`). Les fichiers `contract_models.py` sont générés : ne pas les modifier à la main.
 - **Génération TypeScript** : `frontend/scripts/gen-api.mjs` lance `openapi-typescript` pour orders, inventory,
-  payments, auth, dashboard et logs (`npm run gen:api`, inclus dans `npm run build`).
+  payments, auth, dashboard et logs (`npm run gen:api`, inclus dans `npm run build`). La console n'appelle pas shop :
+  les types de la boutique sont écrits à la main (`storefront/src/api.ts`).
 - **Swagger UI** : `infra/swagger/contracts-entrypoint.sh` liste au démarrage les `*.yaml` présents (aucune
   configuration à ajouter) ; `infra/swagger/merge_contracts.py` fusionne tous les contrats (et le GraphQL) en
   « Toutes les API » à la construction de l'image (`docker/images/swagger`).
@@ -98,11 +103,14 @@ Rien à lancer pour les contrats. Pour les consulter : `make up` puis http://loc
 
 ```bash
 # Valider tous les contrats
-pip install openapi-spec-validator graphql-core pyyaml && python tools/ci/validate_contracts.py
+pip install openapi-spec-validator graphql-core pyyaml jsonschema && python tools/ci/validate_contracts.py
 # OK  contracts/openapi/auth.v1.yaml
 # ...
 
-# Régénérer les modèles du service Paiement (mêmes options que la CI)
+# Régénérer tous les modèles Python (mêmes options que la CI)
+make gen
+
+# Équivalent pour un seul service (Paiement)
 datamodel-codegen --input contracts/openapi/payments.v1.yaml --input-file-type openapi \
   --output services/payments/app/contract_models.py --output-model-type pydantic_v2.BaseModel \
   --target-python-version 3.12 --use-annotated \
@@ -121,7 +129,7 @@ grep -nE '^  /' contracts/openapi/orders.v1.yaml
 
 ## 8. Guide de navigation et de maintenance
 
-- **Nouvelle route** : la décrire ici, valider, régénérer `contract_models.py` (si le service en a un), coder, puis
+- **Nouvelle route** : la décrire ici, valider, `make gen` (si le service a un `contract_models.py`), coder, puis
   `npm run gen:api` si le front l'utilise.
 - **Nouveau service** : déposer `<nom>.v1.yaml` (même structure : `openapi: 3.1.0`, `servers`, `bearerAuth`). Swagger UI
   l'affiche seul ; l'ajouter à la liste de `frontend/scripts/gen-api.mjs` si le front l'appelle, et à la matrice du job
@@ -129,9 +137,10 @@ grep -nE '^  /' contracts/openapi/orders.v1.yaml
 - **Changement incompatible** : créer `<nom>.v2.yaml` au lieu de modifier le `v1`.
 - **Erreurs fréquentes** : `diff -q` en échec dans la CI (modèles non régénérés) ; `ERR` de `validate_contracts.py`
   (YAML invalide, `$ref` cassée) ; `tsc` en échec dans le job `front`.
-- **Pièges** : la cible `make gen` citée dans l'en-tête des `contract_models.py` n'existe pas dans le `Makefile` ;
-  `services/dashboard` n'a pas de `contract_models.py` ; la description de `dashboard.v1.yaml` cite « Spark Structured
-  Streaming » alors que les résultats viennent de Flink ; celle de `orders.v1.yaml` cite schemathesis, absent de la CI.
+- **Pièges** : `services/dashboard` n'a pas de `contract_models.py` (schémas en ligne seulement : y ajouter un schéma
+  nommé impose `make gen` et un fichier versionné) ; la description de `orders.v1.yaml` cite schemathesis, absent de
+  la CI ; dans un mapping en ligne `{ ... }`, une description contenant une virgule doit être entre guillemets (sinon
+  la virgule crée une clé parasite que `validate_contracts.py` refuse parfois, ou pas : vérifier le YAML chargé).
 
 ---
 Liens : [README parent](../README.md)

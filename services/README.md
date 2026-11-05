@@ -211,8 +211,8 @@ make new-service NAME=search LANG=python ROUTE=/v1/search   # nouveau service de
 - **Logs** : `make logs s=<svc>`, Grafana/Loki `{service="<svc>"}`, ou `GET /v1/logs/search?service=<svc>` (admin).
 - **Pièges** : un service démarré sans `make init` n'a pas de clé publique ; sans le profil `stream`, aucun événement
   ne quitte les tables `outbox` et le journal d'audit reste vide (et la boutique ne bloque aucun client : pas
-  d'alerte de fraude) ; `SHOP_DB_PWD` n'est pas transmis au conteneur `postgres` (`docker/compose/data.yaml`) : sur une base neuve,
-  `infra/postgres/init/00_roles_and_schemas.sh` s'arrête en erreur (« Mot de passe SHOP_DB_PWD absent du .env »).
+  d'alerte de fraude) ; un `.env` créé avant l'arrivée d'un service n'a pas son `<NOM>_DB_PWD` : relancer `make init`,
+  qui complète les clés manquantes sans toucher aux valeurs existantes.
 
 ---
 Liens : [README parent](../README.md) · [auth](auth/README.md) · [catalog](catalog/README.md) · [dashboard](dashboard/README.md) ·

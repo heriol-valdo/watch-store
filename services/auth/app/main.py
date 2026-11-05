@@ -4,7 +4,8 @@ Entrées : /v1/auth/* (login, token, refresh : publiques via Traefik, middleware
 Traefik ForwardAuth ; me) et /v1/admin/* (rôle admin, middleware api-chain).
 Sorties : JWT RS256 (tokens.py), refresh token opaque à usage unique, en-têtes X-User-Sub / X-User-Roles pour Traefik.
 Interagit avec : PostgreSQL schéma auth (store.py, rôle svc_auth), Redis (ratelimit.py), clé privée /run/secrets/jwt_private.pem.
-Règles : 5 tentatives de connexion par minute et par email + IP (429) ; même message d'erreur que le compte existe ou non ;
+Règles : 5 tentatives de connexion par minute et par email + IP du client (429 ; IP réelle lue dans X-Forwarded-For posé
+par Traefik, grâce à FORWARDED_ALLOW_IPS dans compose.yaml) ; même message d'erreur que le compte existe ou non ;
 mot de passe de 12 caractères minimum ; garde-fou SELF_LOCKOUT (409) : un admin ne peut ni retirer son rôle admin,
 ni désactiver ni supprimer son propre compte.
 Chaque événement de sécurité est journalisé avec category="audit" : le collecteur de logs
@@ -174,5 +175,8 @@ async def list_clients(_: Principal = require_role("admin")):
 
 @app.get("/v1/admin/denials")
 async def list_denials(limit: int = 50, _: Principal = require_role("admin")):
-    """Derniers accès refusés (401/403) enregistrés par la vérification des jetons."""
+    """Derniers échecs de connexion (401 bad_credentials de /v1/auth/login), écrits dans auth.access_denials.
+
+    Les refus 401/403 de la vérification des jetons (libs/python security.py, PHP, Traefik) n'y sont pas : ils sont
+    journalisés « access_denied » (category=audit) et consultables dans le journal d'audit du service Logs (/v1/audit)."""
     return await app.state.store.list_denials(max(1, min(limit, 200)))

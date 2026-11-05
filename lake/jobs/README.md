@@ -19,7 +19,7 @@ flowchart LR
   ST --> STG[("staging / quarantine")]
   STG --> CU["curated.py"] --> CUR2[("curated faits + dim_date")]
   CUR2 --> CO["consumption.py"] --> CONS[("consumption")]
-  MA["maintenance.py"] -.->|"OPTIMIZE / VACUUM"| RAW & CUR2
+  MA["maintenance.py"] -.->|"OPTIMIZE / VACUUM"| RAW & STG & CUR & CUR2 & CONS
   TT["time_travel_demo.py"] -.->|"RESTORE"| CUR2
   CR["catalog_refresh.py"] -.->|"history()"| CUR2
   COM["common.py"] -.-> RI & ER & ST & CU & CO & MA & TT & CR
@@ -57,7 +57,7 @@ jobs/
 | `staging.py <entité> [--date]` | job 00:45–01:00 | `raw/kafka/watchstore.<entité>.v1` (ingest_date) | `staging/<entité>`, `quarantine/<entité>` (process_date) |
 | `curated.py [--date]` | job 01:10 | `staging/orders`, `inventory`, `shipments` | `fact_orders`, `fact_order_lines`, `fact_stock_snapshots`, `fact_shipments`, `dim_date` |
 | `consumption.py [--date]` | job 01:40 | `curated/fact_stock_snapshots`, `fact_orders` | `consumption/warehouse_fill_rate`, `daily_sales` (day) |
-| `maintenance.py` | job 03:30 | 5 tables raw, 5 tables curated | compaction, purge des fichiers > 7 j |
+| `maintenance.py` | job 03:30 | toutes les tables Delta : 8 raw (`raw_ingest.TOPICS`), 4 staging + 5 quarantine, 7 curated, 2 consumption | compaction, purge des fichiers > 7 j |
 | `catalog_refresh.py` | job 04:00 | `conf/catalog.yaml`, historique Delta | `/opt/lake/out/catalog.html` (= `docs/lake/out/catalog.html`) |
 | `time_travel_demo.py [version]` | démo | `curated/fact_stock_snapshots` | affichage de l'historique, RESTORE |
 
@@ -114,8 +114,9 @@ Quel fichier ouvrir pour… pseudonymisation : `staging.py` (`pseudonymize`) ; s
 
 ## 8. Guide de navigation et de maintenance
 
-- Nouveau topic : `TOPICS` (`raw_ingest.py`), `TABLES` (`maintenance.py`), entrée `catalog.yaml`, puis
-  redémarrer `lake-ingest`.
+- Nouveau topic : `TOPICS` (`raw_ingest.py`, repris automatiquement par `maintenance.py`), entrée `catalog.yaml`,
+  puis redémarrer `lake-ingest`. Nouvelle table curated ou consumption : l'ajouter à `CURATED` / `CONSUMPTION`
+  (`maintenance.py`) ; `tests/test_maintenance.py` échoue si une table du catalogue n'est pas maintenue.
 - Nouvelle entité staging : branche dans `staging.py`, clé dans `DATASETS`, section dans `quality_rules.yaml`,
   ligne dans `infra/cron/ofelia.ini`.
 - Compatibilité Python 3.8 (image Spark) : pas de `match`, annotations différées (`from __future__ import annotations`).

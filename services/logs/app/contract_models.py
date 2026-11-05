@@ -21,7 +21,10 @@ class LogLine(BaseModel):
     service: str | None = None
     language: str | None = None
     level: str | None = None
-    line: Annotated[str | None, Field(description="ligne JSON d'origine")] = None
+    line: Annotated[
+        str | None,
+        Field(description="ligne JSON d'origine, données sensibles masquées"),
+    ] = None
 
 
 class AuditEvent(BaseModel):

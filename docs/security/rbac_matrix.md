@@ -4,6 +4,7 @@
 |---|---|---|---|---|---|
 | GET /v1/orders | L | non | L | L | L |
 | POST /v1/orders | E | non | non | non | E (site marchand) |
+| GET /v1/customers?email=, POST /v1/customers | L / E | non | non | non | L / E (svc-web, scope orders:create) |
 | PATCH /v1/orders/{id}/status | E | non | non | E | non |
 | GraphQL : query products / product | L | L | L | L | L |
 | GraphQL : brands | L | L | L | L | non |
@@ -17,13 +18,15 @@
 | GET /v1/dashboard/* | L | L | L | L | non |
 | GET /v1/logistics/warehouses/fill-rate | L | non | L | L | non |
 | GET /v1/platform/health, GET /v1/platform/pipeline | L | non | non | non | non |
+| GET /v1/fraud/customers/{id} (interne, sans route Traefik) | L | non | non | non | L (svc-web, scope fraud:read) |
 | /v1/admin/* : comptes (liste, création, activation, mot de passe, suppression), rôles, comptes techniques, accès refusés | E | non | non | non | non |
 | GET /v1/auth/me | L | L | L | L | L |
 | GET /v1/logs/search, /trace, /stats | L | non | non | non | non |
 | GET /v1/audit, /v1/audit/verify | L | non | non | non | non |
 
 Comptes techniques et scopes : svc-orders {catalog:read, inventory:reserve, payments:charge},
-svc-catalog {inventory:init, orders:exists}, svc-web {orders:create} (site marchand et générateur de trafic).
+svc-catalog {inventory:init, orders:exists}, svc-web {orders:create, fraud:read} (boutique services/shop et générateur
+de trafic ; fraud:read : état de fraude d'un client lu au Dashboard avant le paiement). Source : services/auth/app/seed.py.
 Flink et PySpark n'appellent aucune API : ils lisent Kafka et écrivent avec leur rôle PostgreSQL (svc_analytics).
 
 Implémentation : dépendance `require_role("analyst", "admin")` en Python (libs/python), `JwtVerifier::requireRole` en PHP (libs/php, service Catalogue), directive `@auth`

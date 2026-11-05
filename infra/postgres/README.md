@@ -66,7 +66,7 @@ infra/postgres/
 | [sql/](sql/README.md) | DDL de chaque service, données de référence, CDC, audit, maintenance |
 | [sql/cron/](sql/cron/README.md) | appels des fonctions de maintenance par Ofelia |
 | [migrations/](migrations/README.md) | scripts idempotents pour une base existante |
-| `add-schema.sh` | `make db-add-schema NAME=<nom>` : rôle `svc_<nom>` + schéma `<nom>` sans réinitialiser |
+| `add-schema.sh` | `make db-add-schema NAME=<nom>` : rôle `svc_<nom>` + schéma `<nom>` sans réinitialiser, avec la lecture seule de `backup_ro` (USAGE et droits par défaut, comme l'init) |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -217,13 +217,15 @@ Pièges :
 
 - Les scripts d'init ne tournent que sur un volume **vide** ; un `.sql` modifié n'a aucun effet sur une base
   existante (`make reset` ou migration).
-- `add-schema.sh` ne donne pas à `backup_ro` les droits par défaut : la sauvegarde et Grafana ne verront pas le
-  nouveau schéma sans `GRANT USAGE` et `ALTER DEFAULT PRIVILEGES` (voir `init/00_roles_and_schemas.sh`).
+- `add-schema.sh` pose les mêmes droits que l'init pour `backup_ro` (`GRANT USAGE` et `ALTER DEFAULT PRIVILEGES`
+  sur les tables et séquences futures de `svc_<nom>`) : la sauvegarde et Grafana voient le nouveau schéma. Il ne crée
+  pas les tables (fichier de `migrations/`).
 - Un mot de passe `<NOM>_DB_PWD` manquant arrête l'init (« Mot de passe ... absent du .env »). Un `.env` antérieur à
   la boutique n'a ni `shop` dans `PG_SERVICE_SCHEMAS` ni `SHOP_DB_PWD` : l'init échoue alors sur `11_shop.sql`
-  (`SET ROLE svc_shop`). Inversement, `docker/compose/data.yaml` ne transmet pas encore `SHOP_DB_PWD` au conteneur
-  `postgres` : avec `shop` dans la liste, l'init s'arrête sur « Mot de passe SHOP_DB_PWD absent du .env » (voir
-  [init](init/README.md), section 8).
+  (`SET ROLE svc_shop`). `make init` ajoute désormais `SHOP_DB_PWD` à un `.env` existant et signale le nom `shop`
+  manquant dans `PG_SERVICE_SCHEMAS` (à ajouter à la main). Chaque `<NOM>_DB_PWD` doit aussi figurer dans
+  l'environnement du conteneur `postgres` (`docker/compose/data.yaml`, repère `# new-service-pg-env:`, complété par
+  `make new-service`) : voir [init](init/README.md), section 8.
 - Logs : `docker compose logs postgres` (la sortie de l'init y apparaît : `>> /sql/01_orders.sql`, `schéma ... créés`).
 
 **Responsable** : P1 (voir `docs/planning/`).

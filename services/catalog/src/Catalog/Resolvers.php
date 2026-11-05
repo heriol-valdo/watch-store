@@ -2,14 +2,18 @@
 /**
  * Logique métier du catalogue : un résolveur par champ du contrat contracts/graphql/catalog.v1.graphql.
  *
- * Entrées : arguments GraphQL et contexte (principal du JWT, service_headers avec le jeton svc-catalog).
+ * Entrées : arguments GraphQL et contexte (principal du JWT ; service_headers, fonction qui demande le jeton
+ *   svc-catalog seulement quand un appel à Stock ou Commandes est nécessaire ; stock_cache par requête).
  * Sorties : tableaux PHP sérialisés par graphql-php (Product, ProductConnection, payloads des mutations).
  * Interactions : ProductRepository (MongoDB), AttributeTemplates (gabarits), MediaUrls (MinIO), service
  *   Stock via ResilientClient (PUT /v1/inventory/{id} à la création, GET /v1/inventory/{id} pour stock et
- *   totalAvailable) et service Commandes (GET /v1/order-lines/exists avant une suppression).
- * Règles : snake_case en base, camelCase dans le contrat ; enums stockés en minuscules ; suppression refusée
- *   si le produit a déjà été commandé (PRODUCT_HAS_ORDERS) ; Black Friday de 1 à 90 % sur les produits
- *   actifs, au moins un critère ; currentPrice applique la promotion pendant sa période seulement.
+ *   totalAvailable, un appel par produit partagé par les deux champs) et service Commandes
+ *   (GET /v1/order-lines/exists avant une suppression).
+ * Règles : snake_case en base, camelCase dans le contrat (ProductDocument) ; enums stockés en minuscules ;
+ *   pagination keyset par tri (ProductQuery), totalCount = nombre total de produits filtrés ; jeton de
+ *   service indisponible → DEPENDENCY_UNAVAILABLE ; suppression refusée si le produit a déjà été commandé
+ *   (PRODUCT_HAS_ORDERS) ; Black Friday de 1 à 90 % sur les produits actifs, au moins un critère ;
+ *   currentPrice applique la promotion pendant sa période seulement.
  */
 declare(strict_types=1);
 
@@ -67,13 +71,15 @@ final class Resolvers
                 'rawAttributes' => fn (array $p) => $p['attributes'],
                 'tags' => fn (array $p) => $p['tags'] ?? [],
                 'images' => fn (array $p) => $p['images'] ?? [],
+                // Un seul appel à Stock par produit et par requête, partagé par stock et totalAvailable.
                 'stock' => fn (array $p, $a, $ctx) => $this->stock($p['product_id'], $ctx),
                 'totalAvailable' => fn (array $p, $a, $ctx) => array_sum(array_column($this->stock($p['product_id'], $ctx), 'available')),
             ],
             'ProductImage' => [
                 'objectKey' => fn (array $i) => $i['object_key'],
                 'role' => fn (array $i) => strtoupper($i['role']),
-                'url' => fn (array $i, array $a) => $this->media->presigned($i['object_key']),
+                // L'argument width du contrat n'est pas exploité : l'URL pointe vers l'image d'origine.
+                'url' => fn (array $i) => $this->media->presigned($i['object_key']),
             ],
             'Promotion' => [
                 'startsAt' => fn (array $pr) => self::iso($pr['starts_at']),
@@ -113,18 +119,14 @@ final class Resolvers
         if ($errors = $this->templates->validate($category, $in['attributes'])) {
             throw new ClientError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
         }
+        // Jeton demandé avant l'insertion : si Auth est injoignable, rien n'est écrit.
+        $headers = self::serviceHeaders($ctx);
         $id = $this->repo->nextProductId();
-        $this->repo->insert([
-            'product_id' => $id, 'sku' => $in['sku'], 'name' => $in['name'], 'brand' => $in['brand'],
-            'collection_name' => $in['collectionName'] ?? null, 'category' => $category,
-            'gender' => isset($in['gender']) ? strtolower($in['gender']) : null, 'price_cents' => $in['priceCents'],
-            'currency' => 'EUR', 'status' => 'active', 'launch_date' => new UTCDateTime(strtotime($in['launchDate']) * 1000),
-            'description' => $in['description'] ?? '', 'images' => $in['images'] ?? [], 'attributes' => $in['attributes'],
-            'tags' => $in['tags'] ?? [],
-        ]);
+        // Champs facultatifs absents non écrits, images converties : le validateur $jsonSchema est strict.
+        $this->repo->insert(['product_id' => $id] + ProductDocument::fromCreateInput($in));
         // Le stock vit dans un autre service : création par API, idempotente (PUT). Contrôlée par un job si elle échoue.
         $levels = array_map(fn ($s) => ['warehouse_id' => $s['warehouseId'], 'on_hand' => $s['quantity']], $in['initialStock'] ?? []);
-        $this->inventory->request('PUT', "/v1/inventory/$id", ['json' => ['reason' => 'initial', 'levels' => $levels], 'headers' => $ctx['service_headers']]);
+        $this->inventory->request('PUT', "/v1/inventory/$id", ['json' => ['reason' => 'initial', 'levels' => $levels], 'headers' => $headers]);
         return $this->repo->find($id);
     }
 
@@ -134,11 +136,7 @@ final class Resolvers
      */
     private function update(string $id, array $in): array
     {
-        $map = ['name' => 'name', 'description' => 'description', 'priceCents' => 'price_cents', 'images' => 'images', 'attributes' => 'attributes', 'tags' => 'tags'];
-        $set = [];
-        foreach ($map as $gql => $mongo) {
-            if (array_key_exists($gql, $in)) { $set[$mongo] = $in[$gql]; }
-        }
+        $set = ProductDocument::updateSet($in);
         $current = $this->repo->find($id) ?? throw new ClientError('Produit introuvable', extensions: ['code' => 'NOT_FOUND']);
         if (isset($set['attributes']) && ($errors = $this->templates->validate($current['category'], $set['attributes']))) {
             throw new ClientError(implode(' ; ', $errors), extensions: ['code' => 'VALIDATION_FAILED']);
@@ -165,7 +163,7 @@ final class Resolvers
      */
     private function delete(string $id, array $ctx): array
     {
-        $r = $this->orders->request('GET', '/v1/order-lines/exists', ['query' => ['product_id' => $id], 'headers' => $ctx['service_headers']]);
+        $r = $this->orders->request('GET', '/v1/order-lines/exists', ['query' => ['product_id' => $id], 'headers' => self::serviceHeaders($ctx)]);
         if ($r->toArray()['ordered']) {
             throw new ClientError('Produit déjà commandé : archivez-le au lieu de le supprimer', extensions: ['code' => 'PRODUCT_HAS_ORDERS']);
         }
@@ -251,27 +249,59 @@ final class Resolvers
      */
     private function connection(array $a): array
     {
-        $first = min($a['first'] ?? 20, 100);
-        $sort = match ($a['sort'] ?? 'NEWEST') {
-            'PRICE_ASC' => ['price_cents' => 1], 'PRICE_DESC' => ['price_cents' => -1],
-            'NAME_ASC' => ['name' => 1], default => ['product_id' => 1],
-        };
-        $rows = $this->repo->search($a['filter'] ?? [], $sort, $first, isset($a['after']) ? base64_decode($a['after']) : null);
+        $first = max(0, min($a['first'] ?? ProductQuery::DEFAULT_FIRST, ProductQuery::MAX_FIRST));
+        $filter = $a['filter'] ?? [];
+        $q = ProductQuery::filter($filter);
+        $key = ProductQuery::sortKey($a['sort'] ?? 'NEWEST', isset($q['$text']));
+        try {
+            $after = isset($a['after']) ? ProductQuery::decodeCursor($a['after'], $key) : null;
+        } catch (\InvalidArgumentException $e) {
+            throw new ClientError($e->getMessage(), extensions: ['code' => 'VALIDATION_FAILED']);
+        }
+        $rows = $this->repo->search($q, $key, $first, $after);
         $hasNext = count($rows) > $first;
         $rows = array_slice($rows, 0, $first);
-        $edges = array_map(fn ($p) => ['cursor' => base64_encode($p['product_id']), 'node' => $p], $rows);
-        return ['edges' => $edges, 'totalCount' => count($edges),
+        $edges = array_map(fn ($p) => ['cursor' => ProductQuery::encodeCursor($key, $p), 'node' => $p], $rows);
+        return ['edges' => $edges,
+                // Total des produits filtrés (toutes pages) ; compté seulement si le champ est demandé.
+                'totalCount' => fn () => $this->repo->count($q),
                 'pageInfo' => ['hasNextPage' => $hasNext, 'endCursor' => $edges ? end($edges)['cursor'] : null]];
     }
 
     /**
+     * Stock par entrepôt, lu une seule fois par produit et par requête (stock_cache du contexte).
+     *
      * @param array<string, mixed> $ctx
      * @return list<array{warehouseId: string, available: int}>
      */
     private function stock(string $productId, array $ctx): array
     {
-        $rows = $this->inventory->request('GET', "/v1/inventory/$productId", ['headers' => $ctx['service_headers']])->toArray(false);
-        return array_map(fn ($r) => ['warehouseId' => $r['warehouse_id'], 'available' => $r['available']], $rows);
+        $cache = $ctx['stock_cache'] ?? null;
+        if ($cache instanceof \ArrayObject && isset($cache[$productId])) {
+            return $cache[$productId];
+        }
+        $rows = $this->inventory->request('GET', "/v1/inventory/$productId", ['headers' => self::serviceHeaders($ctx)])->toArray(false);
+        $stock = array_map(fn ($r) => ['warehouseId' => $r['warehouse_id'], 'available' => $r['available']], $rows);
+        if ($cache instanceof \ArrayObject) {
+            $cache[$productId] = $stock;
+        }
+        return $stock;
+    }
+
+    /**
+     * En-têtes des appels à Stock et Commandes : le jeton svc-catalog n'est demandé (à Redis, puis à Auth)
+     * qu'à ce moment. Échec → erreur GraphQL DEPENDENCY_UNAVAILABLE au lieu d'« Internal server error ».
+     *
+     * @param array<string, mixed> $ctx
+     * @return array<string, string>
+     */
+    public static function serviceHeaders(array $ctx): array
+    {
+        try {
+            return ($ctx['service_headers'])();
+        } catch (\Throwable) {
+            throw new ClientError("Jeton de service indisponible (service Auth injoignable)", extensions: ['code' => 'DEPENDENCY_UNAVAILABLE']);
+        }
     }
 
     /** @param array<string, mixed> $p */

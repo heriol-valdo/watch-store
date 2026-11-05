@@ -24,7 +24,7 @@ use WatchStore\Common\AccessDenied;
 use WatchStore\Common\JwtVerifier;
 
 /**
- * Contract-first au sens strict (ADR-010) : le serveur est construit À PARTIR du fichier SDL
+ * Contract-first au sens strict (ADR-016) : le serveur est construit À PARTIR du fichier SDL
  * contracts/graphql/catalog.v1.graphql, copié dans l'image. Aucun type n'est déclaré en PHP.
  * La directive @auth(roles: [...]) du contrat est appliquée à CHAQUE champ, pas seulement à l'entrée.
  */

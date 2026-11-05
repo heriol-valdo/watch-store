@@ -1,7 +1,7 @@
 # Conteneur d'injection de dépendances du service catalog : autowiring de tout src/ sauf Kernel.php.
 # Entrées (environnement) : CONTRACT_SDL_PATH et ATTRIBUTE_TEMPLATES_PATH (défauts sous /contracts),
 #   SERVICE_NAME, OTLP_ENDPOINT, OTEL_*, MONGO_URI, REDIS_HOST, JWT_PUBLIC_KEY_PATH (fichier lu),
-#   INVENTORY_URL, ORDERS_URL.
+#   INVENTORY_URL, ORDERS_URL ; LOG_LEVEL est lu par config/packages/monolog.yaml (défaut log_level_default).
 # Sorties : services câblés explicitement :
 #   - une connexion Redis partagée (métriques promphp, disjoncteur Ganesha, cache du jeton de service) ;
 #   - le TracerProvider OpenTelemetry (App\Infra\Tracing) et le registre Prometheus ;
@@ -20,6 +20,8 @@ parameters:
   env(OTEL_EXPORTER_OTLP_TRACES_ENDPOINT): ''
   env(OTEL_EXPORTER_OTLP_PROTOCOL): 'http/protobuf'
   env(OTEL_SDK_DISABLED): 'false'
+  # Niveau des logs si LOG_LEVEL est absente ou vide (config/packages/monolog.yaml).
+  log_level_default: 'info'
 
 services:
   _defaults: { autowire: true, autoconfigure: true }

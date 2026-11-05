@@ -6,7 +6,8 @@
  *           méthode et chemin (pour le journal).
  * Sorties : un Principal (sub, roles, scopes), ou une AccessDenied 401 ou 403.
  * Règles, identiques à la bibliothèque Python : signature RS256 et expiration, iss = watchstore-auth,
- * aud contenant watchstore, présence de sub et roles ; le scope n'est exigé que d'un service_account.
+ * aud contenant watchstore, présence de exp, sub et roles (options require de PyJWT) : un jeton sans exp
+ * est refusé en 401 invalid_token, comme côté Python ; le scope n'est exigé que d'un service_account.
  * Chaque refus est journalisé (message access_denied, category audit) : il finit dans le journal d'audit.
  */
 declare(strict_types=1);
@@ -37,6 +38,10 @@ final class JwtVerifier
         } catch (ExpiredException) {
             $this->deny(401, 'expired_token', null, $method, $path);
         } catch (\Throwable) {
+            $this->deny(401, 'invalid_token', null, $method, $path);
+        }
+        if (!is_int($claims['exp'] ?? null) && !is_float($claims['exp'] ?? null)) {
+            // firebase/php-jwt accepte un jeton sans exp ; PyJWT (require: exp) le refuse en invalid_token.
             $this->deny(401, 'invalid_token', null, $method, $path);
         }
         $aud = (array) ($claims['aud'] ?? []);

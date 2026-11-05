@@ -36,7 +36,7 @@ src/
 
 | Fichier | Rôle |
 |---|---|
-| `JwtVerifier.php` | `verify(?string $authorizationHeader, $method, $path): Principal` (RS256, `iss`, `aud`, `sub`, `roles`) ; `requireRole(Principal, array $roles, ?string $scope, $method, $path)` ; journalise chaque refus. |
+| `JwtVerifier.php` | `verify(?string $authorizationHeader, $method, $path): Principal` (RS256, `exp`, `iss`, `aud`, `sub`, `roles`) ; `requireRole(Principal, array $roles, ?string $scope, $method, $path)` ; journalise chaque refus. |
 | `Principal.php` | Objet immuable `sub`, `roles`, `scopes` ; `hasAnyRole()`, `hasScope()`. |
 | `AccessDenied.php` | Exception `httpCode` (401/403) + `reason` ; `errorCode()` → `UNAUTHENTICATED` / `FORBIDDEN`. |
 | `JsonLogFormatter.php` | Formateur Monolog (`JsonFormatter`) : ligne JSON au format commun, `language=php`, `trace_id` du span courant. |
@@ -45,8 +45,8 @@ src/
 ## 4. Fonctionnement technique et fonctionnel
 
 - `JwtVerifier::verify` : en-tête absent ou sans `Bearer ` → 401 `missing_token` ; jeton expiré →
-  `expired_token` ; signature ou format invalide → `invalid_token` ; `iss`/`aud`/`sub`/`roles` incorrects →
-  `invalid_claims`.
+  `expired_token` ; signature ou format invalide, ou `exp` absent (exigé comme côté Python) → `invalid_token` ;
+  `iss`/`aud`/`sub`/`roles` incorrects → `invalid_claims`.
 - `requireRole` : 403 `role_not_allowed`, ou `scope_missing` si un `service_account` n'a pas le scope demandé.
 - `deny()` écrit `access_denied` (`category=audit`) puis lève `AccessDenied`.
 - `JsonLogFormatter` : `level` en minuscules (nom Monolog), `category` lue dans le contexte (`app` sinon) ;
@@ -100,8 +100,9 @@ profil `stream`).
 - Garder des PHPDoc exacts : la CI ne lance PHPStan (niveau 6) que sur `services/catalog/src`, ces classes
   y sont lues pour leurs types mais ne sont pas analysées elles-mêmes.
 - Garder `AccessDenied::reason` court et stable : il est affiché au client et sert de filtre dans l'audit.
-- Piège : `JwtVerifier::verify` n'exige pas `exp` explicitement (firebase/php-jwt le contrôle seulement
-  s'il est présent), alors que la règle Python exige sa présence.
+- `exp` : firebase/php-jwt ne le contrôle que s'il est présent ; `JwtVerifier::verify` exige donc sa présence
+  lui-même (401 `invalid_token`), comme l'option `require` de PyJWT. Testé par
+  `services/catalog/tests/Unit/JwtVerifierTest.php`.
 - Piège : les niveaux Monolog `notice`, `alert`, `emergency` sortent tels quels mais ne figurent pas dans
   l'enum `level` du contrat de logs.
 

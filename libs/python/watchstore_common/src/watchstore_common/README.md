@@ -52,7 +52,7 @@ watchstore_common/
 | `logs.py` | Logs JSON sur stdout | `JsonFormatter`, `setup_logging`, `log(logger, level, msg, **fields)` |
 | `telemetry.py` | Traces, métriques, santé | `setup_telemetry` (OTLP, instrumentations FastAPI/httpx/asyncpg, `/metrics`, `/healthz`) |
 | `security.py` | Authentification et RBAC | `Principal`, `JwtVerifier`, `verifier`, `current_principal`, `require_role(*roles, scope=None)` |
-| `service_token.py` | Jeton de compte technique | `ServiceTokenProvider(auth_url, client_id, api_key, margin_s=60)` |
+| `service_token.py` | Jeton de compte technique (orders, shop) ; Auth en panne > `ApiError` 503 au format commun | `ServiceTokenProvider(auth_url, client_id, api_key, margin_s=60)` |
 | `resilience.py` | Appels sortants protégés | `ResilientClient`, `CircuitBreaker`, `State`, métriques `BREAKER_STATE`, `CALLS` |
 | `events.py` | Événements et outbox | `envelope(event_type, source, payload)`, `write_outbox(conn, aggregate_id, ...)` |
 | `periodic.py` | Tâches de fond | `start_periodic(name, interval_s, job, logger)`, `stop_periodic(task)` |
@@ -83,7 +83,8 @@ watchstore_common/
 1. Démarrage : `Settings()` (environnement) > `create_app` > lecture de la clé publique.
 2. Requête : FastAPI > dépendance `require_role` > `current_principal` > `JwtVerifier` > route.
 3. Appel sortant : `ResilientClient.request` > `ServiceTokenProvider()` (POST `/v1/auth/token` si le jeton est absent
-   ou expire dans moins de 60 s) > httpx > réponse ou `ApiError 503`.
+   ou expire dans moins de 60 s ; Auth injoignable ou en erreur > `ApiError 503 DEPENDENCY_UNAVAILABLE`) > httpx >
+   réponse ou `ApiError 503`.
 4. Écriture : transaction du service > `write_outbox` > `outbox` > Debezium > `watchstore.<aggregate_type>.v1`.
 5. Log : `log(...)` > `JsonFormatter` > stdout > Fluent Bit.
 

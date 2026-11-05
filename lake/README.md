@@ -49,7 +49,7 @@ flowchart LR
 
 | Sens | Avec qui | Protocole | Détail |
 |---|---|---|---|
-| Entrant | Kafka (`kafka:9092`) | Kafka, `read_committed` | `orders`, `payments`, `inventory`, `shipments`, `clickstream`, `catalog`, `audit`, `alerts` |
+| Entrant | Kafka (`KAFKA_BOOTSTRAP`, `kafka:9092`) | Kafka, `read_committed` | `orders`, `payments`, `inventory`, `shipments`, `clickstream`, `catalog`, `audit`, `alerts` |
 | Entrant | PostgreSQL | JDBC, rôle `backup_ro` | `inventory.warehouses` |
 | Entrant | MongoDB (`rs0`) | connecteur MongoDB Spark, utilisateur `backup` | `catalog.products` |
 | Sortant | MinIO | S3A | bucket `watchstore-lake` (tables), `watchstore-checkpoints/lake` (checkpoints streaming) |
@@ -112,7 +112,8 @@ Fichiers liés hors du dossier : `docker/images/spark/Dockerfile` (image, `SPARK
   `customer_id` ne quitte jamais raw.
 - **Dates** : `ingest_date`, `process_date`, `dim_date` sont dans le fuseau `TZ` (session Spark, conteneurs `cron`,
   `lake-batch`, `lake-ingest`) : « hier » du cron = la même journée que les partitions.
-- **Maintenance** : `OPTIMIZE` (compaction des petits fichiers du streaming) puis `VACUUM 168 h`.
+- **Maintenance** : `OPTIMIZE` (compaction des petits fichiers du streaming) puis `VACUUM 168 h`, sur toutes les
+  tables Delta (raw, staging, quarantine, curated, consumption ; liste `TABLES` de `maintenance.py`).
 - **Time travel / restore** : `time_travel_demo.py` affiche l'historique de `curated/fact_stock_snapshots`, lit une
   version (`versionAsOf`) et la restaure (`restoreToVersion`), possible tant que VACUUM n'a pas supprimé ses fichiers (7 j).
 - **Métriques** : `push_success` après écriture ; alerte Prometheus `BatchJobNotSucceeded` si pas de succès depuis 26 h.
@@ -173,7 +174,7 @@ Au premier lancement, `spark-submit` télécharge les paquets JVM (`SPARK_PACKAG
 | `PII_HASH_SECRET` | clé HMAC de `customer_key` | `CHANGE_ME` (généré par `make init`) |
 | `BACKUP_DB_PWD` | mot de passe du rôle PostgreSQL `backup_ro` | `CHANGE_ME` |
 | `MONGO_BACKUP_URI` | URI MongoDB (construite avec `MONGO_BACKUP_PWD`) | `docker/compose/lake.yaml` |
-| `KAFKA_BOOTSTRAP` | passée au conteneur, mais **non lue** : `raw_ingest.py` utilise `kafka:9092` en dur | `kafka:9092` |
+| `KAFKA_BOOTSTRAP` | brokers Kafka lus par `raw_ingest.py` | `kafka:9092` (`.env.example` ; même défaut dans le code si absente) |
 | `PUSHGATEWAY` | adresse de la Pushgateway | `pushgateway:9091` |
 | `SPARK_SHUFFLE_PARTITIONS` | partitions de shuffle | `8` |
 | `SPARK_IMAGE`, `OFELIA_VERSION` | images | `spark:3.5.2-python3`, `0.3.13` |
@@ -203,7 +204,7 @@ Fichiers Delta visibles dans la console MinIO : http://localhost:9001, bucket `w
 
 | Pour… | Ouvrir |
 |---|---|
-| ajouter un topic archivé | `jobs/raw_ingest.py` (`TOPICS`) et `jobs/maintenance.py` (`TABLES`) |
+| ajouter un topic archivé | `jobs/raw_ingest.py` (`TOPICS`, repris par `jobs/maintenance.py`) et `conf/catalog.yaml` |
 | ajouter / changer une règle de qualité | `conf/quality_rules.yaml` (nouveau type : `jobs/quality.py`) |
 | modifier le modèle curated | `jobs/curated.py` |
 | déclarer une table au catalogue | `conf/catalog.yaml` |

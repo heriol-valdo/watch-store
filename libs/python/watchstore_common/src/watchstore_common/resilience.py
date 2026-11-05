@@ -7,7 +7,7 @@ retry (max_retries) uniquement si idempotent=True, sur erreur réseau ou 5xx, at
 un 4xx est renvoyé tel quel et compte comme un succès pour le disjoncteur. CircuitBreaker : ouvert après failure_threshold
 échecs consécutifs, demi-ouvert après reset_timeout_s ; ouvert ou épuisé > ApiError 503 DEPENDENCY_UNAVAILABLE + Retry-After.
 Métriques Prometheus : circuit_breaker_state{target} (0, 1, 2), outbound_calls_total{target,outcome}. État en mémoire du
-processus. Utilisé par orders (catalog, inventory, payments). Équivalent PHP : libs/php/watchstore-common/src/ResilientClient.php.
+processus. Utilisé par orders (catalog, inventory, payments) et shop (orders, catalog, inventory, dashboard). Équivalent PHP : libs/php/watchstore-common/src/ResilientClient.php.
 """
 import asyncio
 import random
@@ -60,7 +60,7 @@ class CircuitBreaker:
 
 
 class ResilientClient:
-    """Un client par service appelé (Catalogue, Stock, Paiement) : les pannes ne se propagent pas."""
+    """Un client par service appelé (ex. Catalogue, Stock, Paiement) : les pannes ne se propagent pas."""
 
     def __init__(self, target: str, base_url: str, *, connect_timeout: float, read_timeout: float,
                  max_retries: int, failure_threshold: int, reset_timeout_s: float, max_concurrency: int,

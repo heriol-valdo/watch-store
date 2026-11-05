@@ -83,8 +83,6 @@ dot -Tpng docs/diagrams/lake.dot > /dev/null && echo OK  # vérifier qu'un .dot 
 
 - **Après un changement d'architecture** : mettre à jour le `.dot` concerné, régénérer l'image, vérifier que
   `docs/FLUX.md` reste cohérent.
-- **Piège** : le nœud `inf` de `monorepo.dot` cite `docker-compose.yml`, alors que le fichier réel est `compose.yaml`
-  (signalé dans l'en-tête du fichier ; à corriger dans le schéma puis régénérer l'image).
 - **Piège** : un `.png` non régénéré après modification du `.dot` montre l'ancienne version ; toujours versionner les
   deux ensemble.
 

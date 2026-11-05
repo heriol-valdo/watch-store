@@ -50,7 +50,7 @@ def test_analyst_lit_les_commandes_200():
 @pytest.fixture(scope="module")
 def customer():
     h = service_token()
-    r = httpx.post(f"{GW}/v1/customers", headers=h, json={"email": f"e2e-{uuid.uuid4().hex[:6]}@exemple.fr", "first_name": "E2E", "last_name": "Test"})
+    r = httpx.post(f"{GW}/v1/customers", headers=h, json={"email": f"e2e-{uuid.uuid4().hex[:6]}@example.com", "first_name": "E2E", "last_name": "Test"})
     return r.json()["customer_id"]
 
 

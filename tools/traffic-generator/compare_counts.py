@@ -2,7 +2,7 @@
 le nombre de paiements encaissés dans Kafka et la somme calculée par Flink dans PostgreSQL. Écart attendu : 0.
 
 Lancé par : make check-counts (conteneur traffic-generator, profils stream et demo), après make chaos-flink.
-Entrées : topic watchstore.payments.v1 lu de bout en bout (kafka:9092, read_committed, groupe jetable count-<pid>,
+Entrées : topic watchstore.payments.v1 lu de bout en bout (KAFKA_BOOTSTRAP, kafka:9092 par défaut, read_committed, groupe jetable count-<pid>,
 offsets non validés) ; table analytics.kpi_windows (metric = 'orders_count') via ANALYTICS_DSN (rôle backup_ro).
 Sortie : trois lignes sur la sortie standard (Kafka, Flink, écart). Aucune écriture.
 Limite : les dernières minutes ne sont comptées par Flink qu'après la tolérance de retard de 10 min (KpiRealtimeJob).
@@ -14,9 +14,11 @@ import os
 import asyncpg
 from confluent_kafka import Consumer, TopicPartition
 
+KAFKA_BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092")
+
 
 def kafka_count() -> int:
-    c = Consumer({"bootstrap.servers": "kafka:9092", "group.id": f"count-{os.getpid()}", "auto.offset.reset": "earliest",
+    c = Consumer({"bootstrap.servers": KAFKA_BOOTSTRAP, "group.id": f"count-{os.getpid()}", "auto.offset.reset": "earliest",
                   "enable.auto.commit": False, "isolation.level": "read_committed"})
     meta = c.list_topics("watchstore.payments.v1").topics["watchstore.payments.v1"]
     parts = [TopicPartition("watchstore.payments.v1", p, 0) for p in meta.partitions]

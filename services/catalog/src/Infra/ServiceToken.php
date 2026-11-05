@@ -6,7 +6,9 @@
  * Sortie : un JWT (rôle service_account, scopes inventory:init et orders:exists attribués par Auth).
  * Fonctionnement : lecture de la clé Redis svc-token:catalog ; sinon POST AUTH_URL/v1/auth/token
  * {client_id, api_key} (timeout 3 s), puis mise en cache pour expires_in - 60 secondes.
- * Appelé par GraphQLController à chaque requête GraphQL : Auth injoignable et cache vide = requête en échec.
+ * Appelé à la demande (fonction service_headers du contexte de GraphQLController), seulement quand un
+ * résolveur appelle Stock ou Commandes : Auth injoignable et cache vide = erreur DEPENDENCY_UNAVAILABLE
+ * sur ce champ (Resolvers::serviceHeaders), les autres champs répondent.
  */
 declare(strict_types=1);
 
