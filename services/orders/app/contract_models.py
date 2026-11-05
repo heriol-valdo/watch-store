@@ -33,8 +33,20 @@ class Method(StrEnum):
 class Payment(BaseModel):
     method: Method
     card_last4: Annotated[str | None, Field(pattern='^[0-9]{4}$')] = None
-    card_fingerprint: Annotated[str | None, Field(pattern='^[0-9a-f]{64}$')] = None
-    stripe_payment_method: Annotated[str | None, Field(pattern='^pm_[A-Za-z0-9_]{1,250}$')] = None
+    card_fingerprint: Annotated[
+        str | None,
+        Field(
+            description='Empreinte SHA-256 de la carte (calculée par la boutique), transmise au Paiement pour la détection de fraude',
+            pattern='^[0-9a-f]{64}$',
+        ),
+    ] = None
+    stripe_payment_method: Annotated[
+        str | None,
+        Field(
+            description='Payment method Stripe (mode test) créé par la boutique ; sans lui, paiement simulé',
+            pattern='^pm_[A-Za-z0-9_]{1,250}$',
+        ),
+    ] = None
 
 
 class CreateOrderRequest(BaseModel):
