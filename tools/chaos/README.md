@@ -28,7 +28,7 @@ flowchart LR
 ```
 
 Dépendances : uniquement le CLI `docker compose` (aucun protocole applicatif). Les effets s'observent dans les
-réponses de l'API, Prometheus/Grafana (profil `obs`), l'interface Flink (profil `stream`).
+réponses HTTP des services, dans Prometheus et Grafana (profil `obs`) et dans l'interface Flink (profil `stream`).
 
 ## 3. Structure détaillée
 
