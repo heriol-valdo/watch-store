@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Front WatchStore : 5 onglets en SolidJS, types générés depuis les contrats",
+  "description": "Console WatchStore : 8 onglets en SolidJS, types générés depuis les contrats",
   "scripts": {
     "gen:api": "node scripts/gen-api.mjs",
     "dev": "vite",

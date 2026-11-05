@@ -1,7 +1,7 @@
 /*
- * Alert.java : modèle d'une alerte temps réel, partagé par les cinq jobs d'alerte.
- * Entrées : type (low_stock, payment_failure_spike, order_peak, abandoned_cart, warehouse_saturation), gravité
- *   (info, warning, critical), sujet (product_id, warehouse_id, session_id, « payments » ou « orders »),
+ * Alert.java : modèle d'une alerte temps réel, partagé par les six jobs d'alerte.
+ * Entrées : type (low_stock, payment_failure_spike, order_peak, abandoned_cart, warehouse_saturation, fraud_*),
+ *   gravité (info, warning, critical), sujet (product_id, warehouse_id, session_id, customer_id, « payments » ou « orders »),
  *   élément déclencheur (event_id ou début de fenêtre), message lisible et heure métier.
  * Sortie : objet écrit par Pipelines.sinkAlerts dans analytics.alerts (PostgreSQL) et dans watchstore.alerts.v1
  *   (Kafka, JSON Jackson : noms de champs Java tels quels, alertId, alertType, severity, subjectId, message, eventTime).

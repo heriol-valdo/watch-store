@@ -60,19 +60,20 @@ services/dashboard/
 ├── compose.yaml
 ├── pyproject.toml
 ├── requirements.txt
-└── app/
-    ├── __init__.py
-    └── main.py        point d'entrée : configuration, toutes les routes
+├── app/
+│   ├── __init__.py
+│   └── main.py        point d'entrée : configuration, toutes les routes
+└── tests/
+    └── test_fraud.py  règle de blocage de /v1/fraud/customers/{id}
 ```
 
 | Fichier / dossier | Rôle |
 |---|---|
-| `compose.yaml` | **Démarrage** : image `docker/images/python`, `DATABASE_URL` (`svc_analytics`), `PROMETHEUS_URL`, `KAFKA_CONNECT_URL`, `FLINK_URL`, montage d'`ofelia.ini`, routeur Traefik sur les trois préfixes, labels Prometheus. |
+| `compose.yaml` | **Démarrage** : image `docker/images/python`, `DATABASE_URL` (`svc_analytics`), `PROMETHEUS_URL`, `KAFKA_CONNECT_URL`, `FLINK_URL`, `FRAUD_BLOCK_MINUTES`, montage d'`ofelia.ini`, routeur Traefik sur les trois préfixes, labels Prometheus. |
 | `pyproject.toml` | **Config** de développement et pytest (non utilisé par l'image). |
 | `requirements.txt` | uvicorn ; le reste vient de `libs/python`. |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py` (la classe `Settings` y est aussi). |
-
-Pas de dossier `tests/` : le service n'a pas de test unitaire (la CI accepte le code de sortie 5 de pytest).
+| `tests/` | Règle de blocage de la route de fraude (voir [tests/README.md](tests/README.md)), lancés par `make test` et la CI. |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -136,7 +137,7 @@ JWT_PUBLIC_KEY_PATH=/dev/null pytest -q      # aucun test aujourd'hui (code de s
 | `KAFKA_CONNECT_URL` | État des connecteurs Debezium | `http://kafka-connect:8083` |
 | `FLINK_URL` | Jobs et checkpoints | `http://flink-jobmanager:8081` |
 | `OFELIA_CONFIG` | Planning des jobs du lake (code) | `/config/ofelia.ini` |
-| `FRAUD_BLOCK_MINUTES` | Durée de blocage d'un client après une alerte de fraude critique (non posée par le compose : défaut du code) | `30` |
+| `FRAUD_BLOCK_MINUTES` | Durée de blocage d'un client après une alerte de fraude critique (`.env`, passée par le compose) | `30` |
 | `JWT_PUBLIC_KEY_PATH`, `OTLP_ENDPOINT`, `LOG_LEVEL`, `TZ` | Communs | `/run/secrets/jwt_public.pem`, `otel-collector:4317`, `INFO`, `Europe/Paris` |
 
 ## 7. Exemples pratiques
@@ -181,11 +182,12 @@ WHERE window_start >= date_trunc('day', now()) GROUP BY metric;
 - **`/v1/platform/health` en 503** : profil `obs` arrêté.
 - **`unavailable` non vide** dans `/v1/platform/pipeline` : la source citée n'est pas lancée (profil `obs` ou `stream`).
 - Chaque client SSE ouvert garde une boucle qui interroge PostgreSQL chaque seconde (pool de 5 connexions au plus).
-- Incohérence connue : la route `/v1/fraud/customers/{customer_id}` et le scope `fraud:read` ne sont pas décrits dans
-  `contracts/openapi/dashboard.v1.yaml` ni dans `docs/security/rbac_matrix.md`.
-- Incohérence connue : le contrat `contracts/openapi/dashboard.v1.yaml` existe mais aucun `app/contract_models.py`
-  n'est versionné (contrairement aux autres services Python) ; la commande `make gen` citée par les en-têtes générés
-  n'existe pas dans le `Makefile` (la génération se fait avec la commande datamodel-codegen de la CI).
+- La route `/v1/fraud/customers/{customer_id}` et le scope `fraud:read` sont décrits dans
+  `contracts/openapi/dashboard.v1.yaml` et `docs/security/rbac_matrix.md` ; elle n'a pas de route Traefik (appel
+  interne de `shop` sur `http://dashboard:8000`).
+- Pas d'`app/contract_models.py` : le contrat ne déclare que des schémas en ligne (aucun `components/schemas`), donc
+  datamodel-codegen ne produit aucun modèle et `make gen` comme la CI passent ce service. Ajouter un schéma nommé au
+  contrat impose de lancer `make gen` et de versionner le fichier produit.
 
 ---
-Liens : [README parent (services)](../README.md) · [app/](app/README.md)
+Liens : [README parent (services)](../README.md) · [app/](app/README.md) · [tests/](tests/README.md)

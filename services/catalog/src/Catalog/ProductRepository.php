@@ -5,7 +5,8 @@
  * Entrées : MongoDB\Client (MONGO_URI, utilisateur svc_catalog, replica set rs0) et les critères venant
  *           de Resolvers (filtres, tri, curseur, champs modifiés, promotion).
  * Sorties : documents sous forme de tableaux PHP (typeMap array), booléen de succès ou nombre de produits.
- * Règles : product_id WS-000123 attribué par un compteur atomique (counters, _id product_id) ; verrou
+ * Règles : product_id WS-000123 attribué par un compteur atomique (counters, _id product_id) ; pagination
+ *          keyset (pipeline d'agrégation, critères de ProductQuery) et comptage du filtre pour totalCount ; verrou
  *          optimiste sur le champ version ; chaque écriture incrémente version et met à jour updated_at ;
  *          archiver = status inactive + archived_at ; Black Friday = un seul updateMany sur les produits actifs.
  * Aucun code Kafka : Debezium lit le change stream de catalog.products vers watchstore.catalog.v1 (ADR-018).
@@ -56,22 +57,32 @@ final class ProductRepository
     }
 
     /**
-     * @param array<string, mixed> $filter
-     * @param array<string, int> $sort
+     * Une page de products : filtre, puis (si curseur) « après le dernier élément lu » dans l'ordre du tri.
+     * Lit $limit + 1 documents pour que l'appelant sache s'il existe une page suivante.
+     *
+     * @param array<string, mixed> $q filtre construit par ProductQuery::filter
+     * @param array{field: string, dir: int} $key clé de tri (ProductQuery::sortKey)
+     * @param array{0: int|float|string, 1: string}|null $after curseur décodé (valeur du champ, product_id)
      * @return list<array<string, mixed>>
      */
-    public function search(array $filter, array $sort, int $limit, ?string $afterId): array
+    public function search(array $q, array $key, int $limit, ?array $after): array
     {
-        $q = [];
-        if (isset($filter['category'])) { $q['category'] = strtolower($filter['category']); }
-        if (isset($filter['brand'])) { $q['brand'] = $filter['brand']; }
-        if (isset($filter['status'])) { $q['status'] = strtolower($filter['status']); }
-        if (isset($filter['minPriceCents']) || isset($filter['maxPriceCents'])) {
-            $q['price_cents'] = array_filter(['$gte' => $filter['minPriceCents'] ?? null, '$lte' => $filter['maxPriceCents'] ?? null], fn ($v) => $v !== null);
+        $pipeline = [['$match' => (object) $q]];        // $text doit être dans le premier $match
+        if ($key['field'] === ProductQuery::SCORE) {
+            $pipeline[] = ['$addFields' => [ProductQuery::SCORE => ['$meta' => 'textScore']]];
         }
-        if (!empty($filter['search'])) { $q['$text'] = ['$search' => $filter['search'], '$language' => 'french']; }
-        if ($afterId !== null) { $q['product_id'] = ['$gt' => $afterId]; }
-        return $this->products->find($q, ['sort' => $sort ?: ['product_id' => 1], 'limit' => $limit + 1])->toArray();
+        if ($after !== null) {
+            $pipeline[] = ['$match' => ProductQuery::after($key, $after[0], $after[1])];
+        }
+        $pipeline[] = ['$sort' => ProductQuery::mongoSort($key)];
+        $pipeline[] = ['$limit' => $limit + 1];
+        return $this->products->aggregate($pipeline)->toArray();
+    }
+
+    /** @param array<string, mixed> $q filtre construit par ProductQuery::filter (totalCount de products) */
+    public function count(array $q): int
+    {
+        return $this->products->countDocuments($q);
     }
 
     /** @param array<string, mixed> $doc */

@@ -39,7 +39,7 @@ packages/
 | Fichier | Rôle |
 |---|---|
 | `framework.yaml` | `secret: %env(APP_SECRET)%` ; `http_method_override: false` ; `handle_all_throwables: true` (toute erreur passe par `kernel.exception`, donc par `AccessDeniedListener` et `TelemetrySubscriber`) ; `php_errors.log: true` (erreurs PHP journalisées). |
-| `monolog.yaml` | Handler `stdout` : `type: stream`, `path: php://stdout`, `level: info`, `formatter: WatchStore\Common\JsonLogFormatter` (service déclaré dans `config/services.yaml` avec l'argument `catalog`). |
+| `monolog.yaml` | Handler `stdout` : `type: stream`, `path: php://stdout`, `level: '%env(default:log_level_default:LOG_LEVEL)%'`, `formatter: WatchStore\Common\JsonLogFormatter` (service déclaré dans `config/services.yaml` avec l'argument `catalog`). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -54,7 +54,8 @@ Chaque log devient une ligne JSON :
 - `category` vaut `app` par défaut ; `audit` pour les refus d'accès (ils rejoignent le journal d'audit chaîné
   du service Logs, via Kafka, si le profil `stream` tourne).
 - `trace_id` vient du span OpenTelemetry courant (ouvert par `TelemetrySubscriber`).
-- Le niveau minimum est **info**, fixé dans le fichier : la variable `LOG_LEVEL` posée par compose n'est pas lue.
+- Le niveau minimum vient de `LOG_LEVEL` (posée par compose, `INFO` dans `.env.example`, casse indifférente :
+  `debug`, `info`, `warning`, `error`…) ; `info` si elle est absente ou vide (`log_level_default`).
 
 ## 5. Flux de données et interactions
 
@@ -70,7 +71,7 @@ Aucune commande propre ; pris en compte au démarrage du service (`make up`, `ma
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `APP_SECRET` | secret Symfony | `CATALOG_APP_SECRET` du `.env` (`CHANGE_ME` dans `.env.example`, valeur aléatoire posée par `make init`) |
-| `LOG_LEVEL` | posée par compose, **non utilisée** ici | `INFO` |
+| `LOG_LEVEL` | niveau minimum des logs (`monolog.yaml`) | `INFO` (`.env.example`) ; `info` si absente ou vide |
 
 Dépendances : Fluent Bit (démarré avant le service, `depends_on`) pour la collecte ; Loki pour la lecture.
 
@@ -86,14 +87,14 @@ Avec l'API Logs (rôle admin) : `GET /v1/logs/search?service=catalog&category=au
 
 | Pour… | Ouvrir |
 |---|---|
-| changer le niveau minimum | `monolog.yaml` (`level`) |
+| changer le niveau minimum | `LOG_LEVEL` dans `.env` puis `make restart s=catalog` |
 | changer les champs écrits | `libs/php/watchstore-common/src/JsonLogFormatter.php` |
 | changer la gestion des erreurs PHP | `framework.yaml` |
 
 ## 8. Guide de navigation et de maintenance
 
-- Pour rendre le niveau configurable, il faudrait lire `LOG_LEVEL` ici (`'%env(LOG_LEVEL)%'`) et vérifier
-  que la valeur du `.env` (`INFO`) est acceptée par MonologBundle.
+- Une valeur de `LOG_LEVEL` inconnue de Monolog (ex. `VERBOSE`) fait échouer le démarrage du noyau
+  Symfony : `make logs s=catalog`.
 - Ne pas ajouter de handler fichier : les conteneurs écrivent uniquement sur la sortie standard.
 - Piège : un champ de contexte nommé comme un champ du format (`level`, `msg`…) ne l'écrase pas, car le
   formateur fusionne le contexte **après** les champs communs (`+` en PHP garde la première valeur).

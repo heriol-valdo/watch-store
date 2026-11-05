@@ -7,7 +7,7 @@ appelle les API internes de la plateforme avec le compte technique `svc-web`, do
 
 | | |
 |---|---|
-| Contrat | **aucun** pour l'instant (à compléter : `contracts/openapi/shop.v1.yaml`, voir section 8) |
+| Contrat | [`contracts/openapi/shop.v1.yaml`](../../contracts/openapi/shop.v1.yaml) (serveur `http://localhost:8090/api`, modèles générés `app/contract_models.py`) |
 | Données | PostgreSQL, schéma `shop` (rôle `svc_shop`) : tables `accounts`, `sessions` |
 | Exposition | `/api/...` relayé par `storefront` (port `STOREFRONT_PORT`, 8090) ; **pas de route Traefik** |
 | Compte technique | `svc-web` (scopes `orders:create`, `fraud:read`), clé `SVC_WEB_API_KEY` |
@@ -69,17 +69,24 @@ détection de fraude.
 services/shop/
 ├── README.md
 ├── compose.yaml
+├── pyproject.toml
 ├── requirements.txt
-└── app/
-    ├── __init__.py
-    └── main.py        point d'entrée : configuration, toutes les routes
+├── app/
+│   ├── __init__.py
+│   ├── contract_models.py   généré par make gen depuis contracts/openapi/shop.v1.yaml (non importé)
+│   └── main.py              point d'entrée : configuration, toutes les routes
+└── tests/
+    └── test_shop.py         règles métier avec des doubles des services internes
 ```
 
 | Fichier / dossier | Rôle |
 |---|---|
 | `compose.yaml` | **Démarrage** : image `docker/images/python` (`SERVICE_DIR=services/shop`), `DATABASE_URL` (`svc_shop`, `SHOP_DB_PWD`), `SVC_API_KEY` (= `SVC_WEB_API_KEY`), `STRIPE_PUBLISHABLE_KEY`, clé publique JWT montée, labels Prometheus ; dépend de `fluent-bit`, `orders` (démarré) et `postgres` (healthy). Aucun label Traefik, aucun port publié. |
+| `pyproject.toml` | **Config** de développement et pytest (non utilisé par l'image). |
 | `requirements.txt` | Dépendances du modèle Python + `email-validator` (type `EmailStr`). |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py`. |
+| `app/contract_models.py` | **Généré** (`make gen`), comparé en CI, non importé. Ne pas modifier. |
+| `tests/` | Tests unitaires (voir [tests/README.md](tests/README.md)), lancés par `make test` et la CI. |
 
 Tables (créées par `infra/postgres/sql/11_shop.sql` sur une base neuve, ou par la migration
 `infra/postgres/migrations/2026-11-03_shop_fraude.sql`) :
@@ -89,7 +96,6 @@ Tables (créées par `infra/postgres/sql/11_shop.sql` sur une base neuve, ou par
 | `shop.accounts` | `account_id`, `email` (unique, en minuscules), `password_hash` (scrypt), `first_name`, `last_name` | Comptes clients facultatifs |
 | `shop.sessions` | `token_hash` (SHA-256 du jeton), `account_id`, `expires_at` | Sessions ; le jeton en clair n'est que dans le cookie |
 
-Pas de `pyproject.toml`, pas de `tests/`, pas de `app/contract_models.py` (aucun contrat).
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -102,7 +108,7 @@ Pas de `pyproject.toml`, pas de `tests/`, pas de `app/contract_models.py` (aucun
 | `POST /api/account/login` | e-mail, mot de passe | idem | profil + cookie ; 401 `BAD_CREDENTIALS` |
 | `POST /api/account/logout` | cookie | `DELETE` de la session | 204, cookie effacé |
 | `GET /api/account/me` | cookie | `shop.sessions` | profil ; 401 `NOT_SIGNED_IN` |
-| `GET /api/account/orders` | cookie | Orders (client par e-mail, puis `GET /v1/orders?customer_id=&limit=100`) | `{items: [order_id, order_ref, status, total_cents, currency, created_at]}` |
+| `GET /api/account/orders` | cookie | Orders (client par e-mail, puis `GET /v1/orders?customer_id=&limit=100` page par page via `next_cursor`, 5 000 au plus) | `{items: [order_id, order_ref, status, total_cents, currency, created_at]}` |
 | `POST /api/checkout` | `checkout_id` (UUID), coordonnées, `lines` (1 à 20, `WS-000000`, quantité 1 à 10), `payment` | Orders (client), Dashboard (fraude), Orders `POST /v1/orders` | 201 (ou 202) `{order_id, order_ref, status, total_cents}` |
 | `GET /api/orders/lookup` | `email`, `ref` | Orders | `order_ref, status, total_cents, currency, created_at, lines, history` ; 404 sinon |
 
@@ -126,6 +132,11 @@ Mécanismes :
   la même clé et peut réessayer sans risque de double débit.
 - **Limite de débit** (`limit`) : fenêtre glissante de 10 min en mémoire, par action (`checkout`, `register`, `login`,
   `lookup`), par IP (`X-Real-IP`) : 20, et par e-mail : 8 ; au-delà 429 `TOO_MANY_ATTEMPTS` + `Retry-After: 120`.
+  `_purge` supprime au plus une fois par minute les clés sans tentative depuis 10 min : la mémoire suit le trafic récent.
+- **Suivi et historique** (`customer_orders`) : `GET /v1/orders?customer_id=&limit=100`, puis `cursor=next_cursor`
+  tant qu'Orders en renvoie un (50 pages, soit 5 000 commandes, au plus) ; le suivi s'arrête dès que la référence est
+  trouvée. Une réponse non 200 d'Orders donne 502 `ORDER_ERROR`.
+- **Jeton de service indisponible** : Auth arrêté ou en erreur > 503 `DEPENDENCY_UNAVAILABLE` (`ServiceTokenProvider`).
 - **Mots de passe** : scrypt (`n=2**14, r=8, p=1`, sel de 16 octets), format `scrypt$<sel>$<empreinte>`, comparaison
   à temps constant. **Session** : jeton `token_urlsafe(32)`, seule son empreinte SHA-256 est stockée ; cookie
   `ws_session` HttpOnly, `SameSite=Lax`, 30 jours, `Secure` seulement si `COOKIE_SECURE=true`.
@@ -224,7 +235,7 @@ LEFT JOIN shop.sessions s ON s.account_id = a.account_id AND s.expires_at > now(
 | Changer un message d'erreur de paiement | `app/main.py` (`checkout`) |
 | Changer les plafonds anti-rafale | `app/main.py` (`Settings`) ou variables d'environnement dans `compose.yaml` |
 | Changer la règle de blocage | `streaming/alert_rules.yaml`, `FraudDetectionJob` et `services/dashboard/app/main.py` (`fraud_status`) |
-| Changer le relais `/api` | `docker/images/storefront/nginx.conf` |
+| Changer le relais `/api` | `docker/images/storefront/default.conf.template` |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -232,20 +243,20 @@ LEFT JOIN shop.sessions s ON s.account_id = a.account_id AND s.expires_at > now(
   `catalog_error`, `account_created`.
 - **Route Traefik** : le modèle `make new-service` prévoyait une route publique `/v1/shop` via la gateway ; le
   `compose.yaml` actuel n'a **aucun** label Traefik : l'API n'est joignable que par le Nginx du storefront.
-- **À compléter** (reste du modèle) : contrat `contracts/openapi/shop.v1.yaml` (Swagger l'afficherait seul), tests
-  dans `tests/` (absents ; `make test` ne couvre pas shop), droits du compte `svc-web` dans
-  `docs/security/rbac_matrix.md` (le scope `fraud:read` n'y figure pas encore).
+- **Contrat et tests** : toute route ajoutée ou modifiée se décrit d'abord dans `contracts/openapi/shop.v1.yaml`
+  (Swagger l'affiche seul et dans « Toutes les API », serveur `8090/api` redéclaré par chemin), puis `make gen` et un
+  test dans `tests/`. Droits du compte `svc-web` (`orders:create`, `fraud:read`) : `docs/security/rbac_matrix.md`.
 - **Erreurs fréquentes** :
   - 502 `CATALOG_ERROR` : réponse 4xx du Catalog ou erreurs GraphQL (voir `catalog_error` dans les logs).
   - 503 `DEPENDENCY_UNAVAILABLE` : service interne injoignable ou en 5xx après le retry, ou disjoncteur ouvert (15 s).
   - 401 au démarrage des appels : `SVC_WEB_API_KEY` différente de celle semée par `seed-auth`.
   - Erreur PostgreSQL « role svc_shop does not exist » / mot de passe : schéma non créé (voir section 6).
-  - Base neuve : `docker/compose/data.yaml` ne transmet pas `SHOP_DB_PWD` au conteneur `postgres` ; le script
-    `infra/postgres/init/00_roles_and_schemas.sh` s'arrête alors (« Mot de passe SHOP_DB_PWD absent du .env »).
-    Il faut ajouter `SHOP_DB_PWD: ${SHOP_DB_PWD}` à l'environnement de `postgres` (correction de code, non faite ici).
-- **Pièges** : la limite de débit est en mémoire (perdue au redémarrage, propre à chaque réplica) ; le suivi
-  (`lookup`) et l'historique ne voient que les 100 dernières commandes du client ; `STRIPE_PUBLISHABLE_KEY` sans
-  `STRIPE_SECRET_KEY` côté payments fait passer le paiement en simulation (aucun débit Stripe).
+  - « Mot de passe SHOP_DB_PWD absent du .env » à l'initialisation de PostgreSQL : `.env` créé avant l'arrivée de la
+    boutique ; `make init` ajoute la clé manquante (et signale `shop` à ajouter à `PG_SERVICE_SCHEMAS`).
+- **Pièges** : la limite de débit est en mémoire (perdue au redémarrage, propre à chaque réplica) ;
+  `STRIPE_PUBLISHABLE_KEY` sans `STRIPE_SECRET_KEY` côté payments fait passer le paiement en simulation (aucun débit
+  Stripe). Le suivi et l'historique dépendent de la pagination par curseur d'Orders (`next_cursor`) : avec une
+  version d'Orders qui renverrait toujours `next_cursor: null`, seules les 100 dernières commandes seraient vues.
 
 ---
-Liens : [README parent (services)](../README.md) · [app/](app/README.md) · [storefront/](../../storefront/README.md)
+Liens : [README parent (services)](../README.md) · [app/](app/README.md) · [tests/](tests/README.md) · [storefront/](../../storefront/README.md)

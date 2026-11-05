@@ -5,8 +5,10 @@
  * Entrées : en-tête Authorization (JWT RS256 vérifié par JwtVerifier), corps JSON {query, variables, operationName}.
  * Sorties : JSON {data, errors} de graphql-php, HTTP 200 même pour une erreur métier ; HTTP 401 avec
  *           errors[0].extensions.code = UNAUTHENTICATED si le jeton est absent, expiré ou invalide.
- * Construit le contexte GraphQL : principal (rôles, lus par SchemaFactory) et service_headers (jeton du
- * compte technique svc-catalog obtenu par ServiceToken, utilisé par Resolvers vers Stock et Commandes).
+ * Construit le contexte GraphQL : principal (rôles, lus par SchemaFactory), service_headers (fonction qui
+ * obtient le jeton du compte technique svc-catalog par ServiceToken, appelée par Resolvers seulement avant
+ * un appel à Stock ou Commandes, une fois au plus par requête) et stock_cache (stock lu une fois par produit).
+ * Une lecture qui ne touche ni stock ni totalAvailable fonctionne donc sans Auth.
  * Le nom d'opération est posé sur le span courant (graphql.operation.name, visible dans Jaeger).
  */
 declare(strict_types=1);
@@ -42,10 +44,16 @@ final class GraphQLController
             // Visible dans Jaeger : distingue « products » de « launchBlackFriday » sur la même route.
             Span::getCurrent()->setAttribute('graphql.operation.name', $body['operationName']);
         }
+        $token = null;
         $context = [
             'principal' => $principal,
-            // Les appels vers Stock et Commandes partent avec le jeton du compte technique svc-catalog
-            'service_headers' => ['Authorization' => 'Bearer ' . $this->serviceToken->get()],
+            // Les appels vers Stock et Commandes partent avec le jeton du compte technique svc-catalog,
+            // demandé seulement si un résolveur en a besoin (Resolvers::serviceHeaders).
+            'service_headers' => function () use (&$token): array {
+                $token ??= $this->serviceToken->get();
+                return ['Authorization' => 'Bearer ' . $token];
+            },
+            'stock_cache' => new \ArrayObject(),
         ];
         $result = GraphQL::executeQuery($this->schemas->build(), $body['query'] ?? '', null, $context, $body['variables'] ?? null);
         return new JsonResponse($result->toArray(DebugFlag::NONE));

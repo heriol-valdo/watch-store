@@ -128,8 +128,8 @@ contenant `Attribut obligatoire manquant pour quartz : type_pile`.
   du GraphQL, validateur MongoDB (`infra/mongo/init/01_catalog_collection.js`, enum des catégories), formulaire du front.
 - **Logs** : `docker compose logs catalog` ou Grafana/Loki `{service="catalog"}` ; une erreur de lecture du JSON
   (`JSON_THROW_ON_ERROR`) empêche le catalogue de répondre.
-- **Piège** : la clé `_comment` évoque une vérification « Pydantic » alors que la validation est faite en PHP
-  (`AttributeTemplates.php`).
+- La clé `_comment` désigne le code qui applique le gabarit : `services/catalog/src/Catalog/AttributeTemplates.php`
+  (validation en PHP, avant chaque écriture).
 
 ---
 Liens : [README parent](../README.md)

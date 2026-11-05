@@ -36,7 +36,8 @@ services:
       INVENTORY_URL: ${INVENTORY_URL}
       ORDERS_URL: ${ORDERS_URL}
       SVC_CATALOG_API_KEY: ${SVC_CATALOG_API_KEY}
-      MINIO_ENDPOINT: http://minio:9000
+      # Adresse de MinIO vue par le navigateur : elle fait partie de la signature des URL d'images
+      # (src/Catalog/MediaUrls.php, aucun appel réseau à MinIO, donc pas d'adresse interne minio:9000).
       MEDIA_PUBLIC_ENDPOINT: http://localhost:${MINIO_API_PORT}
       MINIO_MEDIA_KEY: ${MINIO_ROOT_USER}
       MINIO_MEDIA_SECRET: ${MINIO_ROOT_PASSWORD}

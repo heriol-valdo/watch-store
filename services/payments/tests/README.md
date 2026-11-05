@@ -3,13 +3,15 @@
 ## 1. Présentation et rôle
 
 Tests pytest du service payments, **sans base ni réseau** : règles pures `decide` (simulation) et
-`stripe_outcome` (réponses Stripe construites à la main), et routes de lecture avec leur contrôle d'accès. Lancés par `make test` (racine) et la CI (job `python`, service `payments`).
+`stripe_outcome` (réponses Stripe construites à la main), routes de lecture avec leur contrôle d'accès, et
+`POST /v1/payments` (validation du corps, requête simultanée avec la même clé, paiement simulé). Lancés par `make test` (racine) et la CI (job `python`, service `payments`).
 
 ## 2. Positionnement dans l'architecture
 
 ```mermaid
 flowchart LR
-  PY["pytest"] --> TR["test_rules.py"] & TA["test_read_api.py"]
+  PY["pytest"] --> TR["test_rules.py"] & TA["test_read_api.py"] & TC["test_charge_api.py"]
+  TC -->|"TestClient + connexion factice"| CH["app.main.charge"]
   TR -->|"appel direct"| DEC["app.main.decide<br/>app.main.stripe_outcome"]
   TA -->|"TestClient + Pool factice<br/>dependency_overrides"| MAIN["app.main (routes GET)"]
   CI["CI, make test"] --> PY
@@ -19,6 +21,7 @@ flowchart LR
 
 ```
 tests/
+├── test_charge_api.py
 ├── test_read_api.py
 └── test_rules.py
 ```
@@ -26,7 +29,8 @@ tests/
 | Fichier | Rôle |
 |---|---|
 | `test_rules.py` | 6 tests : 3 pour `decide` (carte `0000` refusée, montant au-dessus du seuil refusé, paiement accepté) et 3 pour `stripe_outcome` (`succeeded` avec empreinte, carte refusée `INSUFFICIENT_FUNDS`, 3-D Secure → `AUTHENTICATION_REQUIRED`). |
-| `test_read_api.py` | `Pool` factice (un paiement), principal injecté (`svc-orders`, scope `payments:charge`) ; 6 tests : lecture sans `card_last4` ni `idem_key`, 404, 422 sur UUID invalide, liste par commande, 403 pour `analyst`, 403 pour un compte technique sans scope. |
+| `test_charge_api.py` | Connexion factice (lecture de la clé, `INSERT ... ON CONFLICT` qui gagne ou perd la course, outbox enregistrée), principal `svc-orders` ; 8 tests : 5 corps invalides (champ manquant, `method` hors liste, montant nul) → 422 `VALIDATION_FAILED` sans accès à la base ; course perdue → paiement existant (200 capturé, 402 refusé) sans second événement outbox ; paiement simulé → 201 `provider=simulation`. |
+| `test_read_api.py` | `Pool` factice (un paiement, colonnes de `PAYMENT_COLS` dont `provider`), principal injecté (`svc-orders`, scope `payments:charge`) ; 6 tests : lecture avec `provider`, sans `card_last4` ni `idem_key`, 404, 422 sur UUID invalide, liste par commande, 403 pour `analyst`, 403 pour un compte technique sans scope. |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -45,7 +49,7 @@ vérifiée. Pour `test_rules.py` : arguments → `decide` → raison de refus ou
 ```bash
 cd services/payments
 pip install -e ../../libs/python/watchstore_common pytest pytest-asyncio
-JWT_PUBLIC_KEY_PATH=/dev/null pytest -q          # 12 tests
+JWT_PUBLIC_KEY_PATH=/dev/null pytest -q          # 20 tests
 ```
 
 | Variable | Rôle | Défaut |
@@ -62,11 +66,11 @@ pytest -q tests/test_read_api.py -k interdit      # contrôles d'accès
 
 ## 8. Guide de navigation et de maintenance
 
-- `POST /v1/payments` n'a pas de test unitaire : il est couvert de bout en bout par `tests/e2e`
-  (paiement accepté 201, refusé 402). `charge_stripe` (appel HTTP réel) n'est pas testé : seule l'interprétation
-  de la réponse (`stripe_outcome`) l'est.
-- Une nouvelle colonne exposée doit être ajoutée aux lignes factices (`PAYMENT`) ; la colonne `provider`, ajoutée à
-  `PAYMENT_COLS`, n'y figure pas encore (sans effet : le double ne lit pas le SQL).
+- `POST /v1/payments` est testé sans base par `test_charge_api.py` (validation, course sur la clé, simulation) et de
+  bout en bout par `tests/e2e` (paiement accepté 201, refusé 402). `charge_stripe` (appel HTTP réel) n'est pas
+  testé : seule l'interprétation de la réponse (`stripe_outcome`) l'est.
+- Une nouvelle colonne exposée (`PAYMENT_COLS`) doit être ajoutée aux lignes factices (`PAYMENT` de
+  `test_read_api.py`, `stored()` de `test_charge_api.py`).
 
 ---
 

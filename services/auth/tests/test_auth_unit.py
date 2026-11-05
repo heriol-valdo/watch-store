@@ -3,7 +3,10 @@ et contient le minimum (aucune donnée sensible).
 
 Tests unitaires sans base ni Redis : une paire de clés RSA est générée en mémoire, Redis est simulé (FakeRedis).
 Couvre : TokenIssuer + JwtVerifier (libs/python), 401 sans jeton ou jeton expiré, bcrypt et compatibilité $2y$ (PHP),
-limitation des tentatives (LoginRateLimiter). Lancement : cd services/auth && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q."""
+limitation des tentatives (LoginRateLimiter) et clé de limitation sur l'IP réelle du client derrière Traefik
+(X-Forwarded-For lu grâce à FORWARDED_ALLOW_IPS de compose.yaml). Lancement : cd services/auth && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q."""
+from pathlib import Path
+
 import jwt
 import pytest
 from app.passwords import hash_secret, verify_secret
@@ -71,3 +74,29 @@ class FakeRedis:
 async def test_limitation_des_tentatives():
     lim = LoginRateLimiter(FakeRedis(), 3, 60)
     assert [await lim.allow("a@b.fr|1.2.3.4") for _ in range(4)] == [True, True, True, False]
+
+
+class _Limiter:
+    """Retient la clé de limitation reçue et refuse : la route s'arrête au 429, sans base."""
+    def __init__(self):
+        self.keys = []
+
+    async def allow(self, key):
+        self.keys.append(key)
+        return False
+
+
+def test_limite_de_connexion_sur_l_ip_reelle_derriere_traefik():
+    # Même réglage que compose.yaml, appliqué comme le fait uvicorn --proxy-headers (ProxyHeadersMiddleware).
+    import yaml
+    from app import main
+    from fastapi.testclient import TestClient
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    compose = yaml.safe_load((Path(__file__).parents[1] / "compose.yaml").read_text())
+    allowed = compose["services"]["auth"]["environment"]["FORWARDED_ALLOW_IPS"]
+    main.app.state.limiter = _Limiter()
+    client = TestClient(ProxyHeadersMiddleware(main.app, trusted_hosts=allowed))
+    r = client.post("/v1/auth/login", json={"email": "A@b.fr", "password": "x"}, headers={"X-Forwarded-For": "203.0.113.7"})
+    assert r.status_code == 429 and r.json()["code"] == "TOO_MANY_ATTEMPTS"
+    assert main.app.state.limiter.keys == ["a@b.fr|203.0.113.7"]      # et non l'IP de Traefik

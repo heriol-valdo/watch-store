@@ -2,15 +2,19 @@
 
 ## 1. Présentation et rôle
 
-Tests pytest exécutés sur un Spark **local** (`local[1]`), sans MinIO, Kafka ni conteneur. Aujourd'hui, un test
-couvre le moteur de qualité (`jobs/quality.py`) : une ligne invalide doit partir en quarantaine avec le nom
-de la règle violée.
+Tests pytest exécutés sur un Spark **local** (`local[1]`), sans MinIO, Kafka ni conteneur. Deux modules :
+`test_quality.py` couvre le moteur de qualité (`jobs/quality.py`) : une ligne invalide doit partir en quarantaine
+avec le nom de la règle violée ; `test_maintenance.py` vérifie que `maintenance.py` traite toutes les tables Delta
+du lake (catalogue, topics raw, entités staging), sans créer de session Spark.
 
 ## 2. Positionnement dans l'architecture
 
 ```mermaid
 flowchart LR
   CI["CI : job lake<br/>ruff check lake && cd lake && pytest -q"] --> T["tests/test_quality.py"]
+  CI --> TM["tests/test_maintenance.py"]
+  TM -->|"import maintenance (jobs/ dans sys.path)"| MA["jobs/maintenance.py"]
+  TM -->|"lecture"| CAT["conf/catalog.yaml"]
   T -->|"from jobs import quality"| Q["jobs/quality.py"]
   T -->|"SparkSession local[1]"| SP["pyspark (JVM 17)"]
 ```
@@ -22,22 +26,27 @@ Entrant : la CI (`.github/workflows/ci.yml`, filtre `lake/**`) et le développeu
 
 ```
 tests/
+├── test_maintenance.py
 ├── test_quality.py
 └── README.md
 ```
 
 | Fichier | Rôle |
 |---|---|
+| `test_maintenance.py` | `test_toutes_les_tables_du_catalogue_sont_maintenues` (chaque chemin de `conf/catalog.yaml`, calculé comme dans `catalog_refresh.py`, est dans `maintenance.TABLES`) et `test_topics_raw_et_entites_staging_couverts` (8 topics raw, 4 entités staging et quarantine, pas de doublon) |
 | `test_quality.py` | Fixture `spark` (session locale, portée module) et `test_ligne_negative_en_quarantaine` |
 
 `pyproject.toml` (dossier parent) définit `pythonpath = ["."]` : c'est ce qui rend `from jobs import quality` possible.
+`test_maintenance.py` ajoute en plus `jobs/` au `sys.path`, car `maintenance.py` importe les autres jobs par nom
+absolu (`from raw_ingest import TOPICS`), comme sous `spark-submit`.
 
 ## 4. Fonctionnement technique et fonctionnel
 
 `quality.load_rules` est remplacée par `monkeypatch` (le YAML n'est pas lu) avec deux règles : `range on_hand min 0`
 et `not_null product_id`. Données : `("WS-000001", 3)`, `("WS-000002", -1)`, `(None, 1)`. Attendu :
 `{"read": 3, "valid": 1, "rejected": 2, "warned": 0}` et une ligne rejetée portant `range:on_hand`.
-`pytest.importorskip("pyspark")` saute le module si pyspark n'est pas installé.
+`pytest.importorskip("pyspark")` saute le module si pyspark n'est pas installé (`test_maintenance.py` demande aussi
+`delta-spark` et `pyyaml`).
 
 ## 5. Flux de données et interactions
 
@@ -56,11 +65,11 @@ Prérequis : Python ≥ 3.11 (`pyproject.toml`), Java 17 pour la JVM de Spark. A
 
 ```
 $ cd lake && pytest -q
-.                                                                        [100%]
-1 passed
+...                                                                      [100%]
+3 passed
 ```
 
-Sans pyspark : `1 skipped`.
+Sans pyspark : `2 skipped` (un par module).
 
 ## 8. Guide de navigation et de maintenance
 

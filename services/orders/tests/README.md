@@ -3,7 +3,8 @@
 ## 1. Présentation et rôle
 
 Tests pytest du service orders, exécutés **sans base ni réseau** : la Saga, l'idempotence, la
-réconciliation, la machine à états manuelle et la route `PATCH /v1/orders/{id}/status`. Ils tournent en CI
+réconciliation, la machine à états manuelle, la route `PATCH /v1/orders/{id}/status` et la pagination par curseur
+de `GET /v1/orders`. Ils tournent en CI
 (job `python`, matrice par service) et via `make test`. Le parcours réel sur la pile est couvert par
 `tests/e2e/` à la racine.
 
@@ -11,9 +12,10 @@ réconciliation, la machine à états manuelle et la route `PATCH /v1/orders/{id
 
 ```mermaid
 flowchart LR
-  PY["pytest<br/>(asyncio_mode=auto)"] --> TS["test_saga.py"] & TA["test_status_api.py"]
+  PY["pytest<br/>(asyncio_mode=auto)"] --> TS["test_saga.py"] & TA["test_status_api.py"] & TL["test_list_api.py"]
   TS -->|"doubles FakeClient / FakePool<br/>monkeypatch repository"| SAGA["app/saga.py<br/>app/repository.py"]
   TA -->|"TestClient + dependency_overrides"| MAIN["app/main.py"]
+  TL -->|"TestClient + Pool factice (tri en Python)"| MAIN
   CI["CI .github/workflows/ci.yml<br/>make test"] --> PY
 ```
 
@@ -24,13 +26,15 @@ Entrant : pytest (CI, `make test`, développeur). Sortant : import du paquet `ap
 
 ```
 tests/
+├── test_list_api.py      GET /v1/orders (pagination par curseur, filtres)
 ├── test_saga.py          Saga, idempotence, réconciliation, transitions manuelles
 └── test_status_api.py    PATCH /v1/orders/{id}/status (HTTP, rôles, validation)
 ```
 
 | Fichier | Rôle |
 |---|---|
-| `test_saga.py` | `FakeClient` (routes par préfixe d'URL, la plus longue gagne), `FakePool` (verrou consultatif simulé), fixture `env` remplaçant les fonctions de `app.repository`. Tests : paiement refusé → release + `payment_failed` ; paiement accepté → confirm + 201 ; confirm en échec → 202 ; stock insuffisant → `cancelled` 409 ; rejeux (402, 409), requête en cours, clé réutilisée, requête concurrente ; réconciliation (payé, réservation expirée, refusé, sans paiement, Payments injoignable, continuité après erreur, sans verrou) ; transitions autorisées / interdites. |
+| `test_saga.py` | `FakeClient` (routes par préfixe d'URL, la plus longue gagne), `FakePool` (verrou consultatif simulé), fixture `env` remplaçant les fonctions de `app.repository`. Tests : paiement refusé → release + `payment_failed` ; paiement accepté → confirm + 201 ; confirm en échec → 202 ; stock insuffisant → `cancelled` 409 ; 4xx inattendu du Stock → `cancelled` 502 sans paiement ; 4xx inattendu du Paiement → release + `payment_failed` 502 ; rejeux (402, 409), requête en cours, clé réutilisée, requête concurrente ; réconciliation (payé, réservation expirée, refusé, sans paiement, Payments injoignable, continuité après erreur, sans verrou) ; transitions autorisées / interdites. |
+| `test_list_api.py` | `TestClient`, `Pool` factice qui applique le curseur et le tri `created_at`, `order_id` décroissants : parcours complet en pages de 2 sans doublon ni oubli (dates égales départagées par `order_id`), `next_cursor` nul en dernière page, `customer_id` et curseur transmis au SQL, 422 `INVALID_CURSOR`. |
 | `test_status_api.py` | `TestClient` sur `app.main.app`, principal injecté (`current_principal`) : 200 pour `logistics`, 409 transition interdite, 422 `REASON_REQUIRED`, 422 statut hors contrat, 403 pour `analyst`. |
 
 Pas de `conftest.py` ni de `__init__.py` : chaque fichier est autonome.
@@ -56,7 +60,7 @@ assertions sur le `SagaResult` et sur l'état enregistré par `env`. Pour l'API 
 ```bash
 cd services/orders
 pip install -e ../../libs/python/watchstore_common pytest pytest-asyncio
-JWT_PUBLIC_KEY_PATH=/dev/null pytest -q        # 34 tests
+JWT_PUBLIC_KEY_PATH=/dev/null pytest -q        # 40 tests
 make test                                      # depuis la racine
 ```
 
@@ -71,6 +75,7 @@ make test                                      # depuis la racine
 pytest -q tests/test_saga.py -k "rejeu or requete"      # idempotence seulement
 pytest -q tests/test_saga.py -k reconcile                # réconciliation
 pytest -q tests/test_status_api.py -v                    # route PATCH
+pytest -q tests/test_list_api.py -v                      # pagination de GET /v1/orders
 ```
 
 | Pour tester... | Ouvrir |

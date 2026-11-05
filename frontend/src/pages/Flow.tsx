@@ -6,7 +6,8 @@
  * Tableaux : retard des groupes de consommateurs (vert jusqu'à 100, orange jusqu'à 1000, rouge au-delà),
  * jobs du lake planifiés par Ofelia (dernier succès, lignes), santé de chaque service.
  * `unavailable` liste les sources injoignables (profils obs ou stream arrêtés) : les blocs concernés restent vides.
- * API_SERVICES et FLINK_READS sont des légendes écrites à la main (7 services, jobs de streaming/jobs).
+ * API_SERVICES et FLINK_READS sont des légendes écrites à la main (8 services dont shop, l'API de la boutique ;
+ * les 7 jobs de streaming/jobs, nommés sans le préfixe watchstore-).
  */
 import { createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi } from "../api/client";
@@ -24,10 +25,10 @@ type Pipeline = {
   unavailable: string[];
 };
 
-const API_SERVICES = ["auth", "catalog", "orders", "inventory", "payments", "dashboard", "logs"];
+const API_SERVICES = ["auth", "catalog", "orders", "inventory", "payments", "dashboard", "logs", "shop"];
 // Qui lit quoi, pour légender chaque job (streaming/jobs, lake/jobs)
 const FLINK_READS: Record<string, string> = { "kpi-realtime": "payments", "low-stock-alert": "inventory", "payment-failure-spike": "payments",
-  "abandoned-cart": "clickstream", "warehouse-fill": "inventory" };
+  "abandoned-cart": "clickstream", "warehouse-fill": "inventory", "order-peak": "payments", "fraud-detection": "payments" };
 const short = (topic: string) => topic.replace(/^watchstore\./, "").replace(/\.v1$/, "").replace(/\.v1\.dlq$/, " (DLQ)");
 
 /** Onglet admin « Flux » : la chaîne complète en direct, de l'API jusqu'au lake. Rafraîchie toutes les 5 s. */

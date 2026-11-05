@@ -8,7 +8,10 @@ Sorties : JSON (réservations, niveaux de stock, entrepôts avec fill_pct) ; lig
   reservations, reservation_lines, stock_movements ; outbox stock_reserved, stock_released, stock_shipped,
   stock_changed (clé warehouse_id) publiée par Debezium dans watchstore.inventory.v1 (lu par Flink et le lake).
 Règles : un entrepôt par ligne (celui qui a le plus de disponible), fonction SQL reserve_line() qui refuse si
-  on_hand - reserved < quantité ; Idempotency-Key unique par réservation (reservations.idem_key).
+  on_hand - reserved < quantité ; Idempotency-Key unique par réservation (reservations.idem_key) : deux requêtes
+  simultanées avec la même clé donnent une seule réservation, la seconde reçoit 200 et la réservation existante.
+Lectures de stock (vue stock_available) : product_id, warehouse_id, on_hand, reserved, available, reorder_threshold,
+  version (schéma StockLevel du contrat).
 """
 import logging
 from contextlib import asynccontextmanager
@@ -33,6 +36,7 @@ class Settings(BaseServiceSettings):
 
 
 logger = logging.getLogger("inventory")
+IDEM_CONSTRAINT = "reservations_idem_key_key"   # UNIQUE (idem_key), infra/postgres/sql/02_inventory.sql
 settings = Settings()
 app = create_app(settings, title="WatchStore Inventory API")
 
@@ -82,6 +86,14 @@ async def reserve(body: dict, response: Response, idempotency_key: str = Header(
                     await outbox(conn, wh, "stock_reserved", line["product_id"], {"quantity": line["quantity"]})
         except asyncpg.RaiseError:
             raise ApiError(409, "INSUFFICIENT_STOCK", "Stock insuffisant") from None
+        except asyncpg.UniqueViolationError as exc:
+            if exc.constraint_name != IDEM_CONSTRAINT:
+                raise
+            # Requête concurrente avec la même clé : l'INSERT a attendu son commit puis échoué ; sa transaction est
+            # annulée (rien n'est réservé deux fois) et on rejoue la réservation enregistrée, comme un rejeu ordinaire.
+            existing = await conn.fetchrow("SELECT reservation_id, status FROM reservations WHERE idem_key = $1", idempotency_key)
+            response.status_code = 200
+            return {"reservation_id": str(existing["reservation_id"]), "status": existing["status"]}
     return {"reservation_id": str(resa), "status": "active"}
 
 

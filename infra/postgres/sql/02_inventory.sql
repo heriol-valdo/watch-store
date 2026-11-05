@@ -3,7 +3,7 @@
 -- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sous le rôle svc_inventory.
 -- Produit : types warehouse_kind, reservation_status, movement_reason ; tables warehouses, stock_levels
 -- (verrou optimiste version, reserved <= on_hand), reservations (expiration 15 min), reservation_lines,
--- stock_movements, outbox (clé Kafka = warehouse_id) ; vue stock_available ; fonction reserve_line().
+-- stock_movements, outbox (clé Kafka = warehouse_id) ; vue stock_available (avec version) ; fonction reserve_line().
 -- Utilisé par services/inventory (svc_inventory) ; outbox lue par Debezium vers watchstore.inventory.v1.
 -- Données de référence (entrepôts, stock initial) : 07_seed_reference.sql.
 -- =====================================================================
@@ -36,8 +36,10 @@ CREATE TABLE stock_levels (
   CHECK (reserved <= on_hand)                                      -- on ne réserve jamais plus que le stock
 );
 
+-- Lue par GET /v1/inventory/{id} et /low-stock : colonnes du schéma StockLevel du contrat (version comprise).
+-- Base existante : migrations/2026-11-05_inventory_stock_version.sql.
 CREATE VIEW stock_available AS
-  SELECT product_id, warehouse_id, on_hand, reserved, (on_hand - reserved) AS available, reorder_threshold
+  SELECT product_id, warehouse_id, on_hand, reserved, (on_hand - reserved) AS available, reorder_threshold, version
   FROM stock_levels;
 
 CREATE TABLE reservations (

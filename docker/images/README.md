@@ -77,7 +77,7 @@ docker/images/
 ├── php/         Dockerfile
 ├── python/      Dockerfile
 ├── spark/       Dockerfile, run-job.sh
-├── storefront/  Dockerfile, nginx.conf
+├── storefront/  Dockerfile, default.conf.template
 └── swagger/     Dockerfile
 ```
 
@@ -94,7 +94,7 @@ docker/images/
 | `spark/Dockerfile` | Image Spark officielle + delta-spark + `lake/` | `watchstore/lake:dev` |
 | `spark/run-job.sh` | `spark-submit` d'un job de `lake/jobs/` | |
 | `storefront/Dockerfile` | `npm run build` de la boutique (sans `contracts/`, sans page d'attente), service par Nginx | `watchstore/storefront:dev` |
-| `storefront/nginx.conf` | Configuration Nginx fixe : application monopage, relais `/api/` → `shop:8000`, CSP et en-têtes de sécurité | |
+| `storefront/default.conf.template` | Gabarit Nginx (envsubst : `MINIO_PUBLIC_ORIGIN`) : application monopage, relais `/api/` → `shop:8000`, CSP et en-têtes de sécurité | |
 | `swagger/Dockerfile` | Fusionne les contrats (`merge_contracts.py`) puis Swagger UI | `watchstore/swagger-ui:dev` |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -166,7 +166,7 @@ docker run --rm --entrypoint ls watchstore/flink:dev /opt/flink/usrlib   # watch
 | ajouter un paquet système aux services Python | `python/Dockerfile` (`apt-get install`) |
 | ajouter un connecteur JVM au lake | `spark/Dockerfile` (`SPARK_PACKAGES`) |
 | changer la soumission des jobs Flink | `flink/submit-jobs.sh` |
-| changer le routage Nginx du front | `frontend/nginx.conf` (console), `storefront/nginx.conf` (boutique, relais `/api`, CSP) |
+| changer le routage Nginx du front | `frontend/nginx.conf` (console), `storefront/default.conf.template` (boutique, relais `/api`, CSP) |
 
 ## 8. Guide de navigation et de maintenance
 

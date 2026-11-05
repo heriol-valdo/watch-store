@@ -79,7 +79,7 @@ Sorties : `analytics.kpi_windows`, `analytics.alerts`, `analytics.warehouse_fill
 ## 6. Démarrage et exécution
 
 `cd streaming && mvn -B verify`, puis `make up-stream` (soumission automatique). Seuils : variables `ALERT_*`
-(défauts dans les constantes `static final` des classes). Voir [../../../../../../../README.md](../../../../../../../README.md).
+(défauts dans les constantes `static final` des classes, déclarées dans `.env.example`, passées par `x-flink-env`). Voir [../../../../../../../README.md](../../../../../../../README.md).
 
 ## 7. Exemples pratiques
 
@@ -92,11 +92,11 @@ make demo-rupture
 
 ## 8. Guide de navigation et de maintenance
 
-- Changer un seuil par défaut : constante en tête de la classe (et `streaming/alert_rules.yaml`, `docs/streaming/jobs.md`).
+- Changer un seuil par défaut : constante en tête de la classe (et `.env.example`, `streaming/alert_rules.yaml`, `docs/streaming/jobs.md`).
 - Nouveau type d'alerte : l'ajouter aussi au `CHECK` de `analytics.alerts` (`infra/postgres/sql/05_analytics.sql` + une
   migration, comme `infra/postgres/migrations/2026-11-03_shop_fraude.sql` pour les `fraud_*`), sinon le sink JDBC échoue.
-- `FraudDetectionJob` n'a pas de test unitaire : ses règles sont dans des classes internes `static`, testables avec
-  un harnais comme `OrderPeakDetectorTest`.
+- `FraudDetectionJob` : règles dans des classes internes `static` (`Velocity`, `VelocityRules`, `AbnormalAmount`),
+  testées par `FraudDetectionTest`.
 - Changer une fenêtre ou une tolérance : le `main` du job.
 - Toute classe d'opérateur testée doit rester accessible au paquet de test (même paquet, `static`).
 

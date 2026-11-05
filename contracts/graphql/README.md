@@ -58,12 +58,12 @@ Requêtes et mutations (rôles issus de `@auth`) :
 | Opération | Rôles | Usage |
 |---|---|---|
 | `product(productId)` | les cinq rôles | fiche produit |
-| `products(filter, sort = NEWEST, first = 20, after)` | les cinq rôles | liste paginée, filtres catégorie, marque, statut (ACTIVE par défaut), prix, recherche texte |
+| `products(filter, sort = NEWEST, first = 20, after)` | les cinq rôles | liste paginée par curseur (keyset, curseur valable pour son tri), filtres catégorie, marque, statut (ACTIVE par défaut), prix, recherche texte ; `NEWEST` = plus récents d'abord, `RELEVANCE` = score texte si `search` ; `totalCount` = total filtré |
 | `productsByIds(productIds)` | ADMIN, SERVICE_ACCOUNT | lecture groupée des prix par Orders pendant la Saga |
 | `brands` | ADMIN, CATALOG_MANAGER, ANALYST, LOGISTICS | liste des marques |
 | `createProduct`, `updateProduct`, `archiveProduct`, `restoreProduct`, `deleteProduct` | ADMIN, CATALOG_MANAGER | gestion du catalogue |
 | `launchBlackFriday(input)` | ADMIN, CATALOG_MANAGER | promotion groupée (1 à 90 %, au moins un critère de sélection) |
-| Champs `Product.stock`, `Product.totalAvailable` | ADMIN, CATALOG_MANAGER, ANALYST, LOGISTICS | stock lu auprès d'Inventory |
+| Champs `Product.stock`, `Product.totalAvailable` | ADMIN, CATALOG_MANAGER, ANALYST, LOGISTICS | stock lu auprès d'Inventory (un appel par produit et par requête, partagé par les deux champs) |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -74,7 +74,10 @@ Requêtes et mutations (rôles issus de `@auth`) :
   vérifiés par le gabarit de sa catégorie (`contracts/catalog/attribute_templates.json`).
 - Codes d'erreur (`extensions.code`) déclarés en tête : `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`,
   `VALIDATION_FAILED`, `PRODUCT_HAS_ORDERS` (suppression refusée si le produit a déjà été commandé : appel
-  `GET /v1/order-lines/exists` à Orders ; il faut archiver), `VERSION_CONFLICT` (verrou optimiste sur `version`).
+  `GET /v1/order-lines/exists` à Orders ; il faut archiver), `VERSION_CONFLICT` (verrou optimiste sur `version`),
+  `DEPENDENCY_UNAVAILABLE` (jeton de service introuvable, Auth injoignable : seulement sur les champs qui
+  appellent Inventory ou Orders). Un curseur `after` illisible ou d'un autre tri donne `VALIDATION_FAILED`.
+- `ProductImage.url(width)` : URL présignée de l'image d'origine ; `width` est accepté mais ignoré.
 - `currentPrice` applique la promotion seulement entre `startsAt` et `endsAt`.
 - **Commentaires** : les ajouts de documentation se font en `#`. Les chaînes `"..."` / `"""..."""` déjà présentes sont
   des descriptions du schéma (visibles par introspection) : en ajouter change le schéma exposé.

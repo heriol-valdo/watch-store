@@ -88,6 +88,7 @@ services/orders/
 │   ├── repository.py         SQL du schéma orders + outbox
 │   └── saga.py               Saga orchestrée + réconciliation
 └── tests/                    tests unitaires sans base ni réseau
+    ├── test_list_api.py
     ├── test_saga.py
     └── test_status_api.py
 ```
@@ -111,10 +112,10 @@ services/orders/
 
 | Route | Rôles autorisés (scope pour un compte technique) | Comportement |
 |---|---|---|
-| `POST /v1/orders` | `admin`, `service_account` (`orders:create`) | Saga ; en-tête `Idempotency-Key` obligatoire (8 à 64 caractères). Codes : 201, 202, 402, 409, 422, 503. |
+| `POST /v1/orders` | `admin`, `service_account` (`orders:create`) | Saga ; en-tête `Idempotency-Key` obligatoire (8 à 64 caractères). Codes : 201, 202, 402, 409, 422, 502, 503. |
 | `POST /v1/customers` | `admin`, `service_account` (`orders:create`) | Crée un client (email mis en minuscules, pays `FR` par défaut) ; 409 `EMAIL_TAKEN`. |
 | `GET /v1/customers?email=` | `admin`, `service_account` (`orders:create`) | Recherche d'un client par e-mail (espaces retirés, minuscules) : `customer_id`, `email`, `first_name`, `last_name`, `country_code`, `created_at` ; 404 `NOT_FOUND`. Sert à la boutique à rattacher les commandes d'un invité ou d'un compte au même client. |
-| `GET /v1/orders` | `admin`, `analyst`, `logistics`, `service_account` | Liste : `status`, `customer_id`, `limit` (plafonné à 100, défaut 20), `from` (défaut : 30 derniers jours ; avec `customer_id`, tout l'historique du client). `next_cursor` toujours `null`. |
+| `GET /v1/orders` | `admin`, `analyst`, `logistics`, `service_account` | Liste : `status`, `customer_id`, `limit` (ramené entre 1 et 100, défaut 20), `from` (défaut : 30 derniers jours ; avec `customer_id`, tout l'historique du client), `cursor`. Tri `created_at` puis `order_id` décroissants ; pagination par clé : `next_cursor` (opaque, base64 de la dernière position lue) à repasser dans `cursor` avec les mêmes filtres, `null` sur la dernière page ; curseur illisible : 422 `INVALID_CURSOR`. |
 | `GET /v1/orders/{order_id}` | idem | Commande + `lines` + `history` ; 404 `NOT_FOUND`. |
 | `PATCH /v1/orders/{order_id}/status` | `admin`, `logistics` | Changement manuel (machine à états ci-dessous) ; `reason` obligatoire pour `cancelled` (422 `REASON_REQUIRED`). |
 | `GET /v1/order-lines/exists?product_id=` | `admin`, `service_account` (`orders:exists`) | `{"ordered": true|false}` (index `idx_lines_product`). |
@@ -192,7 +193,8 @@ sequenceDiagram
 | 1. Prix | `_priced_lines` | Requête GraphQL `PRODUCTS_QUERY` ; nom et prix **copiés** dans les lignes (le catalogue peut changer ensuite). | 409 `PRODUCT_UNAVAILABLE` si produit absent ou pas `ACTIVE` ; 503 si le catalogue ne répond pas. Aucune commande créée, la clé n'est pas enregistrée : un nouvel essai avec la même clé rejoue tout. |
 | 2. Commande `pending` | `repo.create_pending_order` | Une transaction : `orders`, `idempotency_keys` (`response_code=202`, corps `NULL` = en cours), `order_lines`, `order_status_history`, outbox `order_created`. | Requête concurrente avec la même clé : violation de `idempotency_keys_pkey` → `IdempotencyConflict` → rejeu ou 409 `IDEMPOTENCY_IN_PROGRESS`. |
 | 3. Réservation | `_reserve` | `POST /v1/reservations` avec `Idempotency-Key: resa-<order_id>` ; Inventory réserve tout ou rien. | 409 → `cancelled` / `insufficient_stock` (réponse 409 figée) ; `ApiError` (503) → `cancelled` / `inventory_unavailable`. |
-| 4. Paiement | `payments.request("POST", "/v1/payments")` | `Idempotency-Key: pay-<order_id>`, corps `{order_id, amount_cents, customer_id}` + le bloc `payment` sans ses champs vides (`method`, `card_last4`, `card_fingerprint`, `stripe_payment_method`) : Payments s'en sert pour Stripe et pour la détection de fraude par client. | `ApiError` → compensation, raison `payment_unavailable`, code 503. |
+| 3 bis. Réponse inattendue du Stock | `_unexpected` | 4xx autre que 409 (403 de scope, 422...) : aucune réservation n'a été faite. | `cancelled` / `inventory_unexpected_response`, réponse **502** `UNEXPECTED_RESPONSE` figée. |
+| 4. Paiement | `payments.request("POST", "/v1/payments")` | `Idempotency-Key: pay-<order_id>`, corps `{order_id, amount_cents, customer_id}` + le bloc `payment` sans ses champs vides (`method`, `card_last4`, `card_fingerprint`, `stripe_payment_method`) : Payments s'en sert pour Stripe et pour la détection de fraude par client. | `ApiError` → compensation, raison `payment_unavailable`, code 503. 4xx autre que 402 (403, 422 `VALIDATION_FAILED`...) : rien n'est débité → compensation, raison `payment_unexpected_response`, réponse **502** `UNEXPECTED_RESPONSE` figée. |
 | 5b. Refus | `_compensate` | `POST .../release`, puis `payment_failed` avec la `refusal_reason` (`CARD_DECLINED_TEST`, `AMOUNT_OVER_LIMIT`), réponse **402** avec la commande. | Libération en échec : log `compensation_deferred` ; la réservation expirera (TTL 15 min) et Inventory la libérera seul. |
 | 5a. Payé | `inventory.request(".../confirm")` puis `_finish("paid")` | Statut `paid`, `reservation_id` et `payment_id` mémorisés, réponse **201**. | Confirmation en échec : log `confirm_deferred`, `attach_ids`, réponse **202** figée ; la réconciliation finalisera. |
 
@@ -204,7 +206,7 @@ renvoie la réponse figée à la place.
 
 | Niveau | Où | Clé | Effet |
 |---|---|---|---|
-| API publique | `orders.idempotency_keys` | `Idempotency-Key` du client + empreinte du corps | Même clé + même corps : **même code et même corps** (201, 202, 402, 409, 503), en-tête `Idempotent-Replayed: true`. La réponse est figée par `save_response` dans la même transaction que le changement de statut. |
+| API publique | `orders.idempotency_keys` | `Idempotency-Key` du client + empreinte du corps | Même clé + même corps : **même code et même corps** (201, 202, 402, 409, 502, 503), en-tête `Idempotent-Replayed: true`. La réponse est figée par `save_response` dans la même transaction que le changement de statut. |
 | Réservation | `inventory.reservations.idem_key` (UNIQUE) | `resa-<order_id>` | Rejouer la réservation renvoie la réservation existante (200). |
 | Paiement | `payments.payments.idem_key` (UNIQUE) | `pay-<order_id>` | Rejouer le paiement renvoie le même paiement (200, ou 402 s'il était refusé) : jamais de double encaissement. |
 | Fin de Saga | `repo.transition(only_from=("pending",))` + `confirm`/`release` idempotents côté Inventory | statut courant sous `FOR UPDATE` | Une Saga lente et la réconciliation ne finalisent jamais deux fois. |
@@ -385,7 +387,7 @@ Créer un client puis une commande payée :
 
 ```bash
 curl -s -X POST http://localhost:8080/v1/customers -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"email":"lea.martin@exemple.fr","first_name":"Léa","last_name":"Martin"}'
+  -H 'Content-Type: application/json' -d '{"email":"lea.martin@example.com","first_name":"Léa","last_name":"Martin"}'
 # {"customer_id":"3f0c..."}
 
 curl -i -X POST http://localhost:8080/v1/orders -H "Authorization: Bearer $TOKEN" \
@@ -462,9 +464,9 @@ Erreurs fréquentes et pièges :
 | 409 `IDEMPOTENCY_IN_PROGRESS` | la première requête avec cette clé n'a pas fini ; réessayer après `Retry-After: 2` |
 | commande bloquée en `pending` | réconciliation désactivée (`ORDERS_RECONCILE_INTERVAL_S=0`) ou passages en échec (`order_reconcile_failed`, ex. 502 `UNEXPECTED_RESPONSE` sur un 403 de scope) |
 | 500 au lieu de 503 si Auth est arrêté | `ServiceTokenProvider` lève une erreur httpx hors `ApiError` |
-| `contract_models.py` modifié à la main | la CI échoue (`diff -q`) : régénérer depuis le contrat |
-| Paramètre `cursor` de `GET /v1/orders` | déclaré dans le contrat mais ignoré par le code ; `next_cursor` vaut toujours `null` |
-| `GET /v1/customers?email=` absent de Swagger | route ajoutée pour la boutique, pas encore décrite dans `contracts/openapi/orders.v1.yaml` |
+| `contract_models.py` modifié à la main | la CI échoue (`diff -q`) : régénérer depuis le contrat (commande de la section 8) |
+| 422 `INVALID_CURSOR` sur `GET /v1/orders` | curseur tronqué ou fabriqué à la main : repartir sans `cursor` |
+| 502 `UNEXPECTED_RESPONSE` sur `POST /v1/orders` | Inventory ou Payments a répondu un 4xx imprévu (souvent 403 : scope manquant pour `svc-orders`) ; commande `cancelled` ou `payment_failed`, rien n'est débité |
 
 ---
 

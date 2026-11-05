@@ -4,7 +4,8 @@
 # Étape 1 (node:NODE_VERSION-alpine) : storefront/package.json (+ package-lock.json s'il existe), npm ci (ou npm install),
 #   puis copie de storefront/ et npm run build (tsc --noEmit puis vite build -> dist/). Pas de contracts/ : les types
 #   de l'API sont écrits à la main dans storefront/src/api.ts. Pas de page d'attente : le code doit exister.
-# Étape 2 (nginx:NGINX_VERSION) : nginx.conf copié tel quel en conf.d/default.conf (pas de gabarit), dist/ dans
+# Étape 2 (nginx:NGINX_VERSION) : default.conf.template copié dans /etc/nginx/templates/ (envsubst au démarrage :
+#   MINIO_PUBLIC_ORIGIN, défaut http://localhost:9000, origine des photos autorisée par la CSP), dist/ dans
 #   /usr/share/nginx/html. Santé : HEALTHCHECK wget sur http://127.0.0.1/ (port 80 du conteneur).
 ARG NODE_VERSION=22
 ARG NGINX_VERSION=1.27-alpine
@@ -16,6 +17,7 @@ COPY storefront/ ./
 RUN npm run build
 
 FROM nginx:${NGINX_VERSION}
-COPY docker/images/storefront/nginx.conf /etc/nginx/conf.d/default.conf
+ENV MINIO_PUBLIC_ORIGIN=http://localhost:9000
+COPY docker/images/storefront/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/storefront/dist /usr/share/nginx/html
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

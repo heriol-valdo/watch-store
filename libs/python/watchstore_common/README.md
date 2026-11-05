@@ -22,6 +22,7 @@ flowchart LR
   WC --> AUTH["auth<br/>app_factory, security, errors, logs"]
   WC --> DASH["dashboard<br/>app_factory, security, errors"]
   WC --> LOGS["logs<br/>app_factory, security, errors, logs"]
+  WC --> SHOP["shop<br/>app_factory, errors, logs,<br/>resilience, service_token"]
   WC -->|"POST /v1/auth/token"| A["auth (service)"]
   WC -->|"OTLP gRPC"| OT["otel-collector:4317"]
   WC -->|"stdout JSON"| FB["Fluent Bit"]
@@ -73,7 +74,7 @@ watchstore_common/
 | `logs` | `JsonFormatter`, `setup_logging()`, `log()` |
 | `telemetry` | traces OTLP, `/metrics`, `/healthz` |
 | `security` | `JwtVerifier`, `Principal`, `current_principal`, `require_role` |
-| `service_token` | `ServiceTokenProvider` (cache jusqu'à 60 s avant expiration) |
+| `service_token` | `ServiceTokenProvider` (cache jusqu'à 60 s avant expiration ; Auth injoignable ou en erreur > `ApiError` 503 `DEPENDENCY_UNAVAILABLE`) |
 | `resilience` | `ResilientClient`, `CircuitBreaker`, métriques `circuit_breaker_state`, `outbound_calls_total` |
 | `events` | `envelope()`, `write_outbox()` |
 | `periodic` | `start_periodic()`, `stop_periodic()` |

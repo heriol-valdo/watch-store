@@ -19,7 +19,7 @@ import { hasRole } from "../lib/auth";
 import { liveAlerts } from "../lib/alerts";
 import { todo } from "../lib/todo";
 import { Empty, Hint, pending, SkeletonList } from "../components/Loader";
-import { ago, ALERT_TYPE, euros, int, ORDER_STATUS, pct, SEVERITY } from "../lib/format";
+import { ago, ALERT_TYPE, count, euros, int, ORDER_STATUS, pct, SEVERITY } from "../lib/format";
 
 type Hour = { hour: string; orders: number; revenue_cents: number; payment_failures: number };
 type Health = { service: string; language: string | null; status: "ok" | "degraded" };
@@ -140,10 +140,10 @@ export default function Overview() {
 
   const todoRows = () => {
     const c = counts();
-    const rows: { label: string; help: string; n: number; tone: string; icon: string; href?: string; act?: () => void; show: boolean }[] = [
+    const rows: { label: string; help: string; n: number; more?: boolean; tone: string; icon: string; href?: string; act?: () => void; show: boolean }[] = [
       { label: "Alertes critiques (1 h)", help: "Alertes critiques de la dernière heure : affiche le journal filtré.", n: c?.critical ?? 0, tone: "bad", icon: "M12 3 2 20h20zM12 9v5M12 17h.01", act: () => { setLevel("critical"); document.getElementById("journal")?.scrollIntoView({ behavior: "smooth" }); }, show: true },
-      { label: "Paiements refusés aujourd'hui", help: "Commandes en échec de paiement depuis minuit.", n: c?.failedPayments ?? 0, tone: "bad", icon: "M3 7h18v10H3zM3 11h18M7 15h3", href: "/commandes", show: ops },
-      { label: "Commandes en attente", help: "Commandes créées dont la Saga n'est pas encore terminée.", n: c?.pendingOrders ?? 0, tone: "warn", icon: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", href: "/commandes", show: ops },
+      { label: "Paiements refusés aujourd'hui", help: "Commandes en échec de paiement depuis minuit.", n: c?.failedPayments ?? 0, more: c?.failedPaymentsMore, tone: "bad", icon: "M3 7h18v10H3zM3 11h18M7 15h3", href: "/commandes", show: ops },
+      { label: "Commandes en attente", help: "Commandes créées dont la Saga n'est pas encore terminée.", n: c?.pendingOrders ?? 0, more: c?.pendingOrdersMore, tone: "warn", icon: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", href: "/commandes", show: ops },
       { label: "Produits sous le seuil", help: "Produits à réapprovisionner.", n: c?.lowStock ?? 0, tone: "warn", icon: "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10", href: ops ? "/logistique" : undefined, show: true },
       { label: "Entrepôts proches de saturation", help: "Entrepôts remplis à plus de 90 %.", n: c?.saturated ?? 0, tone: "warn", icon: "M3 21V9l9-6 9 6v12M8 21v-6h8v6", href: "/logistique", show: ops },
       { label: "Services dégradés", help: "Services en panne ou ralentis selon Prometheus.", n: c?.degraded ?? 0, tone: "warn", icon: "M3 12h4l3-7 4 14 3-7h4", href: "/observabilite", show: hasRole("admin") },
@@ -218,14 +218,14 @@ export default function Overview() {
 
         <article class="card todo">
           <h3>À traiter <Hint text="Ce qui demande une action maintenant. Cliquez une ligne pour ouvrir l'écran concerné." /></h3>
-          <p class="cardsub">{todoTotal()} élément{todoTotal() > 1 ? "s" : ""} en attente</p>
+          <p class="cardsub">{count(todoTotal(), todoRows().some((r) => r.more))} élément{todoTotal() > 1 ? "s" : ""} en attente</p>
           <Show when={!pending(counts)} fallback={<SkeletonList groups={2} />}>
             <ul>
               <For each={todoRows()}>{(r) => {
                 const body = <>
                   <span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={r.icon} /></svg></span>
                   <span class="lbl">{r.label}</span>
-                  <b class={`pill ${r.n > 0 ? r.tone : ""}`}>{r.n}</b>
+                  <b class={`pill ${r.n > 0 ? r.tone : ""}`}>{count(r.n, r.more)}</b>
                   <span class="chev" aria-hidden="true">›</span>
                 </>;
                 return <li data-tip={r.help} class="tip-left">{r.href ? <A href={r.href}>{body}</A> : <button onClick={r.act}>{body}</button>}</li>;
@@ -237,7 +237,7 @@ export default function Overview() {
 
       <h3 class="section-title">Alertes temps réel</h3>
       <article class="card" id="journal">
-        <h3>Journal des alertes <Hint text="Détectées par Flink : rupture de stock, pic de refus de paiement, panier abandonné, entrepôt saturé. Les critiques sont sonores." /></h3>
+        <h3>Journal des alertes <Hint text="Détectées par Flink : rupture de stock, pic de refus de paiement, pic de commandes, panier abandonné, entrepôt saturé et fraude par client (refus répétés, cartes multiples, rafale, montant anormal). Les critiques sont sonores." /></h3>
         <div class="chips small" role="group" aria-label="Filtrer par gravité">
           <button aria-pressed={!level()} onClick={() => setLevel("")}>Toutes</button>
           <For each={LEVELS}>{(l) => <button aria-pressed={level() === l} class={l} onClick={() => setLevel(l)}><span class="dot" />{SEVERITY[l]}</button>}</For>

@@ -5,8 +5,8 @@
 Image utilisée par les trois conteneurs Flink du profil `stream` (`docker/compose/streaming.yaml`) :
 `flink-jobmanager` (coordination, interface sur `FLINK_UI_PORT` 8084), `flink-taskmanager` (exécution,
 8 slots) et `flink-submit` (soumission des jobs toutes les 60 s). Elle contient le jar compilé depuis
-`streaming/` (6 jobs Java : KPI, rupture, pic de refus de paiement, panier abandonné, remplissage des
-entrepôts, pic de commandes) et le plugin S3 pour écrire les checkpoints dans MinIO.
+`streaming/` (7 jobs Java : KPI, rupture, pic de refus de paiement, panier abandonné, remplissage des
+entrepôts, pic de commandes, fraude par client) et le plugin S3 pour écrire les checkpoints dans MinIO.
 
 ## 2. Positionnement dans l'architecture
 
@@ -66,7 +66,7 @@ TaskManager → lecture Kafka (`read_committed`), écriture PostgreSQL `analytic
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `FLINK_VERSION` (build) | image Flink | `1.19.1-java17` |
-| `FLINK_JOBS` | classes à soumettre (espaces) | les 6 jobs de `streaming.yaml` |
+| `FLINK_JOBS` | classes à soumettre (espaces) | les 7 jobs de `streaming.yaml` |
 | `FLINK_UI_PORT` | interface web | `8084` |
 
 ```bash

@@ -37,6 +37,9 @@ rédaction : si le code change, le code fait foi.
 ```mermaid
 flowchart LR
   U["Navigateur"] --> T["Traefik :8080<br/>routage, rate limit, ForwardAuth"]
+  CL["Client de la boutique"] --> SF["storefront :8090<br/>(Nginx, /api)"] --> SHOP["Shop (API boutique)"]
+  SHOP -->|"compte svc-web : commandes"| ORD
+  SHOP -->|"blocage fraude ?"| DASH
   GEN["Générateur de trafic<br/>tools/traffic-generator"] -->|"commandes (compte svc-web)"| T
   T -.->|"vérifie le JWT"| AUTH["Auth"]
   T --> FE["Front SolidJS (Nginx)"]
@@ -58,8 +61,8 @@ flowchart LR
   MONGO -->|"change stream"| DBZ
   DBZ --> K[["Kafka<br/>watchstore.*.v1"]]
   GEN -->|"clickstream"| K
-  K --> FL["Flink : 6 jobs"]
-  FL -->|"KPI, alertes, remplissage"| AN[("PostgreSQL<br/>schéma analytics")]
+  K --> FL["Flink : 7 jobs<br/>(dont fraude par client)"]
+  FL -->|"KPI, alertes, fraude, remplissage"| AN[("PostgreSQL<br/>schéma analytics")]
   FL -->|"alerts.v1 et *.dlq"| K
   AN --> DASH
   K --> ING["lake-ingest (PySpark)"]
@@ -87,9 +90,11 @@ Images complémentaires (Graphviz) : `docs/diagrams/architecture.png`, `saga.png
 | Inventory (Python) | Entrepôts, stock, réservations | `services/inventory/` | `inventory` |
 | Payments (Python) | Paiement simulé | `services/payments/` | `payments` |
 | Catalog (PHP / Symfony) | Catalogue de montres en GraphQL sur MongoDB | `services/catalog/` | `catalog`, `seed-catalog` |
-| Dashboard (Python) | Lecture des résultats Flink (schéma `analytics`), SSE des alertes, santé | `services/dashboard/` | `dashboard` |
+| Dashboard (Python) | Lecture des résultats Flink (schéma `analytics`), SSE des alertes, état de fraude d'un client, santé | `services/dashboard/` | `dashboard` |
 | Logs (Python) | Recherche dans Loki, journal d'audit chaîné | `services/logs/` | `logs` |
-| Front (TypeScript / SolidJS) | Interface à onglets par rôle | `frontend/` | `frontend` |
+| Front (TypeScript / SolidJS) | Console interne à onglets par rôle | `frontend/` | `frontend` |
+| Shop (Python) | API de la boutique en ligne : catalogue, commande par la Saga d'Orders (compte `svc-web`), contrôle de fraude au Dashboard avant paiement | `services/shop/` | `shop` |
+| Storefront (TypeScript / SolidJS) | Boutique en ligne des clients (port `STOREFRONT_PORT`, `/api` relayé vers `shop`, sans Traefik) ; paiement simulé ou Stripe en mode test | `storefront/` | `storefront` |
 | Bibliothèques communes | JWT, rôles, logs JSON, client HTTP résilient, enveloppe d'événement | `libs/python/watchstore_common/`, `libs/php/watchstore-common/` | (incluses dans les images) |
 | Contrats | OpenAPI, GraphQL, enveloppe d'événement, format de log | `contracts/` | `swagger-ui` les affiche |
 | Bases et stockage | PostgreSQL, MongoDB (replica set `rs0`), Redis, MinIO (fork « Silo ») | `infra/postgres/`, `infra/mongo/`, `infra/minio/`, `docker/compose/data.yaml` | `postgres`, `mongo`, `redis`, `minio`, `minio-init` |
@@ -115,13 +120,13 @@ Liste obtenue avec `docker compose --profile <p> config --services`.
 
 | Profil | Services démarrés | Remarque |
 |---|---|---|
-| socle (aucun) | `postgres`, `mongo`, `redis`, `minio`, `minio-init`, `pgadmin`, `mongo-express`, `traefik`, `swagger-ui`, `fluent-bit`, `loki`, les 7 services (`auth`, `orders`, `inventory`, `payments`, `catalog`, `dashboard`, `logs`), `frontend`, `seed-auth`, `seed-catalog` | 21 services. Sans Kafka : pas d'événements, pas d'alertes, pas de KPI, pas de journal d'audit. |
+| socle (aucun) | `postgres`, `mongo`, `redis`, `minio`, `minio-init`, `pgadmin`, `mongo-express`, `traefik`, `swagger-ui`, `fluent-bit`, `loki`, les 8 services (`auth`, `orders`, `inventory`, `payments`, `catalog`, `dashboard`, `logs`, `shop`), `frontend`, `storefront`, `seed-auth`, `seed-catalog` | 23 services. Sans Kafka : pas d'événements, pas d'alertes, pas de KPI, pas de journal d'audit. |
 | `stream` | `kafka`, `kafka-init`, `kafka-connect`, `connect-init`, `flink-jobmanager`, `flink-taskmanager`, `flink-submit` | `kafka-init`, `connect-init` et `flink-submit` font leur travail puis s'arrêtent. |
 | `obs` | `prometheus`, `pushgateway`, `kafka-exporter`, `grafana`, `otel-collector`, `jaeger` | `kafka-exporter` a besoin de Kafka (profil `stream`). |
 | `lake` | `lake-ingest`, `lake-batch`, `cron` | **Exige `stream`** : `lake-ingest` dépend de `kafka-init`. |
 | `demo` | `traffic-generator` | **Exige `stream`** : le générateur dépend de `kafka`. |
 
-Au total, 38 services avec tous les profils.
+Au total, 40 services avec tous les profils.
 
 ### Commandes make (lues dans le `Makefile`)
 
@@ -178,6 +183,7 @@ rien n'est exposé au réseau.
 | Interface | Adresse par défaut | Variable | Profil |
 |---|---|---|---|
 | Application : front + API `/v1/...` | http://localhost:8080 | `GATEWAY_PORT` | socle |
+| Boutique en ligne (storefront + API `/api` du service shop) | http://localhost:8090 | `STOREFRONT_PORT` | socle |
 | Tableau de bord Traefik | http://localhost:8085 | `TRAEFIK_DASHBOARD_PORT` | socle |
 | Swagger UI (contrats OpenAPI) | http://localhost:8083 | `SWAGGER_PORT` | socle |
 | pgAdmin | http://localhost:5050 | `PGADMIN_PORT` | socle |
@@ -308,6 +314,7 @@ est `docs/security/rbac_matrix.md`. Ce qui est **réellement appliqué** par le 
 | `PUT /v1/inventory/{product_id}` | admin, logistics, service_account (`inventory:init`) |
 | `POST /v1/payments` | admin, service_account (`payments:charge`) |
 | `GET /v1/dashboard/*` | admin, catalog_manager, analyst, logistics |
+| `GET /v1/fraud/customers/{customer_id}` | admin, ou compte technique avec le scope `fraud:read` (`svc-web`, la boutique) | `alerts` (`fraud_*`, `subject_id` = client) | Alertes de fraude récentes du client et `blocked` (alerte critique de moins de `FRAUD_BLOCK_MINUTES`, 30 min) ; lu par `shop` avant chaque paiement |
 | `GET /v1/logistics/warehouses/fill-rate` | admin, analyst, logistics |
 | `GET /v1/platform/health`, `GET /v1/platform/pipeline` | admin |
 | `/v1/admin/*` (comptes, rôles, comptes techniques, accès refusés) | admin |
@@ -353,7 +360,11 @@ son propre compte. Chaque action est journalisée avec `category="audit"` (journ
 ## 6. Saga de création de commande
 
 La Saga est **orchestrée** par Orders (`services/orders/app/saga.py`), qui appelle les autres services
-l'un après l'autre et compense en cas d'échec. Chaque écriture métier écrit son événement dans la table
+l'un après l'autre et compense en cas d'échec. Elle sert la console, le générateur de trafic et la **boutique** :
+le service `shop` (appelé par le `storefront`) lit d'abord l'état de fraude du client au Dashboard
+(`GET /v1/fraud/customers/{id}`, 403 si le client est bloqué), puis crée la commande par `POST /v1/orders` avec le
+compte technique `svc-web` ; `customer_id` et l'empreinte de carte sont transmis jusqu'au paiement, pour
+`FraudDetectionJob`. Chaque écriture métier écrit son événement dans la table
 `outbox` **dans la même transaction** (`services/orders/app/repository.py`, `libs/python/.../events.py`).
 
 ```mermaid
@@ -373,7 +384,9 @@ sequenceDiagram
   T->>O: POST /v1/orders
   O->>DB: clé déjà vue dans idempotency_keys ?
   alt clé connue, même corps
-    O-->>C: 200 + commande existante
+    O-->>C: code et corps d'origine + Idempotent-Replayed: true
+  else clé connue, corps différent
+    O-->>C: 422 IDEMPOTENCY_KEY_REUSED
   end
   O->>CAT: GraphQL productsByIds (prix, statut)
   O->>DB: transaction : commande pending + lignes + outbox order_created
@@ -403,7 +416,7 @@ sequenceDiagram
 | Étape | Ce qui se passe | En cas d'échec |
 |---|---|---|
 | 0. Entrée | `POST /v1/orders` exige l'en-tête `Idempotency-Key` (8 à 64 caractères) et un corps `{customer_id, lines: [{product_id, quantity}], payment: {method, card_last4}}`. | 422 si l'en-tête manque. |
-| 1. Idempotence | Empreinte SHA-256 du corps. Si la clé existe dans `orders.idempotency_keys` : même corps, renvoi du **code et du corps d'origine** (201, 202, 402, 409, 503) avec l'en-tête `Idempotent-Replayed: true` ; corps différent, **422** `IDEMPOTENCY_KEY_REUSED` ; requête d'origine encore en cours, **409** `IDEMPOTENCY_IN_PROGRESS` (`Retry-After: 2`). Aucune nouvelle réservation. | |
+| 1. Idempotence | Empreinte SHA-256 du corps. Si la clé existe dans `orders.idempotency_keys` : même corps, renvoi du **code et du corps d'origine** (201, 202, 402, 409, 502, 503) avec l'en-tête `Idempotent-Replayed: true` ; corps différent, **422** `IDEMPOTENCY_KEY_REUSED` ; requête d'origine encore en cours, **409** `IDEMPOTENCY_IN_PROGRESS` (`Retry-After: 2`). Aucune nouvelle réservation. | |
 | 2. Prix | Appel GraphQL `productsByIds` au catalogue (prix courant, promotion incluse). Chaque produit doit exister et être `ACTIVE`. | **409** `PRODUCT_UNAVAILABLE`, aucune commande créée. |
 | 3. Commande `pending` | Une transaction : `orders`, `order_lines` (nom et prix copiés au moment de l'achat), `order_status_history`, `idempotency_keys`, outbox `order_created`. | |
 | 4. Réservation | `POST /v1/reservations` avec `Idempotency-Key: resa-<order_id>`. Inventory réserve **tout ou rien** dans une transaction : pour chaque ligne, l'entrepôt qui a le plus de disponible (une ligne n'est pas répartie sur plusieurs entrepôts), fonction SQL `reserve_line()` qui refuse si `on_hand - reserved < quantité`, outbox `stock_reserved` par ligne. | 409 : commande `cancelled` (`insufficient_stock`), outbox `order_cancelled`, réponse **409** `INSUFFICIENT_STOCK`. Inventory injoignable : `cancelled` (`inventory_unavailable`), **503**. |
@@ -432,7 +445,7 @@ appelé (catalog, inventory, payments), réglages dans `services/orders/app/conf
 |---|---|
 | Timeout | connexion 0,5 s, lecture 2 s |
 | Retry | 2 nouvelles tentatives (3 au total), seulement si l'appel est déclaré idempotent ; attente exponentielle avec gigue (0,1 s, 0,2 s...) ; uniquement sur erreur réseau ou 5xx |
-| Disjoncteur | s'ouvre après 5 échecs consécutifs ; ouvert, il répond tout de suite **503** `DEPENDENCY_UNAVAILABLE` avec `Retry-After: 15` ; au bout de 15 s il passe en demi-ouvert (une requête d'essai), un succès le referme, un échec le rouvre |
+| Disjoncteur | s'ouvre après 5 échecs consécutifs ; ouvert, il répond tout de suite **503** `DEPENDENCY_UNAVAILABLE` avec `Retry-After: 15` ; après 15 s, la requête suivante le fait passer en demi-ouvert. En demi-ouvert, le nombre de requêtes d'essai **n'est pas limité** : toutes celles qui arrivent passent (dans la limite du bulkhead) jusqu'au premier résultat ; le premier succès le referme, le premier échec le rouvre (nouveau délai de 15 s) |
 | Bulkhead | 20 appels simultanés au plus par service appelé |
 | Métriques | `circuit_breaker_state{target}` (0 fermé, 1 demi-ouvert, 2 ouvert), `outbound_calls_total{target,outcome}` |
 
@@ -545,7 +558,7 @@ par `lake/jobs/staging.py`. Le schéma n'est pas validé à l'exécution.
 | `watchstore.orders.v1` | `order_created` | `order_id`, `customer_id`, `total_cents`, `lines[]` (product_id, quantity, unit_price_cents), `created_at` |
 | | `order_paid`, `order_payment_failed`, `order_cancelled` | `order_id`, `status`, `reason` |
 | `watchstore.inventory.v1` | `stock_reserved`, `stock_released`, `stock_shipped` (+ `quantity`), `stock_changed` (+ `reason`) | état complet de la ligne : `product_id`, `warehouse_id`, `on_hand`, `reserved`, `available`, `reorder_threshold`, `capacity_units` |
-| `watchstore.payments.v1` | `payment_captured`, `payment_refused` | `order_id`, `amount_cents`, `reason` |
+| `watchstore.payments.v1` | `payment_captured`, `payment_refused` | `order_id`, `amount_cents`, `reason`, `customer_id` et `card_fingerprint` quand ils sont fournis (boutique) |
 | `watchstore.clickstream.v1` | `product_view`, `add_to_cart`, `checkout_started` | `session_id`, `product_id`, `price_cents`, `quantity` (`source = web`) |
 
 Les événements de stock portent l'état complet de la ligne et la capacité de l'entrepôt : Flink n'a jamais
@@ -564,11 +577,11 @@ désactivée** : les topics sont déclarés dans `infra/kafka/topics.txt` et cr�
 |---|---|---|---|---|
 | `watchstore.clickstream.v1` | 6 | 7 j | générateur de trafic (`tools/traffic-generator/generate.py`, directement dans Kafka, clé = session) | Flink AbandonedCart (`flink-abandoned-cart`), lake raw |
 | `watchstore.orders.v1` | 3 | 30 j | Debezium (outbox orders : création, paiement, changements de statut) | lake raw uniquement (aucun job Flink) |
-| `watchstore.payments.v1` | 3 | 30 j | Debezium (outbox payments) | Flink KpiRealtime (`flink-kpi`), PaymentFailureSpike (`flink-payment-spike`), OrderPeak (`flink-order-peak`), lake raw, `compare_counts.py` |
+| `watchstore.payments.v1` | 3 | 30 j | Debezium (outbox payments) | Flink KpiRealtime (`flink-kpi`), PaymentFailureSpike (`flink-payment-spike`), OrderPeak (`flink-order-peak`), FraudDetection (`flink-fraud`), lake raw, `compare_counts.py` |
 | `watchstore.inventory.v1` | 3 | 30 j | Debezium (outbox inventory) | Flink LowStockAlert (`flink-low-stock`), WarehouseFill (`flink-warehouse-fill`), KpiRealtime (taux de rupture, `flink-kpi-stockout`), lake raw |
 | `watchstore.shipments.v1` | 3 | 30 j | Debezium (outbox orders, `aggregate_type = shipments` : `shipment_created` au passage à `shipped`) | lake raw → `fact_shipments` |
 | `watchstore.catalog.v1` | 1 | compacté | Debezium (change stream MongoDB) | lake raw |
-| `watchstore.alerts.v1` | 1 | 7 j | Flink (5 jobs d'alerte, sink transactionnel) | lake raw (archivage) ; le Dashboard lit les alertes dans PostgreSQL |
+| `watchstore.alerts.v1` | 1 | 7 j | Flink (6 jobs d'alerte, dont la fraude ; sink transactionnel) | lake raw (archivage) ; le Dashboard lit les alertes dans PostgreSQL |
 | `watchstore.audit.v1` | 1 | 30 j | Fluent Bit (logs `category=audit`) | service Logs (`logs-audit`), lake raw |
 | `watchstore.{clickstream,orders,payments,inventory}.v1.dlq` | 1 | 30 j | Flink (messages illisibles) | personne (à inspecter à la main) |
 
@@ -598,7 +611,7 @@ job). L'image `docker/images/flink/Dockerfile` compile le projet Maven et place 
 `flink-submit` exécute `docker/images/flink/submit-jobs.sh` : il attend le JobManager, puis soumet chaque
 classe de la variable `FLINK_JOBS` (`docker/compose/streaming.yaml`) avec `flink run -d`, sauf si un job du
 même nom tourne déjà (`watchstore-<nom>`, ex. `watchstore-kpi-realtime`). Ajouter un job : ajouter sa
-classe dans `FLINK_JOBS`. Interface : http://localhost:8084 (les 6 jobs doivent être `RUNNING`).
+classe dans `FLINK_JOBS`. Interface : http://localhost:8084 (les 7 jobs doivent être `RUNNING`).
 
 `flink-submit` tourne **en continu** et relance ce script toutes les 60 s : sans haute disponibilité, un JobManager
 redémarré (par exemple faute de mémoire) perd ses jobs, qui sont ainsi renvoyés automatiquement. Ils repartent des
@@ -625,7 +638,7 @@ offsets Kafka déjà validés.
 - **Alertes** (`Alert.java`) : identifiant **déterministe** (SHA-1 du type, du sujet et de l'événement ou de
   la fenêtre déclencheurs) ; `ON CONFLICT (alert_id) DO NOTHING` : un rejeu ne crée jamais de doublon.
 
-### Les 6 jobs
+### Les 7 jobs
 
 | Job (classe) | Lit | Calcul | Tolérance de retard | Checkpoint | Écrit |
 |---|---|---|---|---|---|
@@ -635,10 +648,14 @@ offsets Kafka déjà validés.
 | `AbandonedCartJob` | `clickstream.v1` | Fenêtre de **session** par `session_id`, 30 min d'inactivité : alerte `info` si un ajout au panier, pas de `checkout_started`, et un panier d'au moins 100 € (10 000 centimes) | 5 min | 30 s | `analytics.alerts` + `alerts.v1` |
 | `WarehouseFillJob` | `inventory.v1` | Par entrepôt : somme des `on_hand` (dernière valeur connue par produit) / capacité ; un minuteur en temps métier publie une mesure par minute ; alerte `warning` en passant au-dessus de 90 % | 2 min | 10 s | `analytics.warehouse_fill`, upsert sur `(warehouse_id, window_start)` ; alerte `warehouse_saturation` |
 | `OrderPeakJob` | `payments.v1` | `payment_captured` par minute ; alerte `warning` `order_peak` si les 5 dernières minutes ≥ 3 × la moyenne des 30 précédentes et ≥ 20 commandes | 2 min | 10 s | `analytics.alerts` + `alerts.v1` |
+| `FraudDetectionJob` | `payments.v1` (événements portant un `customer_id`) | Par client, fenêtre glissante de **10 min**, pas d'1 min : `fraud_repeated_refusals` (≥ 3 refus), `fraud_multiple_cards` (≥ 3 empreintes de carte), `fraud_order_burst` (≥ 6 tentatives), tous `critical` ; état par client : `fraud_abnormal_amount` (`warning`) si montant ≥ 4 000 € ou, après 3 paiements acceptés, > 5 × le panier moyen du client | 2 min | 5 s | `analytics.alerts` (`subject_id` = `customer_id`) + `alerts.v1` ; une alerte critique bloque le client à la caisse de la boutique pendant `FRAUD_BLOCK_MINUTES` (30) |
 
-Les seuils sont lisibles dans `streaming/alert_rules.yaml` et surchargeables par variables
-d'environnement (`ALERT_PAYMENT_MIN_FAILURES`, `ALERT_PAYMENT_MIN_RATIO`, `ALERT_CART_MIN_CENTS`,
-`ALERT_WAREHOUSE_PCT`).
+Les seuils sont des variables `ALERT_*` (`ALERT_PAYMENT_MIN_FAILURES`, `ALERT_PAYMENT_MIN_RATIO`,
+`ALERT_ORDER_PEAK_*`, `ALERT_CART_MIN_CENTS`, `ALERT_WAREHOUSE_PCT`, `ALERT_FRAUD_*`) : déclarées dans `.env.example`
+avec les défauts du code, passées aux trois conteneurs Flink par `x-flink-env` (`docker/compose/streaming.yaml`) et
+lues au chargement de chaque job (vide ou absente = défaut du code). Pour changer un seuil : modifier `.env` puis
+recréer les conteneurs Flink (`make up-stream`). `streaming/alert_rules.yaml` est la **référence documentaire** de ces
+défauts (non lu par le code).
 
 Remarques honnêtes :
 
@@ -693,6 +710,7 @@ et état). `make check-counts` compare ensuite le nombre de `payment_captured` d
 | `GET /v1/dashboard/orders-hourly?day_offset=0` | idem | `kpi_windows` | Une ligne par heure ayant des données (commandes, CA, échecs) ; `day_offset` de 0 (aujourd'hui) à 30 |
 | `GET /v1/dashboard/alerts?limit=50` | idem | `alerts` | Dernières alertes (200 au plus) |
 | `GET /v1/dashboard/alerts/stream` | idem | `alerts` | **Server-Sent Events** : interroge la table chaque seconde et envoie chaque nouvelle alerte (`event: alert`, `data: {...}`), plus un commentaire `keep-alive` |
+| `GET /v1/fraud/customers/{customer_id}` | admin, ou compte technique avec le scope `fraud:read` (`svc-web`, la boutique) | `alerts` (`fraud_*`, `subject_id` = client) | Alertes de fraude récentes du client et `blocked` (alerte critique de moins de `FRAUD_BLOCK_MINUTES`, 30 min) ; lu par `shop` avant chaque paiement |
 | `GET /v1/logistics/warehouses/fill-rate` | admin, analyst, logistics | `warehouse_fill` | Dernière mesure de chaque entrepôt (`fill_pct`, `status` `normal` ou `saturation_proche`) |
 | `GET /v1/platform/pipeline` | admin | Prometheus, Kafka Connect, Flink, `infra/cron/ofelia.ini` | Instantané de toute la chaîne pour l'écran Flux : débit et erreurs par service, messages et débit par topic Kafka, retard des groupes de consommateurs, état des connecteurs Debezium, jobs Flink (état, checkpoints), jobs du lake (planification, dernier succès, lignes). Les sources sont interrogées en parallèle ; une source muette est listée dans `unavailable` |
 | `GET /v1/platform/health` | admin | Prometheus | Pour chaque cible : `up` et la règle `service:error_ratio:5m` ; statut `ok` si la cible répond et a au plus 1 % d'erreurs 5xx sur 5 min, sinon `degraded`. **503** si Prometheus est absent (profil `obs` arrêté) |
@@ -751,15 +769,16 @@ par `minio-init` : `watchstore-lake` (tables), `watchstore-checkpoints` (Flink e
 | Zone | Chemin | Contenu | Écrit par |
 |---|---|---|---|
 | raw | `s3a://watchstore-lake/raw/kafka/<topic>/ingest_date=AAAA-MM-JJ` | message Kafka brut (clé, valeur, topic, partition, offset, horodatages) | `raw_ingest.py` (continu) |
-| staging | `.../staging/<orders|inventory|payments>/process_date=...` | enveloppe décodée, typée, dédoublonnée sur `event_id` | `staging.py` |
+| staging | `.../staging/<orders|inventory|payments|shipments>/process_date=...` | enveloppe décodée, typée, dédoublonnée sur `event_id` | `staging.py` |
 | quarantine | `.../quarantine/<entité>/` | lignes rejetées + liste des règles violées (`_violations`) + `rejected_at` | `staging.py` |
-| curated | `.../curated/fact_orders`, `fact_stock_snapshots`, `dim_warehouses`, `dim_products` | modèle propre | `curated.py`, `extract_reference.py` |
+| curated | `.../curated/fact_orders`, `fact_order_lines`, `fact_stock_snapshots`, `fact_shipments`, `dim_date`, `dim_warehouses`, `dim_products` | modèle propre | `curated.py`, `extract_reference.py` |
 | consumption | `.../consumption/warehouse_fill_rate`, `daily_sales` | tables prêtes à l'usage | `consumption.py` |
 
 ### Ingestion continue : `lake/jobs/raw_ingest.py`
 
 Tourne en permanence dans `lake-ingest`. Une requête Structured Streaming par topic (`orders`, `payments`,
-`inventory`, `shipments`, `clickstream`, `catalog`, `audit`), `read_committed`, déclenchement **toutes les
+`inventory`, `shipments`, `clickstream`, `catalog`, `audit`, `alerts`) lu sur `KAFKA_BOOTSTRAP` (défaut `kafka:9092`),
+`read_committed`, déclenchement **toutes les
 minutes**, écriture Delta en ajout seul, partitionnée par date d'ingestion, avec un checkpoint par topic
 (`s3a://watchstore-checkpoints/lake/raw/<topic>`) : écriture idempotente par micro-lot. La zone raw est la
 mémoire longue au-delà de la rétention Kafka.
@@ -785,7 +804,7 @@ guillemets simples.
 | 01:00 | `staging-shipments` | `staging.py shipments --date <hier>` |
 | 01:10 | `curated` | `curated.py --date <hier>` : `fact_orders`, `fact_order_lines`, `fact_shipments`, `fact_stock_snapshots`, `dim_date`, par `MERGE` idempotent |
 | 01:40 | `consumption` | `consumption.py --date <hier>` : `warehouse_fill_rate` et `daily_sales` |
-| 03:30 | `maintenance` | `maintenance.py` : `OPTIMIZE` puis `VACUUM` 168 h sur les tables raw et curated |
+| 03:30 | `maintenance` | `maintenance.py` : `OPTIMIZE` puis `VACUUM` 168 h sur toutes les tables Delta (raw des 8 topics, staging, quarantine, curated, consumption) |
 | 04:00 | `catalog-refresh` | `catalog_refresh.py` : écrit `docs/lake/out/catalog.html` |
 | 04:30 | `pg-outbox-purge` | `purge_outbox()` dans orders, inventory et payments (conteneur `postgres`) |
 
@@ -888,7 +907,7 @@ Profil `obs`.
 - **Prometheus** (`infra/prometheus/prometheus.yml`) : découverte par le socket Docker ; il collecte toutes
   les 5 s chaque conteneur du projet `watchstore` qui porte le label `prometheus.scrape=true`, sur le port
   `prometheus.port` (8000 par défaut) et le chemin `prometheus.path` (`/metrics` par défaut). Les labels
-  `service` et `language` viennent des labels Docker. Cibles : les 7 services, Traefik (8082), Fluent Bit
+  `service` et `language` viennent des labels Docker. Cibles : les 8 services (dont `shop`), Traefik (8082), Fluent Bit
   (2020), Flink JobManager et TaskManager (9249), Pushgateway (9091), kafka-exporter (9308). Un nouveau
   service est surveillé sans toucher à cette configuration.
 - **Règles** (`infra/prometheus/rules.yml`) : enregistrement `service:error_ratio:5m` (lu par
@@ -896,11 +915,12 @@ Profil `obs`.
   (> 1 000 messages). Aucun Alertmanager n'est configuré : les alertes se lisent dans l'interface Prometheus
   (http://localhost:9090/alerts).
 - **Pushgateway** : métriques des jobs batch du lake (ils ne vivent pas assez longtemps pour être collectés).
-- **Traces** : les services Python exportent leurs traces en OTLP vers `otel-collector:4317`
-  (instrumentation FastAPI, httpx et asyncpg) ; Traefik aussi. Le collecteur (`infra/otel/collector.yml`)
-  les envoie à **Jaeger** (http://localhost:16686). Le `trace_id` est dans chaque log et dans chaque
-  enveloppe d'événement. Le catalogue PHP n'embarque que l'API OpenTelemetry, sans exportateur : il
-  n'envoie pas de traces.
+- **Traces** : les services Python exportent leurs traces en OTLP/gRPC vers `otel-collector:4317`
+  (instrumentation FastAPI, httpx et asyncpg) ; Traefik aussi. Le catalogue PHP exporte les siennes en
+  **OTLP/HTTP** vers `http://otel-collector:4318/v1/traces` (`services/catalog/src/Infra/Tracing.php`, envoi par lots ;
+  l'adresse gRPC d'`OTLP_ENDPOINT` est convertie en adresse HTTP). Le collecteur (`infra/otel/collector.yml`, entrées
+  4317 et 4318) les envoie à **Jaeger** (http://localhost:16686). Le `trace_id` est dans chaque log et dans chaque
+  enveloppe d'événement.
 - **Grafana** (http://localhost:3000, `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`) : sources Prometheus,
   Loki, Jaeger et PostgreSQL (`analytics`, rôle en lecture seule `backup_ro`) déclarées automatiquement ;
   tableaux « Santé des services » et « Indicateurs par rôle » (dossier WatchStore,
@@ -949,7 +969,7 @@ Un autre programme utilise déjà le port. Changez la variable `*_PORT` correspo
 
 Dans l'ordre :
 
-1. Flink tourne-t-il ? http://localhost:8084 : les 6 jobs doivent être `RUNNING`. Sinon :
+1. Flink tourne-t-il ? http://localhost:8084 : les 7 jobs doivent être `RUNNING`. Sinon :
    `make logs s=flink-submit` et `make logs s=flink-taskmanager`.
 2. Debezium publie-t-il ?
    `docker compose exec kafka-connect curl -s localhost:8083/connectors?expand=status` : les deux

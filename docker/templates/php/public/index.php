@@ -5,7 +5,8 @@
 // substitués ; servi par FrankenPHP (image docker/images/php, port 8000).
 // Entrées : toute requête HTTP ; SERVICE_NAME lu dans l'environnement (posé par le compose.yaml du service).
 // Sorties : une ligne de log JSON (category access) par requête sur la sortie standard ;
-//   GET /healthz -> {"status": "ok", "service": ...} ; GET /metrics -> jauge watchstore_up (format Prometheus) ;
+//   GET /healthz -> {"status": "ok", "service": ...} ; GET /metrics -> jauge watchstore_up sans label (format
+//   Prometheus : le label service est ajouté par Prometheus à la collecte, comme pour HttpMetrics du catalogue) ;
 //   tout autre chemin -> 404 {code: NOT_FOUND, message, trace_id}.
 // Aucune authentification ici : le jeton est vérifié en amont par Traefik (ForwardAuth vers Auth).
 declare(strict_types=1);
@@ -20,7 +21,8 @@ if ($path === '/healthz') {
     echo json_encode(['status' => 'ok', 'service' => $service]);
 } elseif ($path === '/metrics') {
     header('Content-Type: text/plain; version=0.0.4');
-    echo "# HELP watchstore_up Service démarré\n# TYPE watchstore_up gauge\nwatchstore_up{service=\"$service\"} 1\n";
+    // Pas de label service : Prometheus l'ajoute (sinon il renommerait le nôtre en exported_service).
+    echo "# HELP watchstore_up Service démarré\n# TYPE watchstore_up gauge\nwatchstore_up 1\n";
 } else {
     http_response_code(404);
     header('Content-Type: application/json');

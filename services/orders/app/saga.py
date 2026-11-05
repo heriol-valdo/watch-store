@@ -9,8 +9,10 @@ en rejouant les MÊMES étapes idempotentes (mêmes Idempotency-Key) puis finali
 Idempotence de POST /v1/orders : la réponse finale (code + corps) est figée avec le dernier changement de statut.
 
 Entrées : Idempotency-Key + CreateOrderRequest (main.py) ; trois ResilientClient (catalog, inventory, payments).
-Sorties : SagaResult (code HTTP 201, 202 ou 402 + corps) ou ApiError (409, 422, 503) ; transitions de statut
-  écrites par repository.py (outbox order_* dans la même transaction).
+Sorties : SagaResult (code HTTP 201, 202 ou 402 + corps) ou ApiError (409, 422, 502, 503) ; transitions de statut
+  écrites par repository.py (outbox order_* dans la même transaction). Un 4xx inattendu d'Inventory (autre que 409)
+  ou de Payments (autre que 402) donne 502 UNEXPECTED_RESPONSE figé : commande cancelled
+  (inventory_unexpected_response) ou payment_failed après libération de la réservation (payment_unexpected_response).
 Appels : POST /v1/catalog/graphql (productsByIds), POST /v1/reservations (Idempotency-Key resa-<order_id>),
   POST /v1/payments (Idempotency-Key pay-<order_id> ; corps order_id, amount_cents, customer_id et le bloc payment
   sans ses champs vides : method, card_last4, card_fingerprint, stripe_payment_method), POST /v1/reservations/{id}/confirm
@@ -74,6 +76,10 @@ class OrderSaga:
             err = ApiError(409, "INSUFFICIENT_STOCK", "Stock insuffisant pour au moins une montre")
             await self._finish(oid, "cancelled", "insufficient_stock", "order_cancelled", 409, error=_error(err.code, err.message))
             raise err
+        if r.status_code not in (200, 201):                                     # 4xx inattendu (scope, validation...) : rien n'est réservé
+            err = _unexpected("inventory", r.status_code)
+            await self._finish(oid, "cancelled", "inventory_unexpected_response", "order_cancelled", 502, error=_error(err.code, err.message))
+            raise err
         reservation_id = UUID(r.json()["reservation_id"])
 
         try:                                                                    # étape 4
@@ -87,6 +93,10 @@ class OrderSaga:
         if p.status_code == 402:                                                # étape 5b
             body = await self._compensate(oid, reservation_id, p.json().get("refusal_reason", "refused"), 402)
             return await self._result(oid, idem_key, request_hash, 402, body)
+        if p.status_code not in (200, 201):                                     # 4xx inattendu : rien n'est débité, on compense
+            err = _unexpected("payments", p.status_code)
+            await self._compensate(oid, reservation_id, "payment_unexpected_response", 502, error=_error(err.code, err.message))
+            raise err
 
         payment_id = UUID(p.json()["payment_id"])
         try:                                                                    # étape 5a
@@ -226,6 +236,11 @@ class OrderSaga:
 def _raise_in_progress():
     raise ApiError(409, "IDEMPOTENCY_IN_PROGRESS", "Une requête avec cette Idempotency-Key est en cours de traitement, réessayer plus tard",
                    headers={"Retry-After": "2"})
+
+
+def _unexpected(target: str, status_code: int) -> ApiError:
+    """4xx autre que ceux prévus par la Saga (403 de scope, 404, 422 de validation...) : erreur propre, jamais une 500."""
+    return ApiError(502, "UNEXPECTED_RESPONSE", f"Réponse inattendue {status_code} de {target} : commande abandonnée, rien n'a été débité")
 
 
 def _expect(resp, *codes):

@@ -4,6 +4,8 @@
 # Image : docker/images/python (commune à tous les services Python), code copié depuis services/auth/app.
 # Dépend de : PostgreSQL (schéma auth, rôle svc_auth), Redis (compteur de tentatives), Fluent Bit (pilote de logs).
 # Seul conteneur à monter la clé PRIVÉE secrets/jwt_private.pem ; tous les autres ne montent que la clé publique.
+# FORWARDED_ALLOW_IPS : lu par uvicorn (lancé avec --proxy-headers par l'image) ; sans lui, request.client.host serait
+# l'IP de Traefik et la limite de connexion porterait sur « email + IP de Traefik » au lieu de l'IP du client.
 # Les données de démonstration sont créées par le conteneur seed-auth (docker/compose/tools.yaml), même image.
 x-logging: &logging
   driver: fluentd
@@ -40,6 +42,9 @@ services:
       SVC_ORDERS_API_KEY: ${SVC_ORDERS_API_KEY}
       SVC_CATALOG_API_KEY: ${SVC_CATALOG_API_KEY}
       SVC_WEB_API_KEY: ${SVC_WEB_API_KEY}
+      # uvicorn fait confiance à X-Forwarded-For quel que soit l'émetteur : auth n'a aucun port publié (seuls Traefik et
+      # les conteneurs du réseau l'atteignent) et Traefik, sans forwardedHeaders.trustedIPs, remplace l'en-tête du client.
+      FORWARDED_ALLOW_IPS: "*"
     volumes:
       - ./secrets/jwt_public.pem:/run/secrets/jwt_public.pem:ro
       - ./secrets/jwt_private.pem:/run/secrets/jwt_private.pem:ro   # seul Auth possède la clé privée

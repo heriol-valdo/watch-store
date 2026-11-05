@@ -15,6 +15,12 @@ Planning (`infra/cron/ofelia.ini`, heure locale) : extract_reference 00:30, stag
 inventory 00:50, payments 00:55, shipments 01:00, curated 01:10, consumption 01:40, maintenance 03:30,
 catalog_refresh 04:00 (page `docs/lake/out/catalog.html`).
 
+Maintenance (`lake/jobs/maintenance.py`, 03:30) : `OPTIMIZE` puis `VACUUM` 168 h sur **toutes** les tables Delta des
+cinq zones (raw des 8 topics de `raw_ingest.py`, dont catalog, audit et alerts ; staging et quarantine des 4 entités,
+plus quarantine/dim_products ; les 7 tables curated ; les 2 tables consumption). Le time travel est donc possible
+sur 7 jours dans chaque zone. `lake/tests/test_maintenance.py` vérifie que chaque table de `lake/conf/catalog.yaml`
+est couverte.
+
 Pas encore fait : ventes par marque (jointure fact_order_lines x dim_products) et bilan Black Friday en
 zone consumption, job de rejeu de la quarantaine.
 

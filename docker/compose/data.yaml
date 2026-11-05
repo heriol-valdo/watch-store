@@ -1,6 +1,7 @@
 # Stockage partagé : PostgreSQL, MongoDB, Redis, MinIO. Toujours démarré (aucun profil).
 # Inclus par compose.yaml (racine). Variables : .env (versions, ports *_PORT, mots de passe *_PWD).
-# Services : postgres (wal_level=logical pour Debezium, un schéma + rôle svc_<nom> par service via infra/postgres/),
+# Services : postgres (wal_level=logical pour Debezium, un schéma + rôle svc_<nom> par service via infra/postgres/ :
+#   chaque nom de PG_SERVICE_SCHEMAS exige son <NOM>_DB_PWD dans l'environnement, voir le repère new-service-pg-env),
 #   mongo (replica set rs0 initialisé par le healthcheck, change stream pour Debezium, seed dans infra/mongo/seed),
 #   redis (volatil : limite de tentatives de connexion d'Auth, jeton de service et disjoncteur du Catalogue PHP), minio (fork « Silo »,
 #   API S3 : lake Delta, checkpoints Flink, sauvegardes), minio-init (buckets MINIO_BUCKETS puis s'arrête),
@@ -31,6 +32,8 @@ services:
       AUTH_DB_PWD: ${AUTH_DB_PWD}
       ANALYTICS_DB_PWD: ${ANALYTICS_DB_PWD}
       LOGS_DB_PWD: ${LOGS_DB_PWD}
+      SHOP_DB_PWD: ${SHOP_DB_PWD}
+      # new-service-pg-env: un <NOM>_DB_PWD par nom de PG_SERVICE_SCHEMAS (lu par l'init) ; scripts/new-service.sh insère au-dessus
       BACKUP_DB_PWD: ${BACKUP_DB_PWD}
       CDC_DB_PWD: ${CDC_DB_PWD}
     volumes:

@@ -115,7 +115,7 @@ const [list] = createResource(() => api.wishlist());
 
 - Garder les bornes alignées avec shop : 10 exemplaires par ligne, 20 lignes, `product_id` au format `WS-000000`.
 - `tsconfig.json` active `noUncheckedIndexedAccess` : un accès `tableau[i]` est `T | undefined` (d'où les `!`).
-- Un nouveau domaine tiers (script, image, police) doit être ajouté à la CSP de `docker/images/storefront/nginx.conf`,
+- Un nouveau domaine tiers (script, image, police) doit être ajouté à la CSP de `docker/images/storefront/default.conf.template`,
   sinon le navigateur le bloque.
 - Logs : erreurs JavaScript dans la console du navigateur ; erreurs d'API dans `make logs s=shop`.
 

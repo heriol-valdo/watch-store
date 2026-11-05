@@ -1,7 +1,8 @@
 """GET /v1/payments/{id} et GET /v1/payments?order_id= : sans base (pool remplacé par un double).
 
 Entrées : TestClient FastAPI sur app.main ; principal injecté par dependency_overrides (svc-orders, scope payments:charge).
-Vérifie : lecture d'un paiement sans card_last4 ni idem_key, 404 NOT_FOUND, 422 sur identifiant invalide, liste des
+La ligne factice PAYMENT a les colonnes de PAYMENT_COLS (provider compris).
+Vérifie : lecture d'un paiement avec provider, sans card_last4 ni idem_key, 404 NOT_FOUND, 422 sur identifiant invalide, liste des
 paiements d'une commande, 403 pour le rôle analyst et pour un compte technique sans scope.
 """
 import os
@@ -15,7 +16,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from watchstore_common.security import Principal, current_principal  # noqa: E402
 
 PAYMENT = {"payment_id": uuid4(), "order_id": uuid4(), "amount_cents": 129000, "currency": "EUR", "method": "card",
-           "status": "captured", "refusal_reason": None, "created_at": datetime(2026, 10, 29, tzinfo=UTC)}
+           "status": "captured", "refusal_reason": None, "provider": "simulation", "created_at": datetime(2026, 10, 29, tzinfo=UTC)}
 
 
 class Pool:
@@ -45,6 +46,7 @@ def test_lire_un_paiement(client):
     r = c.get(f"/v1/payments/{PAYMENT['payment_id']}")
     assert r.status_code == 200
     assert r.json()["status"] == "captured" and r.json()["payment_id"] == str(PAYMENT["payment_id"])
+    assert r.json()["provider"] == "simulation"
     assert "card_last4" not in r.json() and "idem_key" not in r.json()
 
 

@@ -19,7 +19,7 @@ flowchart LR
   MK["Makefile<br/>chaos-stock, chaos-flink"] --> S1["stop_service.sh"]
   MK --> S2["kill_flink_taskmanager.sh"]
   S1 -->|"docker compose stop / start"| INV["inventory"]
-  S2 -->|"docker compose kill -s SIGKILL / start"| TM["flink-taskmanager"]
+  S2 -->|"docker compose --profile stream kill -s SIGKILL / start"| TM["flink-taskmanager"]
   ORD["orders (Saga)"] -->|"HTTP réservations"| INV
   ORD -.->|"circuit_breaker_state"| PROM["Prometheus / Grafana"]
   TM -->|"checkpoints"| MINIO[("MinIO<br/>watchstore-checkpoints")]
@@ -42,7 +42,7 @@ tools/chaos/
 | Fichier | Rôle |
 |---|---|
 | `stop_service.sh` | `stop_service.sh <service> [secondes]` : `docker compose stop`, pause (60 s par défaut), `docker compose start`. Générique : fonctionne pour n'importe quel service. **Point d'entrée** de `make chaos-stock`. |
-| `kill_flink_taskmanager.sh` | `docker compose kill -s SIGKILL flink-taskmanager`, pause de 10 s, `docker compose start flink-taskmanager`. **Point d'entrée** de `make chaos-flink`. |
+| `kill_flink_taskmanager.sh` | `docker compose --profile stream kill -s SIGKILL flink-taskmanager`, pause de 10 s, `docker compose --profile stream start flink-taskmanager`. **Point d'entrée** de `make chaos-flink`. |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -132,8 +132,8 @@ positif juste après la reprise se résorbe quand le trafic continue.
 - **Checkpoints** : `FLINK_PROPERTIES` dans `docker/compose/streaming.yaml`, intervalle par job dans `streaming/`.
 - Logs : `make logs s=orders` (réponses 503 `DEPENDENCY_UNAVAILABLE`, message « inventory indisponible (circuit ouvert) »),
   `make logs s=flink-jobmanager`, `make logs s=flink-taskmanager` ; ou Grafana > Explore > Loki, `{service="orders"}`.
-- Piège : `flink-taskmanager` est dans le profil `stream` ; si `docker compose kill` répond « no such service »,
-  relancer avec `docker compose --profile stream ...` (le script n'ajoute pas le profil).
+- `flink-taskmanager` est dans le profil `stream` : `kill_flink_taskmanager.sh` passe `--profile stream` à
+  `docker compose kill` et `start` (sans lui, Compose répond « no such service »).
 - Piège : sans trafic, ni le disjoncteur ni la reprise de Flink ne sont visibles.
 
 ---

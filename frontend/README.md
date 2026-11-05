@@ -9,9 +9,9 @@ système, bascule mémorisée dans le navigateur).
 > SolidJS, servi sur son propre port (`STOREFRONT_PORT`, 8090 par défaut) et relié au service `shop`. La console
 > (ce dossier) reste servie par la gateway (`GATEWAY_PORT`) et ne partage aucun code avec la boutique.
 
-> L'ADR-017 et la description de `package.json` parlent d'un « front à cinq onglets » (Vue d'ensemble, Commandes, Catalogue,
-> Logistique, Observabilité). Le code en compte aujourd'hui **huit** : s'y ajoutent Flux & orchestration, Outils
-> et Comptes & accès (réservés à `admin`).
+> La console compte **huit** onglets : les cinq de l'ADR-017 (Vue d'ensemble, Commandes, Catalogue, Logistique,
+> Observabilité) plus Flux & orchestration, Outils et Comptes & accès (réservés à `admin`) ; l'ADR-017 porte une
+> note d'évolution en ce sens.
 
 ## 1. Présentation et rôle
 
@@ -107,7 +107,7 @@ frontend/
 | `package.json` | Scripts `gen:api`, `dev`, `build`, `preview`, `test`, `lint` ; dépendances `solid-js`, `@solidjs/router`, `openapi-fetch` ; outils `vite`, `vite-plugin-solid`, `typescript`, `openapi-typescript`, `vitest`. **Config.** |
 | `package-lock.json` | Arbre de dépendances figé, utilisé par `npm ci` (CI et image). |
 | `tsconfig.json` | `strict`, `noUncheckedIndexedAccess`, `jsx: preserve` + `jsxImportSource: solid-js`, `moduleResolution: bundler`, `include: ["src"]`. **Config.** |
-| `vite.config.ts` | Plugin Solid, serveur de dev port 5173 avec proxy `/v1` → `http://localhost:8080`, build `es2022`. **Config.** |
+| `vite.config.ts` | Plugin Solid, serveur de dev port 5173 avec proxy `/v1` → `http://localhost:8080`, build `es2022`, tests Vitest en environnement `node`. **Config.** |
 | `.gitignore` | Exclut les types générés, `node_modules/`, `dist/`. |
 | [`public/`](public/README.md) | Fichiers statiques copiés sans transformation à la racine de `dist/` : `favicon.svg`. |
 | [`scripts/`](scripts/README.md) | `gen-api.mjs` : génération des types depuis les contrats. |
@@ -268,7 +268,7 @@ sequenceDiagram
 ### Avec toute la pile (recommandé)
 
 ```bash
-make up                      # socle : bases, gateway, 7 services, front (image construite au premier lancement)
+make up                      # socle : bases, gateway, 8 services (dont shop), front (image construite au premier lancement)
 make up-stream               # + Kafka, Debezium, Flink : sans lui, ni KPI, ni alertes, ni audit
 # puis http://localhost:8080 (GATEWAY_PORT)
 make restart s=frontend      # reconstruit l'image et relance après une modification du front
@@ -289,6 +289,7 @@ npm run dev        # http://localhost:5173, appels /v1 relayés vers la gateway 
 npm run build      # génère les types, vérifie avec tsc, construit
 npm run lint       # tsc --noEmit seul (après gen:api)
 npm run preview    # sert dist/ localement
+npm test           # tests Vitest (src/lib/format.test.ts)
 ```
 
 La pile Docker doit tourner (`make up`) pour que le proxy `/v1` réponde. En dev, `/tools.json` n'est pas servi
@@ -396,12 +397,12 @@ Quel fichier ouvrir pour… :
 - **Changer le logo** : modifier le dessin à la fois dans `Logo` (`Brand.tsx`) et dans `public/favicon.svg`.
 - **Nouvelle couleur** : l'ajouter dans les **trois** blocs de variables de `styles.css` (clair, sombre système,
   sombre forcé), sinon un des thèmes l'ignore.
-- **Pièges** : le décodage du JWT côté front ne vérifie rien (affichage seulement) ; `npm run test` (Vitest) ne
-  trouve aucun fichier de test aujourd'hui ; les comptes « du jour » de `lib/todo.ts` sont plafonnés à 100
-  (`limit=100`) ; un menu ou un thème « bloqué » se réinitialise en vidant les clés `watchstore.*` du `localStorage` ;
-  légendes écrites à la main en retard sur `streaming/jobs` : `FLINK_READS` (`Flow.tsx`) n'a pas d'entrée pour
-  `order-peak` ni `fraud-detection`, le texte de `Tools.tsx` parle de « 5 jobs » (7 dans le code), `ALERT_TYPE` n'a
-  pas de libellé pour `order_peak` (le code brut s'affiche).
+- **Pièges** : le décodage du JWT côté front ne vérifie rien (affichage seulement) ; les comptes « du jour » de
+  `lib/todo.ts` lisent au plus 100 commandes (maximum du contrat, sans total) et s'affichent « 100+ » quand
+  l'API indique une page suivante (`next_cursor`) ; un menu ou un thème « bloqué » se réinitialise en vidant les
+  clés `watchstore.*` du `localStorage` ; légendes écrites à la main à tenir à jour avec `streaming/jobs` et
+  `services/` : `FLINK_READS` et `API_SERVICES` (`Flow.tsx`), texte Flink de `Tools.tsx`, `ALERT_TYPE` (`lib/format.ts`,
+  vérifié par `format.test.ts`).
 
 ---
 Liens : [README racine](../README.md) · [public/](public/README.md) · [scripts/](scripts/README.md) · [src/](src/README.md) ·

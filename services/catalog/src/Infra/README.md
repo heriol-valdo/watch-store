@@ -12,7 +12,7 @@ Infrastructure propre au service catalog, sans règle métier :
 
 ```mermaid
 flowchart LR
-  GC["Controller/GraphQLController"] -->|"get()"| ST["ServiceToken"]
+  GC["Controller/GraphQLController"] -.->|"get() à la demande"| ST["ServiceToken"]
   ST -->|"GET/SETEX svc-token:catalog"| R[("Redis")]
   ST -->|"POST /v1/auth/token"| AUTH["auth :8000"]
   CFG["config/services.yaml (factory)"] --> TR["Tracing"]
@@ -52,8 +52,10 @@ Infra/
 
 ## 5. Flux de données et interactions
 
-1. Requête GraphQL → `ServiceToken::get()` → Redis (succès) ou Auth puis Redis.
-2. Le jeton part dans `service_headers`, utilisé par `ResilientClient` vers Inventory et Orders.
+1. Un résolveur qui doit appeler Inventory ou Orders appelle `service_headers` du contexte →
+   `ServiceToken::get()` → Redis (succès) ou Auth puis Redis (une fois au plus par requête).
+2. Le jeton part dans l'en-tête `Authorization` des appels `ResilientClient` vers Inventory et Orders ;
+   un échec (Auth ou Redis injoignable) devient l'erreur GraphQL `DEPENDENCY_UNAVAILABLE`.
 3. Fin de requête → `HttpMetrics::observe()` → Redis ; Prometheus lit `/metrics` toutes les 5 s.
 4. Spans → `BatchSpanProcessor` → `forceFlush()` en fin de requête → collecteur → Jaeger.
 
@@ -92,10 +94,10 @@ docker compose exec redis redis-cli DEL svc-token:catalog
 ## 8. Guide de navigation et de maintenance
 
 - Si Redis requiert un mot de passe un jour, la connexion se règle dans `config/services.yaml` (service `Redis`).
-- Piège : une clé `SVC_CATALOG_API_KEY` erronée donne une erreur 500 à **toutes** les requêtes GraphQL
-  (le jeton est demandé avant l'exécution) ; voir `make logs s=auth` (`service_token_refused`).
+- Une clé `SVC_CATALOG_API_KEY` erronée fait échouer en `DEPENDENCY_UNAVAILABLE` les champs qui appellent
+  Inventory ou Orders (`stock`, `totalAvailable`, `createProduct`, `deleteProduct`) ; voir `make logs s=auth`
+  (`service_token_refused`).
 - Piège : écrire le label `service` dans `HttpMetrics` le ferait renommer `exported_service` par Prometheus.
-- Le code de `Tracing` contredit `docs/FLUX.md` (section 14), qui indique que le catalogue n'envoie pas de
-  traces : le code, lui, exporte en OTLP/HTTP.
+- `Tracing` exporte les traces du catalogue en OTLP/HTTP vers le collecteur (Jaeger, service `catalog`).
 
 Liens : [README parent](../README.md) · [README du service](../../README.md)

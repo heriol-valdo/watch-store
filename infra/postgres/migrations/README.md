@@ -27,7 +27,9 @@ flowchart LR
 infra/postgres/migrations/
 ├── 2026-10-29_maintenance.sql
 ├── 2026-10-29_orders_idempotency.sql
-└── 2026-11-03_shop_fraude.sql
+├── 2026-11-03_shop_fraude.sql
+├── 2026-11-05_backup_ro_audit.sql
+└── 2026-11-05_inventory_stock_version.sql
 ```
 
 | Fichier | Équivalent pour une base neuve | Effet |
@@ -35,11 +37,13 @@ infra/postgres/migrations/
 | `2026-10-29_maintenance.sql` | `sql/10_maintenance.sql` + droits sur les séquences de `init/00_roles_and_schemas.sh` | crée ou remplace `orders.create_future_partitions` et les trois `purge_outbox` ; `GRANT SELECT ON ALL SEQUENCES` des schémas orders, inventory, payments, auth à `backup_ro` (sinon `pg_dump` échoue) |
 | `2026-10-29_orders_idempotency.sql` | colonne et index de `sql/01_orders.sql` | `idempotency_keys.response_body jsonb`, index `idx_idem_order` ; fige le corps des réponses des commandes déjà finalisées (forme de `repository.load_order`) ou un corps d'erreur générique (409 / 503) |
 | `2026-11-03_shop_fraude.sql` | colonnes de `sql/03_payments.sql`, contrainte et index de `sql/05_analytics.sql`, tout `sql/11_shop.sql` | `payments.payments` : `customer_id`, `card_fingerprint`, `provider` (défaut `simulation`), `provider_ref`, index `idx_payments_customer` ; `analytics.alerts` : contrainte `alerts_alert_type_check` supprimée puis recréée avec les quatre `fraud_*`, index `idx_alerts_subject` ; schéma `shop` : `accounts`, `sessions`, `idx_sessions_expiry`. **Prérequis** : `make db-add-schema NAME=shop` (rôle `svc_shop`, `SHOP_DB_PWD` dans `.env`) |
+| `2026-11-05_backup_ro_audit.sql` | droit de `sql/09_audit.sql` | `GRANT SELECT ON SEQUENCE audit.events_id_seq TO backup_ro` : `make backup-check` sauvegarde le schéma `audit` sans erreur de droits sur une base existante |
+| `2026-11-05_inventory_stock_version.sql` | vue `stock_available` de `sql/02_inventory.sql` | `CREATE OR REPLACE VIEW inventory.stock_available` avec la colonne `version` en dernière position (droits conservés) : `GET /v1/inventory/{id}` et `/low-stock` renvoient `version`, comme le schéma `StockLevel` du contrat |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 - Convention de nommage : `AAAA-MM-JJ_<sujet>.sql` ; l'ordre chronologique est l'ordre d'application.
-- Idempotence : `CREATE OR REPLACE FUNCTION`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`,
+- Idempotence : `CREATE OR REPLACE FUNCTION`, `CREATE OR REPLACE VIEW` (colonnes ajoutées seulement en fin de liste), `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`,
   `CREATE TABLE IF NOT EXISTS`, `DROP CONSTRAINT IF EXISTS` puis `ADD CONSTRAINT`, `UPDATE` limités aux lignes où
   `response_body IS NULL`.
 - Propriété : `SET ROLE svc_<nom>` avant de créer, pour que les objets appartiennent au service comme à l'init.
@@ -51,7 +55,7 @@ Entrée : la base en place. Sorties : fonctions appelées par `infra/cron/ofelia
 `services/orders/app/repository.py` (rejeu d'un `POST /v1/orders` avec la même clé d'idempotence), droits utilisés
 par `tools/backup/backup_restore.sh` ; colonnes écrites par `services/payments` (`INSERT` de `customer_id`,
 `card_fingerprint`, `provider`, `provider_ref`), types d'alerte acceptés pour `FraudDetectionJob`, tables du
-service `shop`.
+service `shop` ; colonne `version` de la vue lue par `services/inventory` (`SELECT * FROM stock_available`).
 
 ## 6. Démarrage et exécution
 
@@ -63,6 +67,10 @@ docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USE
 make db-add-schema NAME=shop       # une seule fois : rôle svc_shop et schéma shop
 docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < infra/postgres/migrations/2026-11-03_shop_fraude.sql
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < infra/postgres/migrations/2026-11-05_backup_ro_audit.sql
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < infra/postgres/migrations/2026-11-05_inventory_stock_version.sql
 ```
 
 Prérequis : conteneur `postgres` démarré. Inutile après un `make reset` (la base neuve a déjà tout). Appliquer
@@ -84,6 +92,9 @@ docker compose exec postgres psql -U postgres -d watchstore -c '\df orders.*'
 docker compose exec postgres psql -U postgres -d watchstore -c '\d payments.payments' -c '\dt shop.*'
 # ... customer_id | uuid ... provider | text | not null default 'simulation'::text ...
 # shop | accounts | table | svc_shop   /   shop | sessions | table | svc_shop
+
+# Vérifier la vue du stock (dernière colonne : version)
+docker compose exec postgres psql -U postgres -d watchstore -c '\d inventory.stock_available'
 ```
 
 ## 8. Guide de navigation et de maintenance

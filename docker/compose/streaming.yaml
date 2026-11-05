@@ -6,6 +6,8 @@
 #   flink-submit soumet toutes les 60 s les classes de FLINK_JOBS absentes (docker/images/flink/submit-jobs.sh).
 # Sorties Flink : PostgreSQL schéma analytics (rôle svc_analytics), Kafka watchstore.alerts.v1 et *.dlq,
 #   checkpoints s3://watchstore-checkpoints (MinIO). Dépend de postgres, mongo et minio-init (data.yaml).
+# Seuils d'alerte : variables ALERT_* de .env passées aux trois conteneurs Flink par x-flink-env ; leurs défauts
+#   (code = .env.example) sont documentés dans streaming/alert_rules.yaml.
 # Secrets : secrets/connect.properties (généré par make init) monté dans kafka-connect.
 x-logging: &logging
   driver: fluentd
@@ -24,6 +26,22 @@ x-flink-env: &flink-env
     com.watchstore.streaming.jobs.OrderPeakJob
     com.watchstore.streaming.jobs.FraudDetectionJob
   ANALYTICS_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=analytics
+  # Seuils des alertes (Pipelines.env, lus au chargement des classes de jobs : client flink-submit et taskmanager).
+  # Valeurs dans .env (défauts de .env.example = défauts du code = streaming/alert_rules.yaml) ; vide = défaut du code.
+  ALERT_PAYMENT_MIN_FAILURES: ${ALERT_PAYMENT_MIN_FAILURES:-}
+  ALERT_PAYMENT_MIN_RATIO: ${ALERT_PAYMENT_MIN_RATIO:-}
+  ALERT_ORDER_PEAK_WINDOW_MIN: ${ALERT_ORDER_PEAK_WINDOW_MIN:-}
+  ALERT_ORDER_PEAK_BASELINE_MIN: ${ALERT_ORDER_PEAK_BASELINE_MIN:-}
+  ALERT_ORDER_PEAK_FACTOR: ${ALERT_ORDER_PEAK_FACTOR:-}
+  ALERT_ORDER_PEAK_MIN_ORDERS: ${ALERT_ORDER_PEAK_MIN_ORDERS:-}
+  ALERT_CART_MIN_CENTS: ${ALERT_CART_MIN_CENTS:-}
+  ALERT_WAREHOUSE_PCT: ${ALERT_WAREHOUSE_PCT:-}
+  ALERT_FRAUD_WINDOW_MIN: ${ALERT_FRAUD_WINDOW_MIN:-}
+  ALERT_FRAUD_MAX_REFUSALS: ${ALERT_FRAUD_MAX_REFUSALS:-}
+  ALERT_FRAUD_MAX_CARDS: ${ALERT_FRAUD_MAX_CARDS:-}
+  ALERT_FRAUD_MAX_ATTEMPTS: ${ALERT_FRAUD_MAX_ATTEMPTS:-}
+  ALERT_FRAUD_AMOUNT_CEILING_CENTS: ${ALERT_FRAUD_AMOUNT_CEILING_CENTS:-}
+  ALERT_FRAUD_AMOUNT_FACTOR: ${ALERT_FRAUD_AMOUNT_FACTOR:-}
   FLINK_PROPERTIES: |
     jobmanager.rpc.address: flink-jobmanager
     taskmanager.numberOfTaskSlots: 8
