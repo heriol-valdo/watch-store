@@ -1,3 +1,13 @@
+/*
+ * Fiche produit (route /montre/:id).
+ * Appels : api.product(id) -> GET /api/products/{id} (shop : productsByIds GraphQL, 404 si inactif, plus
+ *   available = somme du stock disponible des entrepôts lue à Inventory) ; api.products({ category }) pour
+ *   « Vous aimerez aussi » (4 montres de la même catégorie).
+ * Affiche : galerie (vues main et dial, WatchArt), prix et remise, disponibilité (rupture, « plus que n » si ≤ 3, en stock),
+ *   choix de quantité (1 à min(10, stock)), ajout au panier (store.add), accordéons description / caractéristiques
+ *   (format.ts attrList) / livraison / entretien.
+ * Le stock affiché est indicatif : la réservation réelle est faite par la Saga au paiement (409 INSUFFICIENT_STOCK sinon).
+ */
 import { A, useParams } from "@solidjs/router";
 import { createResource, createSignal, For, Show } from "solid-js";
 import { api } from "../api";

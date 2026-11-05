@@ -1,3 +1,10 @@
+/*
+ * StockoutTrackerTest.java : test unitaire de KpiRealtimeJob.StockoutTracker (JUnit 5, harnais d'opérateur Flink).
+ * Entrées : événements de stock fabriqués et watermarks posés à la main (fins de minute).
+ * Vérifie : stockout_rate = couples à 0 / couples connus, publié une fois par minute où le stock a bougé
+ *   (0.5 puis 0.6667) ; un événement plus ancien que l'état retenu est ignoré ; minute sans mouvement = aucune ligne.
+ * Lancement : cd streaming && mvn -B verify.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;

@@ -1,4 +1,10 @@
-"""Batch nocturne : compaction des petits fichiers créés par le streaming (OPTIMIZE) puis VACUUM (ADR-005)."""
+"""Batch nocturne : compaction des petits fichiers créés par le streaming (OPTIMIZE) puis VACUUM (ADR-005).
+
+Tables traitées (TABLES) : raw des topics orders, payments, inventory, shipments, clickstream, et curated
+fact_orders, fact_order_lines, fact_stock_snapshots, fact_shipments, dim_date ; une table absente est sautée.
+VACUUM 168 h : les fichiers de plus de 7 jours non référencés sont supprimés, ce qui borne le time travel
+(RESTORE possible seulement vers une version dont les fichiers existent encore). Cron 03:30.
+"""
 from common import ZONES, push_success, spark
 from delta.tables import DeltaTable
 

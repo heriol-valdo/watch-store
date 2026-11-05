@@ -1,4 +1,12 @@
 <?php
+/**
+ * Identité extraite d'un JWT vérifié : sub, rôles et scopes (bibliothèque watchstore/common).
+ *
+ * Entrée : les claims décodés par JwtVerifier::verify().
+ * Sorties : hasAnyRole() (au moins un rôle commun avec la liste autorisée) et hasScope().
+ * Dans le catalogue, il est rangé dans le contexte GraphQL (clé principal) et relu par SchemaFactory
+ * pour chaque champ protégé.
+ */
 declare(strict_types=1);
 
 namespace WatchStore\Common;

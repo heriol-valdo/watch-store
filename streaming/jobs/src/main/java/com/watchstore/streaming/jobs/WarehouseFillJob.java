@@ -1,3 +1,13 @@
+/*
+ * WarehouseFillJob.java : job Flink « taux de remplissage des entrepôts » (nom watchstore-warehouse-fill).
+ * Entrée : watchstore.inventory.v1 (groupe flink-warehouse-fill, retard toléré 2 min), événements portant
+ *   on_hand et capacity_units.
+ * Traitement : clé warehouse_id ; état = dernier on_hand par produit et capacité ; un timer en temps métier
+ *   publie à chaque fin de minute où le stock a bougé units / capacity (pourcentage à 2 décimales).
+ * Sorties : analytics.warehouse_fill, upsert sur (warehouse_id, window_start), statut saturation_proche au-dessus
+ *   du seuil ; alerte « warehouse_saturation » (warning) au passage au-dessus de ALERT_WAREHOUSE_PCT (défaut 90).
+ * Lu par services/dashboard (/v1/logistics/warehouses/fill-rate, onglet Logistique). Checkpoint toutes les 10 s.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.Alert;

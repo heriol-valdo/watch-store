@@ -4,6 +4,12 @@
 -- pour une base neuve. Prérequis : make db-add-schema NAME=shop (schéma shop et rôle svc_shop).
 -- Application : docker compose exec -T postgres psql -U <superutilisateur> -d <base> -v ON_ERROR_STOP=1 \
 --               < infra/postgres/migrations/2026-11-03_shop_fraude.sql
+-- Effets : payments.payments (customer_id, card_fingerprint, provider, provider_ref, idx_payments_customer) ;
+-- analytics.alerts (contrainte alerts_alert_type_check recréée avec les quatre fraud_*, idx_alerts_subject) ;
+-- shop.accounts et shop.sessions. Chaque bloc s'exécute sous le rôle propriétaire (SET ROLE), d'où le superutilisateur.
+-- À appliquer AVANT de démarrer la nouvelle version de payments (INSERT des nouvelles colonnes), de FraudDetectionJob
+-- (sinon le CHECK rejette les alertes fraud_*) et de shop. make db-add-schema ne donne pas à backup_ro la lecture
+-- du schéma shop (à accorder à la main si besoin).
 -- =====================================================================
 
 -- Paiements : ce que la détection de fraude (Flink) lit dans l'événement, et le prestataire utilisé.

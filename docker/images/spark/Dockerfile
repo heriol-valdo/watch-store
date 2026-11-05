@@ -1,4 +1,9 @@
 # PySpark + Delta Lake pour le lakehouse. Image officielle Apache Spark. Contexte = racine du dépôt.
+# Utilisée par : lake-ingest et lake-batch (docker/compose/lake.yaml, image watchstore/lake:dev).
+# Contenu : delta-spark 3.2.0, pyyaml, prometheus-client (pip) ; lake/ copié dans /opt/lake ; run-job.sh.
+# SPARK_PACKAGES : jars JVM résolus par spark-submit au premier lancement (cache /tmp/.ivy2) : Delta, Kafka,
+#   hadoop-aws (S3A vers MinIO), JDBC PostgreSQL, connecteur MongoDB. Le premier job a donc besoin d'Internet.
+# Exécution sous l'utilisateur spark, sans ENTRYPOINT : la commande vient de compose ou de make lake-job.
 ARG SPARK_IMAGE=spark:3.5.2-python3
 FROM ${SPARK_IMAGE}
 USER root

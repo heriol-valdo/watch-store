@@ -1,4 +1,13 @@
 <?php
+/**
+ * Erreur GraphQL destinée au client : message lisible et code stable dans extensions.code.
+ *
+ * Entrées : un message en français et des extensions ; codes utilisés : NOT_FOUND, VALIDATION_FAILED,
+ *           VERSION_CONFLICT, PRODUCT_HAS_ORDERS (Resolvers) et FORBIDDEN (SchemaFactory).
+ * Sortie : une entrée de errors[] dans la réponse GraphQL, {message, extensions: {code}}.
+ * Les autres exceptions ne sont pas montrées au client : graphql-php les remplace par
+ * « Internal server error » (DebugFlag::NONE dans GraphQLController).
+ */
 declare(strict_types=1);
 
 namespace App\GraphQL;

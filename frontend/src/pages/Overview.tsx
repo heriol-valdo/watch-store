@@ -1,3 +1,15 @@
+/*
+ * Onglet « Vue d'ensemble » (route / ; admin, catalog_manager, analyst, logistics) : le tableau de bord du jour.
+ * KPI : GET /v1/dashboard/summary (CA, commandes payées, panier moyen, refus, taux de rupture, fraîcheur, `previous`
+ * = hier à la même heure) ; courbes : GET /v1/dashboard/orders-hourly?day_offset=0 et 1 (fenêtres Flink, schéma analytics).
+ * Stock critique : GET /v1/inventory/low-stock ; noms des produits : GraphQL products(first: 100).
+ * Selon le rôle : dernières commandes (GET /v1/orders, limit 7) et entrepôts (fill-rate) pour admin, analyst, logistics ;
+ * santé des services (GET /v1/platform/health) pour admin.
+ * « À traiter » : compteurs de lib/todo.ts ; journal des alertes : flux SSE partagé de lib/alerts.ts, filtrable par gravité.
+ * Sections titrées : Ventes du jour, Activité et priorités, Alertes temps réel, Opérations, Plateforme (admin) ;
+ * chaque KPI et carte porte une aide « i » (Hint) ; loaders (pending, SkeletonList, Empty) au premier chargement seulement.
+ * Tout l'écran est rechargé toutes les 15 s (et par le bouton Actualiser).
+ */
 import { A } from "@solidjs/router";
 import { createMemo, createResource, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi, gql, inventoryApi, ordersApi } from "../api/client";

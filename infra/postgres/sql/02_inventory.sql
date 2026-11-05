@@ -1,5 +1,11 @@
 -- =====================================================================
 -- Service Stock : schéma inventory
+-- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sous le rôle svc_inventory.
+-- Produit : types warehouse_kind, reservation_status, movement_reason ; tables warehouses, stock_levels
+-- (verrou optimiste version, reserved <= on_hand), reservations (expiration 15 min), reservation_lines,
+-- stock_movements, outbox (clé Kafka = warehouse_id) ; vue stock_available ; fonction reserve_line().
+-- Utilisé par services/inventory (svc_inventory) ; outbox lue par Debezium vers watchstore.inventory.v1.
+-- Données de référence (entrepôts, stock initial) : 07_seed_reference.sql.
 -- =====================================================================
 SET ROLE svc_inventory;
 SET search_path = inventory;

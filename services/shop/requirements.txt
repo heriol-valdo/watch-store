@@ -1,4 +1,8 @@
-# Dépendances du service. La bibliothèque commune (libs/python) est installée par l'image si elle existe.
+# Dépendances d'exécution du service Shop (boutique), installées par docker/images/python/Dockerfile (étape 2).
+# La bibliothèque commune (libs/python) est installée par l'image si elle existe.
+# Les sept premières lignes sont celles du modèle docker/templates/python/requirements.txt (make new-service) :
+# FastAPI, uvicorn, métriques, configuration, asyncpg (schéma shop), httpx (appels aux autres services), PyJWT.
+# Ajout propre à la boutique : email-validator (type EmailStr des modèles Register, Login et Checkout de app/main.py).
 fastapi>=0.115,<0.116
 uvicorn[standard]>=0.30,<0.32
 prometheus-fastapi-instrumentator>=7.0,<8

@@ -1,3 +1,13 @@
+/*
+ * PaymentFailureSpikeJob.java : job Flink « pic d'échecs de paiement » (nom watchstore-payment-failure-spike).
+ * Entrée : watchstore.payments.v1 (groupe flink-payment-spike, retard toléré 2 min), payment_captured et
+ *   payment_refused.
+ * Traitement : fenêtre glissante de 5 min avançant d'une minute, sur tout le flux ; compte [refus, total].
+ * Sortie : alerte « payment_failure_spike » (critical, sujet « payments ») si refus >= ALERT_PAYMENT_MIN_FAILURES
+ *   (défaut 5) et taux de refus >= ALERT_PAYMENT_MIN_RATIO (défaut 0.3) ; une alerte par fenêtre concernée
+ *   (identifiant lié au début de fenêtre). Écrite dans analytics.alerts et watchstore.alerts.v1.
+ * Checkpoint toutes les 5 s (reprise rapide). Démontrée par make demo-refus.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.Alert;

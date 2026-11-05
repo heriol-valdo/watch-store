@@ -1,5 +1,9 @@
 """Le jeton émis par Auth est accepté par la bibliothèque commune de TOUS les services Python,
-et contient le minimum (aucune donnée sensible)."""
+et contient le minimum (aucune donnée sensible).
+
+Tests unitaires sans base ni Redis : une paire de clés RSA est générée en mémoire, Redis est simulé (FakeRedis).
+Couvre : TokenIssuer + JwtVerifier (libs/python), 401 sans jeton ou jeton expiré, bcrypt et compatibilité $2y$ (PHP),
+limitation des tentatives (LoginRateLimiter). Lancement : cd services/auth && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q."""
 import jwt
 import pytest
 from app.passwords import hash_secret, verify_secret

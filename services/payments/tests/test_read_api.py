@@ -1,4 +1,9 @@
-"""GET /v1/payments/{id} et GET /v1/payments?order_id= : sans base (pool remplacé par un double)."""
+"""GET /v1/payments/{id} et GET /v1/payments?order_id= : sans base (pool remplacé par un double).
+
+Entrées : TestClient FastAPI sur app.main ; principal injecté par dependency_overrides (svc-orders, scope payments:charge).
+Vérifie : lecture d'un paiement sans card_last4 ni idem_key, 404 NOT_FOUND, 422 sur identifiant invalide, liste des
+paiements d'une commande, 403 pour le rôle analyst et pour un compte technique sans scope.
+"""
 import os
 from datetime import UTC, datetime
 from uuid import uuid4

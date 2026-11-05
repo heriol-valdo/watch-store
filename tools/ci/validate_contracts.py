@@ -1,4 +1,12 @@
-"""CI : tous les contrats doivent être valides avant tout build (contract-first)."""
+"""CI : tous les contrats doivent être valides avant tout build (contract-first).
+
+Lancé depuis la racine du dépôt par : le job CI contracts-and-secrets (.github/workflows/ci.yml), `make test`
+et le hook pre-commit validate-contracts (.pre-commit-config.yaml, seulement si contracts/ change).
+Entrées : contracts/openapi/*.yaml (validés par openapi-spec-validator, OpenAPI 3.1) et contracts/graphql/*.graphql
+(schéma construit par graphql-core build_schema). Les schémas JSON (contracts/events, contracts/logs) ne sont pas vérifiés.
+Sortie : une ligne « OK  <fichier> » ou « ERR <fichier> : <erreur> » par contrat ; code retour 1 si au moins une erreur.
+Dépendances : pip install openapi-spec-validator graphql-core pyyaml.
+"""
 import glob
 import sys
 

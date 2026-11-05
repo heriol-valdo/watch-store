@@ -1,3 +1,6 @@
+# infra/prometheus/rules.yml : règles d'enregistrement et d'alerte, chargées par rule_files de prometheus.yml
+# (évaluées toutes les 5 s). service:error_ratio:5m est lue par le service Dashboard (/v1/platform/health).
+# Alertes : ServiceDown, ServiceErrorRateHigh, KafkaConsumerLagHigh, LogPipelineStalled, BatchJobNotSucceeded.
 # Statut « dégradé » (ADR-015). Seuils de départ repris du sujet, à ajuster après mesure.
 # Pas d'Alertmanager : aucune notification n'est envoyée. Les alertes se lisent dans Prometheus
 # (http://localhost:${PROMETHEUS_PORT}/alerts) et dans Grafana (Alerting > Alert rules, règles de la

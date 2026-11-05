@@ -1,3 +1,12 @@
+/*
+ * Onglet « Observabilité » (route /observabilite, rôle admin) : santé des services, logs de tout le système, audit.
+ * Santé : GET /v1/platform/health (Dashboard, d'après Prometheus), rafraîchie toutes les 5 s ; vide sans le profil obs.
+ * Logs : GET /v1/logs/services et GET /v1/logs/search (service, level, text, trace_id, limit 200). L'écran n'envoie que
+ * des filtres, jamais de LogQL : la requête Loki est construite et validée par le service Logs (affichée à l'écran).
+ * « suivre la requête » relance la recherche sur le trace_id lu dans une ligne de log JSON.
+ * Audit : GET /v1/audit?limit=50 et GET /v1/audit/verify (contrôle de la chaîne d'empreintes : valid, checked, broken_at_id).
+ * Export CSV (DataTable exportName) : sante-services et audit ; « Recherche dans les logs… » pendant une recherche.
+ */
 import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi, logsApi } from "../api/client";
 import { ago, dateTime } from "../lib/format";

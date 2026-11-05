@@ -1,4 +1,13 @@
 <?php
+/**
+ * Routes techniques communes à tous les services WatchStore (port 8000, non publiées par Traefik).
+ *
+ * GET /healthz : {"status": "ok", "service": "catalog"} (healthcheck de l'image docker/images/php).
+ * GET /metrics : métriques Prometheus au format texte, lues dans Redis par le CollectorRegistry promphp
+ *                (écrites par TelemetrySubscriber via HttpMetrics) ; collectées par Prometheus grâce
+ *                au label prometheus.scrape=true de services/catalog/compose.yaml.
+ * Aucune authentification : seul le préfixe /v1/catalog est exposé par la gateway.
+ */
 declare(strict_types=1);
 
 namespace App\Controller;

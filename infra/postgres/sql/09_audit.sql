@@ -3,6 +3,9 @@
 -- Le schéma appartient à postgres, PAS au service : svc_logs ne peut qu'ajouter et lire.
 -- Même un service compromis ne peut ni modifier ni effacer une entrée ; la chaîne de hachage
 -- (prev_hash, hash) permet en plus de détecter toute altération faite par un administrateur.
+-- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sans SET ROLE.
+-- Produit : schéma audit, table audit.events et ses index ; droits SELECT + INSERT pour svc_logs,
+-- SELECT pour backup_ro. Rempli par le consommateur Kafka du service Logs (topic watchstore.audit.v1).
 -- =====================================================================
 CREATE SCHEMA audit AUTHORIZATION postgres;
 

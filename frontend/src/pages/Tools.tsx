@@ -1,3 +1,11 @@
+/*
+ * Onglet « Outils » (route /outils, rôle admin) : les consoles de la plateforme, leur état et un lien direct.
+ * Entrée : GET /tools.json, servi par le Nginx du front (docker/images/frontend/nginx.conf) à partir des ports du .env :
+ * la page suit les changements de ports sans rebuild. Ce n'est pas une route /v1 (aucun jeton envoyé).
+ * Disponibilité : requête fetch « no-cors » vers chaque console (délai 4 s), relancée toutes les 15 s.
+ * Consoles : Swagger, Traefik, pgAdmin, Mongo Express, MinIO (socle), Flink (profil stream), Grafana et Jaeger (profil obs).
+ * Les identifiants affichés sont des NOMS de variables du .env, jamais leurs valeurs.
+ */
 import { createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { Hint } from "../components/Loader";
 

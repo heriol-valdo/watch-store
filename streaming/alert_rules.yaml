@@ -1,5 +1,12 @@
 # Seuils des alertes temps réel. Valeurs de départ choisies pour la démo,
 # à ajuster et à justifier dans l'ADR-009 après mesure.
+# Rôle : référence lisible des règles des jobs d'alerte (streaming/jobs). Ce fichier N'EST PAS lu par le code :
+# les valeurs effectives sont les défauts codés dans chaque job, surchargeables par les variables ALERT_*
+# indiquées en commentaire, à poser dans l'environnement des conteneurs Flink (x-flink-env de
+# docker/compose/streaming.yaml). Toute modification ici doit être reportée dans le code ou dans ces variables.
+# Sorties des règles : analytics.alerts (PostgreSQL) et le topic watchstore.alerts.v1.
+# Exception : fraud.block_minutes n'est pas une règle Flink mais le paramètre FRAUD_BLOCK_MINUTES du service Dashboard
+# (services/dashboard, défaut 30), qui décide du blocage d'un client à la caisse de la boutique.
 low_stock:
   rule: available <= reorder_threshold     # seuil propre à chaque produit (inventory.stock_levels)
   severity_critical_when: available == 0

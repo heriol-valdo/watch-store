@@ -1,4 +1,15 @@
 <?php
+/**
+ * Validation des attributs d'une montre selon sa catégorie (gabarits, ADR-002).
+ *
+ * Entrées : le fichier contracts/catalog/attribute_templates.json (ATTRIBUTE_TEMPLATES_PATH, copié sous
+ *           /contracts dans l'image), puis une catégorie (automatique, quartz, connectee, bracelet) et
+ *           un tableau d'attributs en snake_case.
+ * Sortie : la liste des erreurs en français, vide si valide : catégorie inconnue, attribut obligatoire
+ *          manquant, attribut non prévu par le gabarit.
+ * Utilisé par Resolvers (createProduct, updateProduct), qui renvoie VALIDATION_FAILED si la liste n'est
+ * pas vide. Testé par tests/Unit/AttributeTemplatesTest.php.
+ */
 declare(strict_types=1);
 
 namespace App\Catalog;

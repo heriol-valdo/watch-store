@@ -1,3 +1,10 @@
+/*
+ * Page de confirmation (route /confirmation/:ref?email=...), affichée par Checkout.tsx après un paiement accepté.
+ * Entrées : référence de commande (paramètre d'URL, ex. WS-2026-000123) et e-mail (?email=).
+ * Affiche : remerciement, référence, lien vers le suivi pré-rempli (/suivi?ref=...&email=...) ; aux visiteurs non
+ *   connectés, invitation à créer un compte avec le même e-mail (l'historique est rattaché par e-mail).
+ * Aucun appel réseau.
+ */
 import { A, useParams, useSearchParams } from "@solidjs/router";
 import { Show } from "solid-js";
 import { store } from "../store";

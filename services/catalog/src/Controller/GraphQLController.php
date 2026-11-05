@@ -1,4 +1,14 @@
 <?php
+/**
+ * Route métier unique du service : POST /v1/catalog/graphql (publiée par Traefik, middleware api-chain).
+ *
+ * Entrées : en-tête Authorization (JWT RS256 vérifié par JwtVerifier), corps JSON {query, variables, operationName}.
+ * Sorties : JSON {data, errors} de graphql-php, HTTP 200 même pour une erreur métier ; HTTP 401 avec
+ *           errors[0].extensions.code = UNAUTHENTICATED si le jeton est absent, expiré ou invalide.
+ * Construit le contexte GraphQL : principal (rôles, lus par SchemaFactory) et service_headers (jeton du
+ * compte technique svc-catalog obtenu par ServiceToken, utilisé par Resolvers vers Stock et Commandes).
+ * Le nom d'opération est posé sur le span courant (graphql.operation.name, visible dans Jaeger).
+ */
 declare(strict_types=1);
 
 namespace App\Controller;

@@ -8,6 +8,13 @@ tout ce que l'écran affiche ensuite vient donc du parcours réel (API > outbox 
 - une commande sur cinq ajoute un bracelet ; paiement carte, PayPal ou virement. Payments refuse seul au-delà de 5 000 €.
 Option --burst WS-000001 : rafale de ventes sur une référence, pour déclencher l'alerte de rupture en démo.
 Option --declined : carte de test 0000, tous les paiements sont refusés (démo de la compensation Saga).
+
+Lancé par : make demo (--rate 2), make demo-rupture (--rate 3 --burst WS-000001), make demo-refus (--rate 1 --declined),
+ou par défaut (CMD de l'image, 1 session/s) avec docker compose --profile stream --profile demo up -d traffic-generator.
+Entrées : GATEWAY_URL (http://traefik:8080), SVC_WEB_API_KEY (compte technique svc-web, scope orders:create),
+ANALYTICS_DSN (rôle backup_ro, lecture de orders.customers), Kafka kafka:9092.
+Sorties : événements product_view / add_to_cart / checkout_started dans watchstore.clickstream.v1 (enveloppe commune,
+clé = session_id) ; POST /v1/customers et POST /v1/orders (Idempotency-Key gen-<session>) via Traefik.
 """
 import argparse
 import asyncio

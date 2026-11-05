@@ -1,4 +1,10 @@
 # Front SolidJS : construction avec Node, service par Nginx. Contexte = racine (types générés depuis contracts/).
+# Utilisée par : le conteneur frontend (frontend/compose.yaml), servi par Traefik sur « / » (priorité la plus basse).
+# Étape 1 (node:NODE_VERSION-alpine) : contracts/ copié dans /app/contracts, puis npm ci && npm run build
+#   (génère les types TypeScript depuis les contrats puis compile) ; sans package.json : placeholder.html.
+# Étape 2 (nginx:NGINX_VERSION) : dist/ dans /usr/share/nginx/html ; nginx.conf installé comme GABARIT
+#   (/etc/nginx/templates) : les ${*_PORT} sont remplacés au démarrage par les variables d'environnement.
+# Santé : HEALTHCHECK wget sur http://127.0.0.1/ (port 80 du conteneur).
 ARG NODE_VERSION=22
 ARG NGINX_VERSION=1.27-alpine
 FROM node:${NODE_VERSION}-alpine AS build

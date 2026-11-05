@@ -1,6 +1,15 @@
 """Service Stock (Python / FastAPI). Contrat : contracts/openapi/inventory.v1.yaml.
 Réservation tout ou rien, release et confirm idempotents, outbox dans la même transaction.
-Tâche de fond : les réservations actives dépassant expires_at sont libérées (statut expired, ADR-012)."""
+Tâche de fond : les réservations actives dépassant expires_at sont libérées (statut expired, ADR-012).
+
+Entrées : HTTP via Traefik (/v1/inventory, /v1/warehouses, /v1/reservations) ou appels directs de svc-orders (réservations)
+  et svc-catalog (GET/PUT /v1/inventory/{id}) ; JWT revérifié par require_role (scopes inventory:reserve, inventory:init).
+Sorties : JSON (réservations, niveaux de stock, entrepôts avec fill_pct) ; lignes des tables inventory.stock_levels,
+  reservations, reservation_lines, stock_movements ; outbox stock_reserved, stock_released, stock_shipped,
+  stock_changed (clé warehouse_id) publiée par Debezium dans watchstore.inventory.v1 (lu par Flink et le lake).
+Règles : un entrepôt par ligne (celui qui a le plus de disponible), fonction SQL reserve_line() qui refuse si
+  on_hand - reserved < quantité ; Idempotency-Key unique par réservation (reservations.idem_key).
+"""
 import logging
 from contextlib import asynccontextmanager
 

@@ -1,3 +1,13 @@
+/*
+ * Écran de connexion, affiché par App.tsx tant qu'il n'y a pas de session.
+ * Soumission : login() de lib/auth.ts (POST /v1/auth/login) ; messages : identifiants invalides, trop de tentatives
+ * (429, limite du service auth), service d'authentification injoignable.
+ * Mise en page : carte centrée (Logo, « Bon retour »), bouton ThemeButton en haut à droite, styles dans layout.css.
+ * Les comptes de démonstration (créés par seed-auth, mot de passe DEMO_PASSWORD du .env) ne sont plus listés à l'écran.
+ * « Mot de passe oublié ? » : simple aide (pas d'appel réseau) renvoyant vers l'administrateur (Comptes & accès).
+ * Confort : dernier e-mail retenu dans localStorage (clé watchstore.email ; jamais le mot de passe ni le jeton),
+ * bouton œil Afficher / Masquer le mot de passe, avertissement « Majuscules verrouillées », Spinner pendant l'envoi.
+ */
 import { createSignal, Show } from "solid-js";
 import { Logo, ThemeButton } from "../components/Brand";
 import { Spinner } from "../components/Loader";

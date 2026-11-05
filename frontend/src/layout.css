@@ -1,5 +1,10 @@
 /* Structure de la console : sidebar fixe (accordéon, rail réduit, tiroir mobile), en-tête collé, notifications,
-   infobulles, loader des listes, page de connexion. Chargé après styles.css (mêmes variables de thème). */
+   infobulles, loader des listes, page de connexion. Chargé après styles.css (mêmes variables de thème).
+   Importé par src/index.tsx juste après styles.css : ses règles l'emportent à spécificité égale.
+   Classes posées par App.tsx (.shell.rail, .shell.drawer, .sb-*, .popover, .bell-wrap, .route-progress),
+   components/Loader.tsx (.hint-i, .sk-list, .skeleton), components/DataTable.tsx (.dt-export, .th-in) et
+   pages/Login.tsx (.auth, .auth-card, .forgot). Infobulles : tout élément portant data-tip (variantes
+   .tip-below, .tip-right, .tip-left). Largeurs de la sidebar : variables --sb-w et --sb-rail de styles.css. */
 
 h2 { font-size:28px; letter-spacing:-.8px; }
 .brand { display:inline-flex; align-items:center; gap:10px; font: 800 15px var(--sans); letter-spacing:-.3px; color: var(--ink); text-decoration:none; }

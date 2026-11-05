@@ -2,6 +2,11 @@
 # Sauvegarde puis restauration testée (livrable volet 1).
 # Lancé par `make backup-check` dans le conteneur ponctuel « backup » (profil backup, docker/compose/tools.yaml,
 # image docker/images/backup). Variables lues depuis l'environnement (passées depuis le .env par Compose).
+# Entrées  : PostgreSQL (rôle backup_ro, schémas orders inventory payments auth), MongoDB (utilisateur backup,
+#            base catalog), MinIO (MINIO_ROOT_USER / MINIO_ROOT_PASSWORD).
+# Sorties  : /backups/<horodatage>/ (*.dump format custom, catalog.archive gzip), copié dans le bucket versionné
+#            watchstore-backups ; base jetable restore_check créée, comparée table par table puis supprimée.
+# Code retour : 0 si tous les comptages concordent, 1 au premier écart (ou à la première commande en échec).
 set -euo pipefail
 PGUSER_=${POSTGRES_USER:-postgres}
 PGDB=${POSTGRES_DB:-watchstore}

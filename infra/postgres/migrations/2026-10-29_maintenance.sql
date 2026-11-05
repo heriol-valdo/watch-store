@@ -4,6 +4,9 @@
 -- sql/10_maintenance.sql (fonctions appelées par le cron) et ajoute la lecture des séquences par
 -- backup_ro (pg_dump en a besoin : make backup-check), déjà prévue par 00_roles_and_schemas.sh
 -- pour une base neuve. Idempotent : peut être rejoué sans erreur.
+-- Produit : orders.create_future_partitions(int), orders/inventory/payments.purge_outbox(interval)
+-- (appelées par infra/postgres/sql/cron/*.sql, jobs pg-partitions et pg-outbox-purge de infra/cron/ofelia.ini)
+-- et SELECT sur les séquences des schémas orders, inventory, payments, auth pour backup_ro.
 --
 -- Application (depuis la racine, en superutilisateur) :
 --   docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \

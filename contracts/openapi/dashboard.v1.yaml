@@ -1,3 +1,11 @@
+# Contrat OpenAPI 3.1 du service Dashboard (services/dashboard, Python FastAPI), lecture seule.
+# Routes : /dashboard/summary, /dashboard/orders-hourly, /dashboard/alerts, /dashboard/alerts/stream (Server-Sent Events),
+#          /logistics/warehouses/fill-rate, /platform/pipeline et /platform/health (rôle admin).
+# Données : schéma PostgreSQL analytics (kpi_windows, alerts, warehouse_fill) écrit par les jobs Flink (streaming/),
+#           plus Prometheus, Kafka Connect et Flink pour /platform/*. Rien n'est écrit par ce service.
+# Consommé par : frontend/scripts/gen-api.mjs (types src/api/generated/dashboard.ts), Swagger UI, tools/ci/validate_contracts.py.
+# Pas de services/dashboard/app/contract_models.py dans le dépôt (contrairement aux autres services Python).
+# Remarque : la description ci-dessous cite « Spark Structured Streaming » ; le calcul temps réel est fait par Flink (docs/FLUX.md, section 9).
 openapi: 3.1.0
 info:
   title: WatchStore Dashboard API

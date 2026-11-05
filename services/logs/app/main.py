@@ -5,6 +5,12 @@ normalise au format commun et masque les données sensibles, puis écrit dans Lo
 Ce service : recherche filtrée et sûre, vue par trace (une requête suivie à travers les langages),
 statistiques d'erreurs, journal d'audit chaîné. Réservé au rôle admin.
 Contrat : contracts/openapi/logs.v1.yaml.
+
+Entrées : GET /v1/logs/search, /v1/logs/trace/{trace_id}, /v1/logs/stats, /v1/logs/services, /v1/audit, /v1/audit/verify.
+Sorties : lignes Loki masquées (masking.py), statistiques, entrées d'audit, résultat de vérification de la chaîne.
+Interagit avec : Loki (HTTP, /loki/api/v1/query_range, /query, /label/service/values), PostgreSQL (audit.events, rôle
+svc_logs), Kafka (tâche de fond consumer.run lancée dans le lifespan). Règles : période de 24 h au plus (422 INVALID_RANGE),
+500 lignes au plus, filtres validés un par un (422 INVALID_FILTER), Loki en erreur sur une recherche > 502 LOG_BACKEND_ERROR.
 """
 import asyncio
 import json

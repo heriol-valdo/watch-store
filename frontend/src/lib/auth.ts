@@ -1,5 +1,12 @@
-// État d'authentification global. Le jeton est gardé en mémoire (pas dans localStorage) :
-// une page rechargée redemande la connexion, ce qui limite l'exposition d'un jeton volé.
+/*
+ * État d'authentification global. Le jeton est gardé en mémoire (pas dans localStorage) :
+ * une page rechargée redemande la connexion, ce qui limite l'exposition d'un jeton volé.
+ * login() : POST /v1/auth/login {email, password} -> access_token, refresh_token, expires_in ; sub et roles sont lus
+ * dans le payload du JWT (décodage base64url, sans vérification : la signature RS256 est vérifiée par la gateway et les API).
+ * accessToken() : renvoie le jeton, ou le renouvelle par POST /v1/auth/refresh une minute avant expiration (JWT de 15 min) ;
+ * refresh refusé -> logout(). Erreurs de login : 429 -> « Trop de tentatives », autre code -> « Identifiants invalides ».
+ * hasRole() ne sert qu'à l'affichage (onglets, boutons) : chaque API revérifie le rôle et répond 403.
+ */
 import { createSignal } from "solid-js";
 
 export type Role = "admin" | "catalog_manager" | "analyst" | "logistics" | "service_account";

@@ -9,6 +9,11 @@ fact_shipments        une ligne par commande expédiée (événement shipment_cr
 dim_date              calendrier généré (réécrit à chaque passage, petit)
 dim_warehouses, dim_products : extractions de référence (extract_reference.py)
 Une table staging absente (entité jamais traitée) est signalée et sautée : le job ne tombe pas.
+
+Entrées : staging/orders, staging/inventory, staging/shipments (partition process_date = --date), et
+curated/fact_orders pour le délai d'expédition. Sorties : curated/<table> en Delta (faits partitionnés par
+process_date, MERGE sur la clé naturelle : order_id, order_id + line_no, event_id), dim_date en overwrite ;
+métrique curated vers la Pushgateway. Lancé par le cron à 01:10, après les quatre staging.
 """
 import argparse
 from datetime import date

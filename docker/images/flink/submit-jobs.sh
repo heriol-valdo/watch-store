@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Soumet au cluster chaque classe de FLINK_JOBS, si le jar existe. Idempotent : un job déjà en cours
 # (même nom) n'est pas relancé. Après une panne du TaskManager, Flink reprend seul depuis le checkpoint.
+# Lancé par : le conteneur flink-submit (docker/compose/streaming.yaml), en boucle toutes les 60 s.
+# Entrées : FLINK_JOBS (classes séparées par des espaces), jar /opt/flink/usrlib/*.jar, JobManager flink-jobmanager:8081.
+# Sortie : flink run -d pour chaque job absent de « flink list -r » ; nom attendu watchstore-<classe en kebab-case
+#   sans le suffixe Job> (ex. KpiRealtimeJob -> watchstore-kpi-realtime), qui doit correspondre à env.execute(...).
+# Un échec de soumission est affiché (« échec de <classe> ») sans arrêter la boucle.
 set -euo pipefail
 JAR=$(ls /opt/flink/usrlib/*.jar 2>/dev/null | head -1 || true)
 [ -z "$JAR" ] && { echo "Aucun jar (streaming/ sans code) : rien à soumettre."; exit 0; }

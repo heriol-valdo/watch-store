@@ -1,3 +1,11 @@
+# Contrat OpenAPI 3.1 du service Paiement simulé (services/payments, Python FastAPI).
+# Routes : /payments (POST encaissement idempotent avec Idempotency-Key, GET ?order_id= pour la réconciliation),
+#          /payments/{payment_id}.
+# Règles : refus CARD_DECLINED_TEST si la carte finit par 0000, AMOUNT_OVER_LIMIT au-delà de PAYMENT_LIMIT_CENTS
+#          (.env.example, 500000 centimes par défaut). Chaque paiement produit payment_captured ou payment_refused
+#          dans payments.outbox (watchstore.payments.v1, lu par les jobs Flink KPI et alertes).
+# Consommé par : services/payments/app/contract_models.py (modèles Pydantic générés, comparés en CI),
+#   frontend/scripts/gen-api.mjs (src/api/generated/payments.ts), Swagger UI, tools/ci/validate_contracts.py.
 openapi: 3.1.0
 info:
   title: WatchStore Payments API

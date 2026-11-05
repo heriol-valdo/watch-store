@@ -1,3 +1,10 @@
+/*
+ * Page d'accueil (route /, seule page chargée d'emblée par App.tsx).
+ * Entrée : api.products({ sort: "nouveautes" }) -> GET /api/products?sort=nouveautes (shop -> GraphQL du catalogue,
+ *   produits ACTIVE seulement) ; en cas d'erreur, liste vide et message « catalogue momentanément indisponible ».
+ * Affiche : visuel de la première nouveauté (WatchArt), quatre univers (format.ts CATEGORIES -> /montres/<id>),
+ *   les 8 premières nouveautés (ProductCard), et les engagements (livraison, retours, paiement).
+ */
 import { A } from "@solidjs/router";
 import { createResource, For, Show } from "solid-js";
 import { api } from "../api";

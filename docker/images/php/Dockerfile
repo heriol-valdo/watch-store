@@ -1,5 +1,11 @@
 # Image commune aux services PHP : FrankenPHP (serveur Caddy + PHP dans un seul conteneur).
 # Contexte de build = racine du dépôt.
+# Utilisée par : services/catalog (et tout service créé par make new-service LANG=php), argument SERVICE_DIR.
+# Contenu : extensions mongodb, redis, pdo_pgsql, opcache, zip, intl ; Composer 2 ; libs/php copié dans /libs/php
+#   (chemin ../../libs/php du composer.json réécrit) ; contracts/ copié dans /contracts (SDL GraphQL lu tel quel).
+# Écoute sur :8000 (SERVER_NAME), APP_ENV=prod ; HEALTHCHECK sur http://localhost:8000/healthz.
+# Piège connu : install-php-extensions télécharge depuis pecl.php.net ; sous Docker Desktop Linux, utiliser
+#   le builder watchstore-dns (détecté par le Makefile, voir docs/FLUX.md section 15).
 ARG PHP_FRANKENPHP_VERSION=1-php8.3
 FROM dunglas/frankenphp:${PHP_FRANKENPHP_VERSION}
 RUN install-php-extensions mongodb redis pdo_pgsql opcache zip intl

@@ -2,6 +2,12 @@
 
 Modifier ou supprimer une ligne casse la chaîne à partir de cette ligne : la vérification le détecte.
 En plus, le rôle PostgreSQL du service n'a que INSERT et SELECT (ni UPDATE ni DELETE).
+
+Fonctions pures (aucun accès réseau ni base), utilisées par consumer.py (écriture) et main.py (vérification) :
+- from_log_record() : ligne de log au format commun (contracts/logs/) > entrée d'audit (champs inconnus > details) ;
+- canonical() / entry_hash() : hash = SHA-256(prev_hash + JSON canonique des FIELDS), GENESIS = 64 zéros ;
+- source_key() : SHA-256 du message Kafka brut (colonne UNIQUE, relecture sans doublon) ;
+- verify() : relit la chaîne dans l'ordre des id et renvoie {valid, checked, broken_at_id}.
 """
 import hashlib
 import json

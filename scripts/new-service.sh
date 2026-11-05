@@ -5,6 +5,11 @@
 # Effets : dossier services/<nom> créé depuis docker/templates/<langage> (fichiers existants conservés),
 #          services/<nom>/compose.yaml, ligne d'inclusion dans compose.yaml,
 #          et si « db » : schéma PostgreSQL déclaré + mot de passe dans .env.example (et .env).
+# Lancé par : make new-service NAME=... LANG=... ROUTE=... [DB=nodb].
+# Entrées  : docker/templates/<langage>/ (code de départ), docker/templates/compose.template.yaml (jetons
+#            __NAME__, __ROUTE_RULE__, __DB__..., lignes marquées « # @db » supprimées si nodb).
+# Repères  : « # new-service: insérer ici » (compose.yaml) et « # new-service-env: » (.env.example, .env).
+# Ne crée PAS le schéma dans une base déjà initialisée : make db-add-schema NAME=<nom> (infra/postgres/add-schema.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME=${1:?nom du service (minuscules, chiffres, tirets)}; LANG_=${2:?python ou php}; ROUTE=${3:?route publique, ex. /v1/search}; DB=${4:-db}

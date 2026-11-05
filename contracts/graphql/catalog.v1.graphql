@@ -5,6 +5,16 @@
 # Autorisation : contrôlée sur CHAQUE query et mutation via @auth.
 # Erreurs : extensions.code = UNAUTHENTICATED | FORBIDDEN | NOT_FOUND
 #           | VALIDATION_FAILED | PRODUCT_HAS_ORDERS | VERSION_CONFLICT
+#
+# Implémenté par services/catalog (PHP, Symfony, FrankenPHP) : ce fichier est copié dans
+# l'image sous /contracts (docker/images/php) et chargé tel quel par
+# src/GraphQL/SchemaFactory.php (chemin : CONTRACT_SDL_PATH dans config/services.yaml) ;
+# aucun type n'est redéclaré en PHP.
+# Données : MongoDB catalog.products ; stock lu auprès du service Stock (REST).
+# Appelants : front (onglet Catalogue), services/orders (productsByIds, prix de la Saga),
+#             tools/traffic-generator (products). Swagger UI l'affiche dans « Toutes les API ».
+# Vérifié en CI : build_schema (tools/ci/validate_contracts.py) et graphql-inspector diff
+# sur les pull requests (rupture de compatibilité). Commentaires « # » uniquement ici.
 # =====================================================================
 
 directive @auth(roles: [Role!]!) on FIELD_DEFINITION

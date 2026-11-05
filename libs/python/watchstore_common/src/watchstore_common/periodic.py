@@ -2,6 +2,10 @@
 
 Une erreur est journalisée puis la boucle continue : un passage raté est rejoué au suivant.
 Usage :  task = start_periodic("reconcile", 60, job, logger)   ...   await stop_periodic(task)
+
+Utilisé par orders (réconciliation des commandes pending, RECONCILE_INTERVAL_S) et inventory (libération des réservations
+expirées, RESERVATION_SWEEP_INTERVAL_S). Premier passage décalé au hasard entre 50 % et 100 % de l'intervalle.
+Logs émis : <nom>_started, <nom>_disabled (intervalle <= 0), <nom>_failed (type et détail de l'exception).
 """
 import asyncio
 import contextlib

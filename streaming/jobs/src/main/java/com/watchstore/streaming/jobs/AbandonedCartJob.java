@@ -1,3 +1,13 @@
+/*
+ * AbandonedCartJob.java : job Flink « panier abandonné » (nom watchstore-abandoned-cart).
+ * Entrée : watchstore.clickstream.v1 (groupe flink-abandoned-cart, retard toléré 5 min), événements
+ *   add_to_cart, remove_from_cart, checkout_started produits par tools/traffic-generator (clé session_id).
+ * Traitement : fenêtre de session par session_id, 30 min d'inactivité ; valeur du panier = somme de
+ *   price_cents × quantity (retraits déduits).
+ * Sortie : alerte « abandoned_cart » (gravité info, sujet = session_id) si aucun checkout_started et panier
+ *   >= ALERT_CART_MIN_CENTS (défaut 10000, soit 100 €) ; écrite dans analytics.alerts et watchstore.alerts.v1.
+ * Checkpoint toutes les 30 s (adéquation temps réel « moyenne »).
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.Alert;

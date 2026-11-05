@@ -1,4 +1,7 @@
-# Catalogue de données : une entrée par jeu de données.
+# Catalogue de données : une entrée par jeu de données (ADR-006).
+# Champs : name (<zone>.<table>), zone, path (facultatif), source, owner, pii (données personnelles), access (rôles),
+# refresh (fréquence et job), description (facultatif). La page affiche name, zone, owner et pii (plus version, date et
+# nombre de lignes lus dans Delta) ; path sert seulement à trouver la table. Ajouter une table = ajouter une entrée.
 # Le job catalog_refresh (cron 04:00) lit ce fichier, y ajoute pour chaque table sa version Delta, sa date
 # de mise à jour et son nombre de lignes, puis génère la page docs/lake/out/catalog.html
 # (/opt/lake/out/catalog.html dans le conteneur lake-batch). Ce fichier YAML n'est pas modifié.

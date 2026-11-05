@@ -1,5 +1,12 @@
 """Preuve d'exactly-once (ADR-009) : après un arrêt brutal de Flink, on compare
-le nombre de paiements encaissés dans Kafka et la somme calculée par Flink dans PostgreSQL. Écart attendu : 0."""
+le nombre de paiements encaissés dans Kafka et la somme calculée par Flink dans PostgreSQL. Écart attendu : 0.
+
+Lancé par : make check-counts (conteneur traffic-generator, profils stream et demo), après make chaos-flink.
+Entrées : topic watchstore.payments.v1 lu de bout en bout (kafka:9092, read_committed, groupe jetable count-<pid>,
+offsets non validés) ; table analytics.kpi_windows (metric = 'orders_count') via ANALYTICS_DSN (rôle backup_ro).
+Sortie : trois lignes sur la sortie standard (Kafka, Flink, écart). Aucune écriture.
+Limite : les dernières minutes ne sont comptées par Flink qu'après la tolérance de retard de 10 min (KpiRealtimeJob).
+"""
 import asyncio
 import json
 import os

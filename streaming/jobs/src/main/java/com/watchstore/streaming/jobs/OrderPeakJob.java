@@ -1,3 +1,13 @@
+/*
+ * OrderPeakJob.java : job Flink « pic de commandes » (nom watchstore-order-peak).
+ * Entrée : watchstore.payments.v1 (groupe flink-order-peak, retard toléré 2 min), seuls les payment_captured.
+ * Traitement : comptage par fenêtre fixe d'une minute (temps métier), puis PeakDetector (clé unique) qui
+ *   compare les WINDOW_MIN dernières minutes à la moyenne des BASELINE_MIN minutes précédentes.
+ * Sortie : alerte « order_peak » (warning, sujet « orders ») si recent >= FACTOR × attendu et recent >= MIN_ORDERS,
+ *   une seule par pic ; aucune alerte pendant le préchauffage (WINDOW_MIN + BASELINE_MIN minutes d'historique).
+ * Variables : ALERT_ORDER_PEAK_WINDOW_MIN (5), ALERT_ORDER_PEAK_BASELINE_MIN (30), ALERT_ORDER_PEAK_FACTOR (3),
+ *   ALERT_ORDER_PEAK_MIN_ORDERS (20). Checkpoint toutes les 10 s. Testé par OrderPeakDetectorTest.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.Alert;

@@ -1,4 +1,10 @@
-// Icônes au trait (24 px) et logo, partagés par toutes les pages.
+/*
+ * Icônes au trait (24 px) et logo, partagés par toutes les pages.
+ * Icon : un <svg> à un seul tracé (props.d), couleur héritée (currentColor), masqué aux lecteurs d'écran.
+ * I : tracés disponibles (search, user, bag, close, menu, truck, shield, back, plus, minus).
+ * Logo : cadran stylisé (fond sombre, aiguilles émeraude) ; même dessin que public/favicon.svg, aux couleurs
+ *   inversées (le favicon a un fond dégradé émeraude et des aiguilles blanches). Aucun appel réseau.
+ */
 export const Icon = (props: { d: string; size?: number }) => (
   <svg width={props.size ?? 22} height={props.size ?? 22} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={props.d} /></svg>
 );

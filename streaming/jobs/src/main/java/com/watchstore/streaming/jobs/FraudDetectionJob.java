@@ -1,3 +1,17 @@
+/*
+ * FraudDetectionJob.java : job Flink « détection de fraude par client » (nom watchstore-fraud-detection).
+ * Entrée : watchstore.payments.v1 (groupe flink-fraud, retard toléré 2 min), payment_captured et payment_refused
+ *   portant un customer_id (champs lus : customer_id, card_fingerprint, amount_cents ; les autres sont ignorés).
+ * Traitement : keyBy(customer_id) puis deux branches unies :
+ *   - fenêtre GLISSANTE ALERT_FRAUD_WINDOW_MIN (10 min, pas d'1 min), agrégat Velocity -> VelocityRules :
+ *     fraud_repeated_refusals, fraud_multiple_cards (empreintes distinctes), fraud_order_burst (toutes critiques) ;
+ *   - état par client AbnormalAmount (nombre et somme des paiements acceptés) : fraud_abnormal_amount (warning).
+ * Sortie : Pipelines.sinkAlerts -> analytics.alerts (subject_id = customer_id) + watchstore.alerts.v1 ; lue par le
+ *   Dashboard GET /v1/fraud/customers/{id}, qui bloque le client à la caisse de la boutique après une alerte critique.
+ * Variables : ALERT_FRAUD_WINDOW_MIN (10), ALERT_FRAUD_MAX_REFUSALS (3), ALERT_FRAUD_MAX_CARDS (3),
+ *   ALERT_FRAUD_MAX_ATTEMPTS (6), ALERT_FRAUD_AMOUNT_CEILING_CENTS (400000), ALERT_FRAUD_AMOUNT_FACTOR (5).
+ *   Checkpoint toutes les 5 s. Pas de test unitaire dédié.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.watchstore.streaming.common.Alert;

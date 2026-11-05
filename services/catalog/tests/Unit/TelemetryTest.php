@@ -1,4 +1,13 @@
 <?php
+/**
+ * Tests unitaires de la télémétrie et du prix courant, sans Redis, MongoDB ni collecteur.
+ *
+ * - Tracing::tracesEndpoint : otel-collector:4317 devient http://otel-collector:4318/v1/traces, un autre
+ *   port est conservé, la surcharge est prioritaire, pas d'adresse donne null ;
+ * - HttpMetrics::handlerLabel : gabarit de route avec {id}, none hors route ;
+ * - Resolvers::currentPrice : remise de 30 % appliquée pendant la période, pas avant.
+ * Lancement : vendor/bin/phpunit tests depuis services/catalog (extension mongodb requise pour UTCDateTime).
+ */
 declare(strict_types=1);
 
 namespace App\Tests\Unit;

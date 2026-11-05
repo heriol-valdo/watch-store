@@ -1,3 +1,10 @@
+// Saga de création de commande orchestrée par Orders (ADR-012, services/orders/app/saga.py) :
+// prix au Catalogue (GraphQL productsByIds), transaction locale pending + outbox, réservation du stock
+// (tout ou rien), paiement, puis confirmation (paid) ou compensation (release, payment_failed) ;
+// cas stock insuffisant (409, cancelled) et dépendance injoignable (503, disjoncteur, réconciliation).
+// Version détaillée en sequenceDiagram : docs/FLUX.md, section 6.
+// Régénérer l'image :
+//   dot -Tpng -Gdpi=200 docs/diagrams/saga.dot -o docs/diagrams/saga.png
 digraph S {
   rankdir=TB; fontname="DejaVu Sans"; nodesep=0.4; ranksep=0.35;
   node [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#E8EEF3", color="#1F3A52"];

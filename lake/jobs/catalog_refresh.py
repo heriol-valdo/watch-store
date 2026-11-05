@@ -1,7 +1,12 @@
 """Lit conf/catalog.yaml, y ajoute l'état réel de chaque table (version Delta, date, nombre de lignes)
 et génère la page /opt/lake/out/catalog.html, c'est-à-dire docs/lake/out/catalog.html sur la machine
 (volume du conteneur lake-batch, ADR-006). Le fichier YAML n'est pas modifié. Une table déclarée au
-catalogue mais pas encore écrite apparaît sans version ni nombre de lignes."""
+catalogue mais pas encore écrite apparaît sans version ni nombre de lignes.
+
+Entrées : conf/catalog.yaml et l'historique Delta (history(1)) de chaque table sur MinIO.
+Sorties : page HTML (nom, zone, responsable, données perso., version, date, lignes) et le JSON complet sur
+la sortie standard (visible dans docker compose logs cron). Cron 04:00.
+"""
 import html
 import json
 

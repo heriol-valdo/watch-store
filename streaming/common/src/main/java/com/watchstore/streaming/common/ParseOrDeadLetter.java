@@ -1,3 +1,12 @@
+/*
+ * ParseOrDeadLetter.java : désérialisation placée juste après chaque source Kafka (Pipelines.events).
+ * Entrée : message Kafka brut (String).
+ * Sorties : EventEnvelope valide sur le flux principal ; sinon, sur la sortie latérale DLQ, un JSON
+ *   {"reason": <message d'erreur>, "raw": <message d'origine>} que Pipelines envoie dans <topic>.dlq
+ *   (sink Kafka transactionnel).
+ * Règle : event_id, event_time et payload sont obligatoires ; un JSON invalide ou incomplet ne fait jamais
+ *   échouer le job. Topics DLQ déclarés dans infra/kafka/topics.txt ; aucun consommateur (inspection manuelle).
+ */
 package com.watchstore.streaming.common;
 
 import org.apache.flink.streaming.api.functions.ProcessFunction;

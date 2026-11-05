@@ -1,3 +1,13 @@
+/*
+ * Composant racine de la boutique : routeur (@solidjs/router), mise en page commune et panier latéral.
+ * Routes : / (Home, chargée d'emblée), /montres/:category? (Listing), /montre/:id (Product), /commande (Checkout),
+ *   /confirmation/:ref (Confirmation), /compte (Account), /suivi (Track) ; les autres pages sont chargées à la demande
+ *   (lazy) ; toute autre adresse renvoie vers /.
+ * Layout : bandeau, navigation par catégorie (format.ts CATEGORIES), recherche (-> /montres?q=...), accès compte,
+ *   bouton panier avec compteur, pied de page, notification (store.toast).
+ * CartDrawer : lignes du panier (store.ts), quantité de 1 à 10, sous-total, accès au paiement (/commande).
+ * Lit store.ts (panier, compte, tiroir) ; aucun appel réseau direct ici (les pages appellent api.ts).
+ */
 import { A, Navigate, Route, Router, useLocation, useNavigate, type RouteSectionProps } from "@solidjs/router";
 import { createEffect, createSignal, For, lazy, Show } from "solid-js";
 import { CATEGORIES, euros } from "./format";

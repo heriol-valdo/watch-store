@@ -1,4 +1,13 @@
-"""Accès au schéma auth (rôle PostgreSQL svc_auth)."""
+"""Accès au schéma auth (rôle PostgreSQL svc_auth).
+
+Seul module du service qui écrit du SQL. Les tables (infra/postgres/sql/04_auth.sql) sont nommées sans préfixe :
+le search_path du rôle svc_auth vaut « auth ». Tables : users, roles, user_roles, service_clients, refresh_tokens,
+access_denials.
+Entrées : pool asyncpg créé par main.py ; identifiants (uuid sous forme de texte), empreintes bcrypt / SHA-256.
+Sorties : dictionnaires prêts à renvoyer en JSON (les uuid sont convertis en texte).
+Règles : refresh token consommé une seule fois (UPDATE ... RETURNING) ; désactiver un compte ou changer son mot de passe
+révoque ses refresh tokens ; supprimer un compte efface granted_by chez les autres (rôles et sessions en cascade).
+"""
 import asyncpg
 
 

@@ -2,6 +2,12 @@
 
 L'utilisateur ne tape jamais de LogQL : il choisit des filtres, que l'on valide un par un.
 Sans cela, un champ texte permettrait d'injecter une requête arbitraire (et de lire n'importe quel log).
+
+Entrée : LogFilter (services, niveaux, langage, catégorie, trace_id, texte libre) construit par main.py.
+Sortie : chaîne LogQL, ex. {project="watchstore", service=~"orders"} |= "texte" | json | category="audit".
+Règles : service = [a-z0-9-] (41 caractères au plus) ; niveaux, langages et catégories dans des listes fermées ;
+trace_id = 32 caractères hexadécimaux ; texte de 200 caractères au plus, guillemets et barres obliques inverses échappés,
+accents graves supprimés. Tout écart lève InvalidFilter (422 INVALID_FILTER côté API).
 """
 import re
 from dataclasses import dataclass

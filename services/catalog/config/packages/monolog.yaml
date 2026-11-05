@@ -1,3 +1,8 @@
+# Logs du service catalog : un seul handler, JSON sur la sortie standard, niveau info au minimum.
+# Formateur WatchStore\Common\JsonLogFormatter (libs/php/watchstore-common) : format commun
+# contracts/logs/log_record.schema.json, service=catalog, trace_id du span courant.
+# Sortie : stdout du conteneur, puis pilote Docker fluentd -> Fluent Bit -> Loki (et Kafka pour category=audit).
+# Le niveau est fixé ici : la variable LOG_LEVEL posée par compose.yaml n'est pas lue par le code PHP.
 monolog:
   handlers:
     stdout:

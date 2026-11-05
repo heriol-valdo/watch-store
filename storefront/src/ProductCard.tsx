@@ -1,3 +1,9 @@
+/*
+ * Vignettes produit des grilles (accueil, liste, « Vous aimerez aussi » de la fiche).
+ * ProductCard : lien vers /montre/<productId>, visuel (WatchArt.tsx), marque et catégorie, nom, prix courant,
+ *   prix barré et pourcentage de remise si currentPrice < price (promotion calculée par le catalogue).
+ * CardSkeletons : n vignettes fantômes pendant le chargement. Entrée : un Product (api.ts) ; aucun appel réseau.
+ */
 import { A } from "@solidjs/router";
 import { For, Show } from "solid-js";
 import type { Product } from "./api";

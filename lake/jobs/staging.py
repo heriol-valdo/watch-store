@@ -4,6 +4,13 @@ Usage : spark-submit jobs/staging.py <orders|inventory|payments|shipments> [--da
 Idempotent : on réécrit la partition de la date traitée (replaceWhere), relancer ne crée pas de doublon.
 Topic encore vide (table raw absente, ex. shipments avant le premier envoi) : on traite un jeu vide,
 ce qui crée quand même les tables staging et quarantine (le job curated peut les lire).
+
+Entrée : raw/kafka/watchstore.<entité>.v1, partition ingest_date = --date (journée de la veille via le cron Ofelia).
+Traitement : décodage de l'enveloppe (from_json), dédoublonnage sur event_id, extraction des champs du payload
+propres à l'entité, customer_id remplacé par customer_key (HMAC-SHA256 avec PII_HASH_SECRET), règles de qualité
+du jeu DATASETS[entité] (conf/quality_rules.yaml, via quality.split).
+Sorties : staging/<entité> (lignes valides) et quarantine/<entité> (rejets + _violations + rejected_at), Delta
+partitionné par process_date ; métrique staging-<entité> {read, valid, rejected, warned} vers la Pushgateway.
 """
 import argparse
 import hashlib

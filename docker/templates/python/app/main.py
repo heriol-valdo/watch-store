@@ -2,6 +2,12 @@
 
 Il respecte déjà les conventions du dépôt, pour que la pile démarre dès le premier jour :
 /healthz, /metrics, et logs JSON au format contracts/logs/ sur la sortie standard.
+
+Copié par make new-service (scripts/new-service.sh) depuis docker/templates/python/app/main.py ; lancé par l'image
+docker/images/python (uvicorn app.main:app, port 8000). Entrées : SERVICE_NAME, LOG_LEVEL. Sorties : GET /healthz
+(HEALTHCHECK de l'image), GET /metrics (Prometheus, label prometheus.scrape du compose.yaml), log « service_started ».
+Volontairement autonome (n'importe pas watchstore_common) : pour le vrai code, passer à
+watchstore_common.app_factory.create_app (JWT, erreurs {code, message, trace_id}, traces), comme les autres services.
 """
 import json
 import logging

@@ -1,3 +1,10 @@
+/*
+ * Formatage d'affichage en français (fr-FR), partagé par les pages ; aucun appel réseau.
+ * euros() : centimes -> « 1 234,56 € » ; dateTime(), ago() (« il y a 3 min ») ; pct() ; int() ; « - » si valeur absente.
+ * Libellés : ORDER_STATUS (statuts de commande du service Orders), ALERT_TYPE (types d'alertes émis par les jobs Flink
+ * de streaming/jobs, dont les quatre fraud_* de FraudDetectionJob) et SEVERITY (critical, warning, info).
+ * À compléter quand un contrat ajoute un statut de commande ou un type d'alerte (sinon le code brut s'affiche).
+ */
 export const euros = (cents: number | null | undefined) =>
   cents == null ? "-" : (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 export const dateTime = (iso: string) => new Date(iso).toLocaleString("fr-FR");

@@ -1,3 +1,10 @@
+/*
+ * LowStockDetectorTest.java : test unitaire de LowStockAlertJob.LowStockDetector (JUnit 5).
+ * Outil : KeyedOneInputStreamOperatorTestHarness de Flink (aucun Kafka ni PostgreSQL nécessaire).
+ * Scénario : disponible 3, 2, 1, 5, 0 avec un seuil de 2 ; attendu : deux alertes (passage sous le seuil,
+ *   puis rupture après réassort), la seconde en gravité critical.
+ * Lancement : cd streaming && mvn -B verify.
+ */
 package com.watchstore.streaming.jobs;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;

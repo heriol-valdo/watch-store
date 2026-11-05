@@ -1,3 +1,12 @@
+/*
+ * Onglet « Catalogue » (route /catalogue ; admin, catalog_manager, analyst, logistics).
+ * Lecture : GraphQL POST /v1/catalog/graphql, products(filter: {search, category, status: ACTIVE}, first: 50) avec
+ * l'union des attributs (AutomaticAttributes, QuartzAttributes, SmartAttributes, StrapAttributes) : chaque type de
+ * montre ne demande que ses propres champs. Recherche (validée par Entrée) et filtre de catégorie.
+ * Affiche prix courant et prix barré (promotion), stock total (totalAvailable) avec un repère « BAS » à 5 pièces
+ * ou moins (affichage seulement : la vraie alerte de stock vient d'Inventory et de Flink).
+ * Création et modification : ProductForm, boutons visibles pour admin et catalog_manager seulement (RoleGuard).
+ */
 import { createResource, createSignal, For, Show } from "solid-js";
 import { gql } from "../api/client";
 import { RoleGuard } from "../components/RoleGuard";

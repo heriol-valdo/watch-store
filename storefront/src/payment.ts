@@ -1,7 +1,13 @@
-// Carte bancaire. Deux modes, choisis par le serveur (/api/config) :
-// - simulation : le numéro reste dans le navigateur ; on n'envoie que les 4 derniers chiffres et une empreinte SHA-256
-//   (elle permet à la détection de fraude de compter les cartes différentes, sans jamais connaître le numéro) ;
-// - Stripe (mode test) : le champ carte est un iframe Stripe ; on n'envoie que l'identifiant pm_... du moyen de paiement.
+/*
+ * Carte bancaire. Deux modes, choisis par le serveur (/api/config) :
+ * - simulation : le numéro reste dans le navigateur ; on n'envoie que les 4 derniers chiffres et une empreinte SHA-256
+ *   (elle permet à la détection de fraude de compter les cartes différentes, sans jamais connaître le numéro) ;
+ * - Stripe (mode test) : le champ carte est un iframe Stripe ; on n'envoie que l'identifiant pm_... du moyen de paiement.
+ * Fonctions : luhn (clé de contrôle), expiryOk (MM/AA non dépassé), formatCard / formatExpiry (saisie),
+ *   fingerprint (SHA-256 hexadécimal de « watchstore:<chiffres> », 64 caractères, format attendu par shop),
+ *   loadStripe (charge https://js.stripe.com/v3/ une seule fois ; seul script tiers autorisé par la CSP de nginx.conf).
+ * Utilisé par pages/Checkout.tsx. Côté serveur : Payments (simulation : refus si la carte finit par 0000) ou Stripe.
+ */
 
 export const digits = (s: string) => s.replace(/\D/g, "");
 

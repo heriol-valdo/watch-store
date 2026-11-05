@@ -1,4 +1,15 @@
 <?php
+/**
+ * Client HTTP résilient des appels entre services PHP (ADR-012), pendant de resilience.py côté Python.
+ *
+ * Entrées : nom de la cible (inventory, orders), URL de base (INVENTORY_URL, ORDERS_URL), connexion Redis,
+ *           réglages (timeout 2 s, 2 nouvelles tentatives, 5 appels minimum, demi-ouverture après 15 s).
+ * Sorties : la réponse Symfony HttpClient, ou une RuntimeException de code 503 si le circuit est ouvert
+ *           ou si la cible ne répond pas.
+ * Mécanismes : retry de RetryableHttpClient ; disjoncteur Ganesha (50 % d'échecs sur 30 s) dont l'état
+ * est dans Redis ; un 5xx ou une absence de réponse compte comme échec, un 4xx non ; span CLIENT et
+ * en-tête traceparent propagé vers le service appelé.
+ */
 declare(strict_types=1);
 
 namespace WatchStore\Common;

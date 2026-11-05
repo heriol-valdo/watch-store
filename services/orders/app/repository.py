@@ -1,4 +1,15 @@
-"""Accès au schéma orders. Toute écriture métier écrit aussi son événement outbox dans la MÊME transaction."""
+"""Accès au schéma orders. Toute écriture métier écrit aussi son événement outbox dans la MÊME transaction.
+
+Entrées : une connexion ou le pool asyncpg (fournis par main.py et saga.py), identifiants de commande, statuts.
+Sorties : lignes des tables orders, order_lines, order_status_history, idempotency_keys et outbox
+  (infra/postgres/sql/01_orders.sql) ; corps Order du contrat (load_order).
+Événements outbox (publiés dans Kafka par Debezium, ADR-018) : order_created, order_paid, order_payment_failed,
+  order_cancelled, order_status_changed -> watchstore.orders.v1 ; shipment_created -> watchstore.shipments.v1
+  (aggregate_type="shipments").
+Règles : MANUAL_TRANSITIONS = machine à états des changements manuels ; transition(only_from=...) empêche une double
+  finalisation Saga / réconciliation ; la réponse finale de POST /v1/orders est figée dans idempotency_keys
+  (même transaction que le changement de statut) pour les rejeux.
+"""
 import json
 from uuid import UUID
 

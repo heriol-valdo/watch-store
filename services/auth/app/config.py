@@ -1,3 +1,11 @@
+"""Configuration du service Auth, lue dans les variables d'environnement (pydantic-settings, voir services/auth/compose.yaml).
+
+Hérite de BaseServiceSettings (libs/python/watchstore_common/app_factory.py) : SERVICE_NAME, DATABASE_URL, OTLP_ENDPOINT,
+JWT_PUBLIC_KEY_PATH, LOG_LEVEL. Ajoute : REDIS_URL (compteur de tentatives), JWT_PRIVATE_KEY_PATH (clé privée RS256, montée
+uniquement dans ce conteneur), JWT_KEY_ID (en-tête kid), JWT_ACCESS_TTL_SECONDS (900 s imposé par le sujet),
+REFRESH_TTL_SECONDS (24 h), LOGIN_MAX_ATTEMPTS / LOGIN_WINDOW_SECONDS (5 tentatives par minute et par email + IP).
+Utilisé par main.py au démarrage (lifespan).
+"""
 from watchstore_common.app_factory import BaseServiceSettings
 
 

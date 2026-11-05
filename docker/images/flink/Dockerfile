@@ -1,4 +1,10 @@
 # Cluster Flink (Java) avec le jar des jobs WatchStore. Contexte = racine du dépôt.
+# Utilisée par : flink-jobmanager, flink-taskmanager et flink-submit (docker/compose/streaming.yaml, image watchstore/flink:dev).
+# Étape 1 (maven:3.9-eclipse-temurin-17) : mvn package de streaming/ (modules common et jobs) ; produit
+#   jobs/target/watchstore-streaming.jar (jar « shadé »), copié dans /out. Sans streaming/pom.xml : aucun jar.
+# Étape 2 (flink:FLINK_VERSION, 1.19.1-java17) : plugin s3-fs-presto activé (checkpoints dans MinIO),
+#   jar placé dans /opt/flink/usrlib/, script docker/images/flink/submit-jobs.sh copié dans /opt/flink/.
+# Configuration à l'exécution : FLINK_PROPERTIES et FLINK_JOBS (ancre x-flink-env de streaming.yaml).
 ARG FLINK_VERSION=1.19.1-java17
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build

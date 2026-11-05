@@ -2,6 +2,10 @@
 -- Démonstration EXPLAIN avant / après index (livrable volet 1)
 -- Les temps réels sont à mesurer sur votre machine et à reporter
 -- dans le dossier : ne jamais recopier de chiffres non mesurés.
+-- Non numéroté : jamais exécuté à l'initialisation. Lancement à la main (monté sur /sql) :
+--   docker compose exec postgres psql -U postgres -d watchstore -f /sql/demo_explain.sql
+-- Attention : supprime puis recrée l'index idx_orders_customer_created de orders (verrou bref sur la table).
+-- Plus parlant avec du volume : lancer make demo quelques minutes avant.
 -- =====================================================================
 SET ROLE svc_orders; SET search_path = orders;
 

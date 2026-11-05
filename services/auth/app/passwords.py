@@ -1,5 +1,10 @@
 """Mots de passe et clés d'API hachés en bcrypt, jamais stockés en clair.
-Les empreintes $2y$ (format PHP) et $2b$ (Python) sont équivalentes : on accepte les deux."""
+Les empreintes $2y$ (format PHP) et $2b$ (Python) sont équivalentes : on accepte les deux.
+
+Entrées : secret en clair (mot de passe, clé d'API d'un compte technique, refresh token).
+Sorties : hash_secret() > empreinte bcrypt coût 12 ; verify_secret() > booléen (False si l'empreinte est mal formée) ;
+fingerprint() > empreinte SHA-256 hexadécimale d'un refresh token (colonne auth.refresh_tokens.token_hash).
+Utilisé par main.py (login, token, refresh, comptes) et seed.py (comptes de démonstration et comptes techniques)."""
 import hashlib
 
 import bcrypt

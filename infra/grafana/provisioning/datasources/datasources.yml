@@ -1,4 +1,8 @@
-# Sources de données créées automatiquement au démarrage de Grafana.
+# infra/grafana/provisioning/datasources/datasources.yml : sources de données créées automatiquement au démarrage
+# de Grafana (profil obs, docker/compose/observability.yaml). Les uid sont fixes : les tableaux JSON s'y réfèrent.
+#   Prometheus (source par défaut, métriques), Loki (logs), Jaeger (traces) ;
+#   PostgreSQL-analytics : base $POSTGRES_DB, rôle en lecture seule backup_ro (schéma analytics écrit par Flink).
+# $POSTGRES_DB et $BACKUP_DB_PWD sont des variables d'environnement du conteneur grafana, remplacées par Grafana.
 apiVersion: 1
 datasources:
   - { name: Prometheus, uid: prometheus, type: prometheus, url: http://prometheus:9090, isDefault: true }

@@ -6,6 +6,10 @@ Usage : python merge_contracts.py <dossier contracts> <fichier de sortie .json>
 - un composant défini différemment dans deux contrats est préfixé par son service (OrdersUnauthorized…) ;
 - l'API GraphQL du catalogue est ajoutée comme POST /catalog/graphql, son schéma SDL en description.
 Un contrat ajouté dans contracts/openapi/ apparaît sans configuration.
+
+Appelé à la construction de l'image par docker/images/swagger/Dockerfile (étape « merge », Python + PyYAML) :
+entrée = copie de contracts/ ; sortie = /out/watchstore.v1.json, copié dans /usr/share/nginx/html/all/ de l'image
+swagger-ui, puis listé en premier par infra/swagger/contracts-entrypoint.sh. Échoue si un chemin est défini deux fois.
 """
 import copy
 import json
