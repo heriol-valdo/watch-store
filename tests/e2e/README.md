@@ -51,7 +51,7 @@ tests/e2e/
 | `test_analyst_ne_cree_pas_de_commande_403` | `analyst` sur `POST /v1/orders` → **403** (`require_role("admin", "service_account")`) |
 | `test_analyst_lit_les_commandes_200` | `analyst` sur `GET /v1/orders` → **200** |
 | `test_commande_payee_201` | carte `4242` → **201**, `status = paid` |
-| `test_paiement_refuse_stock_rendu_402` | carte `0000` → **402**, `status = payment_failed`, stock de `WS-000002` identique avant/après |
+| `test_paiement_refuse_stock_rendu_402` | carte `0000` → **402**, `status = payment_failed`, quantités de `WS-000002` (`on_hand`, `reserved`, `available` par entrepôt) identiques avant/après ; `version` est exclu car la réservation puis la libération l'incrémentent |
 | `test_idempotence_meme_cle_meme_commande` | deux envois avec la même clé → **201** deux fois, `Idempotent-Replayed: true`, même `order_id` |
 
 ## 4. Fonctionnement technique et fonctionnel

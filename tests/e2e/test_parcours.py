@@ -65,11 +65,17 @@ def test_commande_payee_201(customer):
     assert r.status_code == 201 and r.json()["status"] == "paid"
 
 
+def _quantities(product_id):
+    """Quantités par entrepôt, sans le compteur version (incrémenté par la réservation puis la libération)."""
+    rows = httpx.get(f"{GW}/v1/inventory/{product_id}", headers=login("admin")).json()
+    return {r["warehouse_id"]: (r["on_hand"], r["reserved"], r["available"]) for r in rows}
+
+
 def test_paiement_refuse_stock_rendu_402(customer):
-    stock_before = httpx.get(f"{GW}/v1/inventory/WS-000002", headers=login("admin")).json()
+    stock_before = _quantities("WS-000002")
     r = _order(customer, "0000", f"e2e-ko-{uuid.uuid4()}")
     assert r.status_code == 402 and r.json()["status"] == "payment_failed"
-    assert httpx.get(f"{GW}/v1/inventory/WS-000002", headers=login("admin")).json() == stock_before
+    assert _quantities("WS-000002") == stock_before
 
 
 def test_idempotence_meme_cle_meme_commande(customer):
