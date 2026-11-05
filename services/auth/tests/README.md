@@ -28,13 +28,13 @@ tests/
 
 | Fichier | Rôle |
 |---|---|
-| `test_auth_unit.py` | 4 tests : jeton accepté par `JwtVerifier` et claims minimaux (`exp - iat = 900`, pas d'`email`) ; 401 sans jeton et `expired_token` ; bcrypt `$2b$` et `$2y$` ; `LoginRateLimiter` (3 essais autorisés, 4e refusé) avec un `FakeRedis`. |
+| `test_auth_unit.py` | 5 tests : jeton accepté par `JwtVerifier` et claims minimaux (`exp - iat = 900`, pas d'`email`) ; 401 sans jeton et `expired_token` ; bcrypt `$2b$` et `$2y$` ; `LoginRateLimiter` (3 essais autorisés, 4e refusé) avec un `FakeRedis` ; clé de limitation de `/v1/auth/login` sur l'IP de `X-Forwarded-For` avec le `FORWARDED_ALLOW_IPS` de `../compose.yaml` appliqué par `ProxyHeadersMiddleware` d'uvicorn (limiteur factice qui refuse : 429 sans base). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 - Fixture `keys` (portée module) : paire RSA 2048 générée par `cryptography`.
 - `_request()` fabrique une `starlette.requests.Request` avec ou sans en-tête `Authorization`.
-- `FakeRedis` implémente seulement `incr` et `expire`.
+- `FakeRedis` implémente seulement `incr` et `expire` ; `_Limiter` remplace `app.state.limiter` (lifespan non lancé).
 - Le test asynchrone tourne grâce à `asyncio_mode = "auto"` (`../pyproject.toml`).
 
 ## 5. Flux de données et interactions
@@ -46,8 +46,8 @@ tests/
 ```bash
 cd services/auth
 pip install -e ../../libs/python/watchstore_common bcrypt redis pytest pytest-asyncio
-JWT_PUBLIC_KEY_PATH=/dev/null pytest -q        # 4 passed
-make test                                       # depuis la racine : auth, orders, payments, logs + contrats
+JWT_PUBLIC_KEY_PATH=/dev/null pytest -q        # 5 passed
+make test                                       # depuis la racine : tous les services Python + contrats
 ```
 
 | Variable | Rôle | Défaut |

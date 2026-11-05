@@ -86,7 +86,7 @@ services/auth/
 
 | Route | Accès | Effet |
 |---|---|---|
-| `POST /v1/auth/login` `{email, password}` | publique (rate-limit Traefik) | Limitation Redis : 5 tentatives par minute et par couple email + IP, puis **429** `TOO_MANY_ATTEMPTS`. Vérifie bcrypt ; **401** `UNAUTHENTICATED` « Identifiants invalides » que le compte existe ou non. Renvoie `access_token`, `token_type`, `expires_in`, `refresh_token`. |
+| `POST /v1/auth/login` `{email, password}` | publique (rate-limit Traefik) | Limitation Redis : 5 tentatives par minute et par couple email + IP du client (`X-Forwarded-For` de Traefik), puis **429** `TOO_MANY_ATTEMPTS`. Vérifie bcrypt ; **401** `UNAUTHENTICATED` « Identifiants invalides » que le compte existe ou non. Renvoie `access_token`, `token_type`, `expires_in`, `refresh_token`. |
 | `POST /v1/auth/token` `{client_id, api_key}` | publique | Jeton d'un compte technique : `sub = svc:<client_id>`, rôle `service_account`, scopes de `service_clients.allowed_scopes`. Pas de refresh token. |
 | `POST /v1/auth/refresh` `{refresh_token}` | publique | Usage unique : l'ancien est révoqué en étant consommé, un nouveau est émis (valable 24 h). |
 | `GET /v1/auth/verify` | ForwardAuth | 200 + `X-User-Sub`, `X-User-Roles` ; 401 sinon (journalisé `access_denied`). |
@@ -98,7 +98,7 @@ services/auth/
 | `POST /v1/admin/users/{id}/password` `{password}` | admin | 204 ; sessions révoquées. |
 | `GET /v1/admin/roles` / `POST /v1/admin/roles` `{user_id, role, action: grant\|revoke}` | admin | Liste avec nombre de comptes actifs / attribution ou retrait. |
 | `GET /v1/admin/clients` | admin | Comptes techniques et scopes (jamais la clé). |
-| `GET /v1/admin/denials?limit=50` | admin | Dernières lignes de `auth.access_denials` (200 au plus). |
+| `GET /v1/admin/denials?limit=50` | admin | Derniers échecs de connexion, lus dans `auth.access_denials` (200 au plus) ; les refus de jeton sont dans `/v1/audit` (service Logs). |
 
 Mécanismes :
 
@@ -173,6 +173,7 @@ JWT_PUBLIC_KEY_PATH=/dev/null pytest -q
 | `DEMO_PASSWORD` | Mot de passe des comptes de démonstration (seed) | `CHANGE_ME` |
 | `SVC_ORDERS_API_KEY`, `SVC_CATALOG_API_KEY`, `SVC_WEB_API_KEY` | Clés des comptes techniques (seed) | `CHANGE_ME` |
 | `HOST_UID` | uid du processus (lecture de la clé privée) | `1000` |
+| `FORWARDED_ALLOW_IPS` | Lu par uvicorn : émetteurs autorisés pour `X-Forwarded-For` (IP réelle du client pour la limite de connexion) | `"*"` (compose) ; `127.0.0.1` sans lui |
 | `LOG_LEVEL`, `TZ`, `OTLP_ENDPOINT` | Logs, fuseau, traces | `INFO`, `Europe/Paris`, `otel-collector:4317` |
 
 ## 7. Exemples pratiques
@@ -224,10 +225,14 @@ JOIN auth.roles r USING (role_id) GROUP BY u.email;
   - `PermissionError` sur `/run/secrets/jwt_private.pem` au démarrage : uid différent de 1000, définir `HOST_UID=$(id -u)`.
   - 401 partout après `make reset` + `make init` : les clés ont changé, se reconnecter.
   - Comptes absents : `seed-auth` attend qu'auth soit sain ; relancer `make seed`.
-  - Derrière Traefik, l'IP vue par uvicorn (`request.client.host`) est celle du proxy tant que `--forwarded-allow-ips`
-    ne l'autorise pas : la clé de limitation est alors en pratique « email + IP de Traefik ».
-- `GET /v1/admin/denials` ne liste que ce qu'Auth écrit dans `access_denials`, c'est-à-dire aujourd'hui les échecs de
-  connexion ; les refus 401/403 des autres services sont dans le journal d'audit du service Logs.
+  - Limite de connexion qui bloque tous les utilisateurs d'un même e-mail quelle que soit leur IP : vérifier que
+    `FORWARDED_ALLOW_IPS` est bien posée (`docker compose exec auth env | grep FORWARDED`). uvicorn tourne avec
+    `--proxy-headers` (image `docker/images/python`) et ne lit `X-Forwarded-For` que si l'émetteur est autorisé ;
+    `"*"` est sûr ici car auth n'a aucun port publié et Traefik (sans `forwardedHeaders.trustedIPs`) remplace l'en-tête
+    envoyé par le client. `request.client.host` est alors l'IP réelle du client.
+- `GET /v1/admin/denials` ne liste que les **échecs de connexion** (401 `bad_credentials` de `/v1/auth/login`), seuls
+  écrits dans `access_denials` ; les refus 401/403 de la vérification des jetons (tous services) sont dans le journal
+  d'audit du service Logs (`GET /v1/audit?action=access_denied`).
 
 ---
 Liens : [README parent (services)](../README.md) · [app/](app/README.md) · [tests/](tests/README.md)

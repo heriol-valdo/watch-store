@@ -4,11 +4,13 @@
 #   ex. scripts/new-service.sh search python /v1/search db
 # Effets : dossier services/<nom> créé depuis docker/templates/<langage> (fichiers existants conservés),
 #          services/<nom>/compose.yaml, ligne d'inclusion dans compose.yaml,
-#          et si « db » : schéma PostgreSQL déclaré + mot de passe dans .env.example (et .env).
+#          et si « db » : schéma PostgreSQL déclaré + mot de passe dans .env.example (et .env) et transmis au
+#          conteneur postgres (docker/compose/data.yaml), sans quoi l'init d'un volume neuf échoue.
 # Lancé par : make new-service NAME=... LANG=... ROUTE=... [DB=nodb].
 # Entrées  : docker/templates/<langage>/ (code de départ), docker/templates/compose.template.yaml (jetons
 #            __NAME__, __ROUTE_RULE__, __DB__..., lignes marquées « # @db » supprimées si nodb).
-# Repères  : « # new-service: insérer ici » (compose.yaml) et « # new-service-env: » (.env.example, .env).
+# Repères  : « # new-service: insérer ici » (compose.yaml), « # new-service-env: » (.env.example, .env)
+#            et « # new-service-pg-env: » (environnement du service postgres, docker/compose/data.yaml).
 # Ne crée PAS le schéma dans une base déjà initialisée : make db-add-schema NAME=<nom> (infra/postgres/add-schema.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -43,6 +45,9 @@ if [ "$DB" != nodb ]; then
     VALUE=$([ "$f" = .env ] && openssl rand -hex 16 || echo CHANGE_ME)
     insert_before "$f" "# new-service-env:" "${DB_UPPER}_DB_PWD=$VALUE"
   done
+  # Le conteneur postgres doit recevoir le mot de passe : sinon l'init (volume neuf) s'arrête sur « ... absent du .env »
+  grep -q "^ *${DB_UPPER}_DB_PWD:" docker/compose/data.yaml \
+    || insert_before docker/compose/data.yaml "# new-service-pg-env:" "      ${DB_UPPER}_DB_PWD: \${${DB_UPPER}_DB_PWD}"
   echo "Base déjà initialisée ? Créer le schéma sans tout effacer : make db-add-schema NAME=$DB_NAME"
 fi
 echo "Service $NAME créé. Vérifier : make config ; démarrer : docker compose up -d --build $NAME"

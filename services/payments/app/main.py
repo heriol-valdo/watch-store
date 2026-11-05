@@ -14,8 +14,10 @@ Sorties : 201 captured, 402 refused (+ refusal_reason, ex. CARD_DECLINED_TEST, A
   provider, provider_ref) et outbox payment_captured / payment_refused publiée par Debezium dans watchstore.payments.v1.
 L'événement porte le client, l'empreinte de la carte et le montant : c'est ce que lit la détection de fraude
 (streaming, FraudDetectionJob), en plus des jobs KPI, pic de refus et pic de commandes.
-Règles : un seul paiement par Idempotency-Key (INSERT ... ON CONFLICT (idem_key) DO NOTHING : une requête concurrente
-  reçoit le résultat déjà enregistré) ; card_last4, idem_key, empreinte et provider_ref ne sont jamais renvoyés.
+Règles : corps de POST validé contre ChargeRequest (généré du contrat) : champ manquant ou invalide -> 422
+  VALIDATION_FAILED au format {code, message, trace_id} ; un seul paiement par Idempotency-Key (INSERT ... ON CONFLICT
+  (idem_key) DO NOTHING : une requête concurrente reçoit le résultat déjà enregistré, 200 ou 402) ; card_last4, idem_key,
+  empreinte et provider_ref ne sont jamais renvoyés.
 """
 from contextlib import asynccontextmanager
 from uuid import UUID
@@ -24,10 +26,13 @@ import asyncpg
 import httpx
 from fastapi import Header, Response
 from fastapi.encoders import jsonable_encoder
+from pydantic import ValidationError
 from watchstore_common.app_factory import BaseServiceSettings, create_app
 from watchstore_common.errors import ApiError
 from watchstore_common.events import write_outbox
 from watchstore_common.security import require_role
+
+from .contract_models import ChargeRequest
 
 # Colonnes exposées (contrat, schéma Payment) : ni idem_key, ni card_last4, ni empreinte
 PAYMENT_COLS = "payment_id, order_id, amount_cents, currency, method, status, refusal_reason, provider, created_at"
@@ -95,8 +100,20 @@ async def charge_stripe(body: dict, idempotency_key: str) -> tuple[str | None, s
     return stripe_outcome(r.status_code, r.json())
 
 
+def validate_charge(body: dict) -> None:
+    """Corps de POST /v1/payments contrôlé contre ChargeRequest (contrat) : 422 au format d'erreur commun, jamais une 500."""
+    try:
+        ChargeRequest.model_validate(body)
+    except ValidationError as exc:
+        err = exc.errors()[0]
+        field = ".".join(str(x) for x in err["loc"]) or "corps"
+        what = "manquant" if err["type"] == "missing" else "invalide"
+        raise ApiError(422, "VALIDATION_FAILED", f"Champ {field} {what}") from None
+
+
 @app.post("/v1/payments", status_code=201, dependencies=[require_role("admin", "service_account", scope="payments:charge")])
 async def charge(body: dict, response: Response, idempotency_key: str = Header(...)):
+    validate_charge(body)
     async with app.state.pool.acquire() as conn:
         prev = await conn.fetchrow(f"SELECT {PAYMENT_COLS} FROM payments WHERE idem_key = $1", idempotency_key)
         if prev:   # idempotence : même clé, même résultat, aucun second appel au prestataire

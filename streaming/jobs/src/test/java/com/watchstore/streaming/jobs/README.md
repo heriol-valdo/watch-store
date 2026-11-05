@@ -14,6 +14,7 @@ flowchart LR
   T -->|"harnais d'opérateur"| LS["LowStockAlertJob.LowStockDetector"]
   T --> PD["OrderPeakJob.PeakDetector"]
   T --> ST["KpiRealtimeJob.StockoutTracker"]
+  T --> FD["FraudDetectionJob : Velocity, VelocityRules, AbnormalAmount"]
   T --> C["common : EventEnvelope, Json, Alert"]
 ```
 
@@ -24,6 +25,7 @@ Dépendances de test (`streaming/jobs/pom.xml`) : `junit-jupiter`, `flink-test-u
 
 ```
 jobs/
+├── FraudDetectionTest.java
 ├── LowStockDetectorTest.java
 ├── OrderPeakDetectorTest.java
 ├── StockoutTrackerTest.java
@@ -32,6 +34,7 @@ jobs/
 
 | Fichier | Opérateur testé | Cas couverts |
 |---|---|---|
+| `FraudDetectionTest.java` | `FraudDetectionJob.Velocity` + `VelocityRules` (appel direct, contexte de fenêtre factice) et `FraudDetectionJob.AbnormalAmount` (harnais) | 3 refus → `fraud_repeated_refusals` ; 3 cartes et 6 tentatives → `fraud_multiple_cards` + `fraud_order_burst` ; rien sous les seuils ; même identifiant pour deux fenêtres glissantes de la même rafale ; plafond 4 000 € ; facteur 5 sur le panier moyen après 3 paiements acceptés (refus non comptés) |
 | `LowStockDetectorTest.java` | `LowStockAlertJob.LowStockDetector` | disponible 3, 2, 1, 5, 0 (seuil 2) → 2 alertes, la seconde `critical` |
 | `OrderPeakDetectorTest.java` | `OrderPeakJob.PeakDetector(5, 30, 3.0, 20)` | une alerte par pic et réarmement (alerte datée de la fin de la minute 41) ; rien pendant le préchauffage ; minutes vides à 0 et plancher de 20 |
 | `StockoutTrackerTest.java` | `KpiRealtimeJob.StockoutTracker` | 0.5 puis 0.6667 ; événement plus ancien ignoré ; minute sans mouvement = aucune ligne |
@@ -54,20 +57,21 @@ cd streaming && mvn -B verify                          # tous les tests
 cd streaming && mvn -B -pl jobs -am test -Dtest=OrderPeakDetectorTest   # un seul test
 ```
 
-Prérequis : JDK 17 et Maven. Aucune variable d'environnement (les seuils sont passés au constructeur dans
-`OrderPeakDetectorTest` ; les autres opérateurs n'en lisent pas).
+Prérequis : JDK 17 et Maven. Aucune variable d'environnement : les seuils sont passés au constructeur dans
+`OrderPeakDetectorTest` ; `FraudDetectionTest` suppose les défauts du code (ne pas lancer les tests avec des
+`ALERT_FRAUD_*` posées dans l'environnement) ; les autres opérateurs n'en lisent pas.
 
 ## 7. Exemples pratiques
 
-Sortie attendue : `Tests run: 5, Failures: 0, Errors: 0` (1 + 3 + 1 méthodes `@Test`).
+Sortie attendue : `Tests run: 11, Failures: 0, Errors: 0` (6 + 1 + 3 + 1 méthodes `@Test`).
 Pour tester un nouvel opérateur, copier `LowStockDetectorTest` et remplacer l'opérateur et les événements.
 
 ## 8. Guide de navigation et de maintenance
 
-- Les tests ne couvrent pas `PaymentFailureSpikeJob`, `AbandonedCartJob`, `WarehouseFillJob`, `FraudDetectionJob`
-  (`AbnormalAmount` est une `KeyedProcessFunction` testable avec `KeyedOneInputStreamOperatorTestHarness`) ni les
-  fenêtres `windowAll` : candidats pour de nouveaux tests.
-- Un test qui casse après un changement de règle : mettre à jour à la fois le test, `alert_rules.yaml` et `docs/streaming/jobs.md`.
+- Les tests ne couvrent pas `PaymentFailureSpikeJob`, `AbandonedCartJob`, `WarehouseFillJob` ni les fenêtres
+  `windowAll` : candidats pour de nouveaux tests. Pour une `ProcessWindowFunction`, voir `FraudDetectionTest`
+  (agrégat appelé directement et contexte de fenêtre factice).
+- Un test qui casse après un changement de règle : mettre à jour à la fois le test, `alert_rules.yaml`, `.env.example` et `docs/streaming/jobs.md`.
 - Rapports Surefire : `streaming/jobs/target/surefire-reports/`.
 
 ---

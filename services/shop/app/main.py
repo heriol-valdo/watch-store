@@ -15,13 +15,16 @@ technique svc-web (orders:create, fraud:read), dont la clé reste côté serveur
 Entrées : requêtes HTTP du navigateur sous /api (relayées par Nginx du conteneur storefront, en-tête X-Real-IP) :
   GET /api/config, GET /api/products, GET /api/products/{id}, POST /api/checkout, GET /api/orders/lookup,
   POST /api/account/register|login|logout, GET /api/account/me, GET /api/account/orders ; cookie ws_session.
-Sorties : JSON ; erreurs {code, message} via ApiError (401, 402 PAYMENT_REFUSED, 403 PAYMENT_BLOCKED, 404, 409, 429, 502).
+Sorties : JSON ; erreurs {code, message, trace_id} via ApiError (401, 402 PAYMENT_REFUSED, 403 PAYMENT_BLOCKED, 404, 409,
+429, 502, 503 DEPENDENCY_UNAVAILABLE).
 Appels sortants (ResilientClient : retry, disjoncteur, bulkhead ; jeton svc-web obtenu auprès d'Auth /v1/auth/token) :
   Catalog POST /v1/catalog/graphql (products, productsByIds), Inventory GET /v1/inventory/{id},
   Orders GET/POST /v1/customers, POST /v1/orders (Idempotency-Key web-<checkout_id>), GET /v1/orders, GET /v1/orders/{id},
   Dashboard GET /v1/fraud/customers/{id}.
 Données propres : PostgreSQL schéma shop (rôle svc_shop) : tables accounts et sessions (infra/postgres/sql/11_shop.sql).
-Aucun événement Kafka produit ; la limite de débit (deque en mémoire) est propre à chaque réplica.
+Aucun événement Kafka produit ; la limite de débit (deque en mémoire, clés inactives depuis 10 min purgées chaque minute)
+est propre à chaque réplica. Suivi et historique : toutes les commandes du client (pages de 100 d'Orders suivies par
+next_cursor, 5 000 au plus). Contrat : contracts/openapi/shop.v1.yaml (modèles générés app/contract_models.py, non importés).
 """
 import hashlib
 import hmac
@@ -29,6 +32,7 @@ import logging
 import secrets
 import time
 from collections import defaultdict, deque
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
@@ -238,8 +242,8 @@ async def my_orders(ws_session: str | None = Cookie(None)):
     cid = await find_customer(acc["email"])
     if cid is None:
         return {"items": []}
-    r = await app.state.orders.request("GET", "/v1/orders", idempotent=True, params={"customer_id": cid, "limit": 100})
-    return {"items": [{k: o[k] for k in ("order_id", "order_ref", "status", "total_cents", "currency", "created_at")} for o in r.json()["items"]]}
+    return {"items": [{k: o[k] for k in ("order_id", "order_ref", "status", "total_cents", "currency", "created_at")}
+                      async for o in customer_orders(cid)]}
 
 
 # ---------------------------------------------------------------- commande et paiement
@@ -267,16 +271,30 @@ class Checkout(BaseModel):
     payment: Card
 
 
+WINDOW_S = 600                      # fenêtre glissante de la limite de débit (10 min)
+PURGE_EVERY_S = 60                  # balayage des clés inactives au plus une fois par minute
 _hits: dict[str, deque] = defaultdict(deque)
+_last_purge = 0.0
+
+
+def _purge(now: float) -> None:
+    """Oublie les clés (IP, e-mail) sans tentative depuis WINDOW_S : la mémoire ne garde que le trafic récent."""
+    global _last_purge
+    if now - _last_purge < PURGE_EVERY_S:
+        return
+    _last_purge = now
+    for key in [k for k, q in _hits.items() if not q or now - q[-1] > WINDOW_S]:
+        del _hits[key]
 
 
 def limit(request: Request, email: str, action: str) -> None:
     """Anti-rafale en mémoire (par réplica) : complète les règles Flink, qui voient l'historique complet."""
     now = time.monotonic()
+    _purge(now)
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
     for key, cap in ((f"{action}:ip:{ip}", settings.checkout_per_ip_per_10min), (f"{action}:mail:{email.lower()}", settings.checkout_per_email_per_10min)):
         q = _hits[key]
-        while q and now - q[0] > 600:
+        while q and now - q[0] > WINDOW_S:
             q.popleft()
         if len(q) >= cap:
             log(logger, logging.WARNING, "rate_limited", action=action)
@@ -287,6 +305,25 @@ def limit(request: Request, email: str, action: str) -> None:
 async def find_customer(email: str) -> str | None:
     r = await app.state.orders.request("GET", "/v1/customers", idempotent=True, params={"email": email})
     return r.json()["customer_id"] if r.status_code == 200 else None
+
+
+MAX_ORDER_PAGES = 50                # garde-fou : 50 pages de 100, soit 5 000 commandes par client au plus
+
+
+async def customer_orders(cid: str) -> AsyncIterator[dict]:
+    """Toutes les commandes d'un client, de la plus récente à la plus ancienne : suit next_cursor d'Orders
+    (GET /v1/orders?customer_id=, pages de 100) au lieu de s'arrêter aux 100 dernières."""
+    params: dict = {"customer_id": cid, "limit": 100}
+    for _ in range(MAX_ORDER_PAGES):
+        r = await app.state.orders.request("GET", "/v1/orders", idempotent=True, params=params)
+        if r.status_code != 200:
+            raise ApiError(502, "ORDER_ERROR", "Historique des commandes momentanément indisponible")
+        page = r.json()
+        for o in page["items"]:
+            yield o
+        if not page.get("next_cursor"):
+            return
+        params = {**params, "cursor": page["next_cursor"]}
 
 
 async def customer_for(body: Checkout) -> str:
@@ -335,8 +372,11 @@ async def lookup(email: str, ref: str, request: Request):
     limit(request, email, "lookup")
     cid = await find_customer(email)
     if cid:
-        r = await app.state.orders.request("GET", "/v1/orders", idempotent=True, params={"customer_id": cid, "limit": 100})
-        hit = next((o for o in r.json()["items"] if o["order_ref"].upper() == ref.strip().upper()), None)
+        hit = None
+        async for o in customer_orders(cid):            # s'arrête dès que la référence est trouvée
+            if o["order_ref"].upper() == ref.strip().upper():
+                hit = o
+                break
         if hit:
             d = (await app.state.orders.request("GET", f"/v1/orders/{hit['order_id']}", idempotent=True)).json()
             return {k: d.get(k) for k in ("order_ref", "status", "total_cents", "currency", "created_at", "lines", "history")}

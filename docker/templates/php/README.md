@@ -121,8 +121,9 @@ seul), `.github/CODEOWNERS`, matrice des droits (`docs/security/rbac_matrix.md`)
 - Garder les marqueurs de nom et de route dans les fichiers `.php` et `.md` du modèle : ce sont les seuls
   fichiers où le script les remplace.
 - Logs : `make logs s=<nom>` ; Grafana → Loki `{service="<nom>"}` (profil `obs`).
-- Piège : la jauge provisoire `watchstore_up` porte un label `service`, que Prometheus renomme
-  `exported_service` (il ajoute son propre label `service`).
+- La jauge provisoire `watchstore_up` n'a pas de label : Prometheus ajoute `service` à la collecte
+  (même règle que `services/catalog/src/Infra/HttpMetrics.php` ; un label `service` écrit par le service
+  serait renommé `exported_service`).
 - Piège : `public/` est servi en statique par FrankenPHP : ne pas y déposer de fichier sensible.
 
 Liens : [README parent](../README.md) · [public](public/README.md)

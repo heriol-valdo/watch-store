@@ -29,10 +29,10 @@ repos:
   - repo: local
     hooks:
       - id: validate-contracts
-        name: contrats OpenAPI et GraphQL valides
+        name: contrats OpenAPI, GraphQL et schémas JSON valides
         entry: python tools/ci/validate_contracts.py
         language: python
-        additional_dependencies: [openapi-spec-validator, graphql-core, pyyaml]
+        additional_dependencies: [openapi-spec-validator, graphql-core, pyyaml, jsonschema]
         files: ^contracts/
         pass_filenames: false
       - id: compose-config

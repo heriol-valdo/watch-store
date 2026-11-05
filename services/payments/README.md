@@ -78,6 +78,7 @@ services/payments/
 │   ├── contract_models.py  GÉNÉRÉ depuis contracts/openapi/payments.v1.yaml
 │   └── main.py             POINT D'ENTRÉE : règles de décision (simulation, Stripe) et routes
 └── tests/
+    ├── test_charge_api.py  POST /v1/payments : validation (422), même clé en concurrence
     ├── test_read_api.py    routes de lecture et contrôle d'accès
     └── test_rules.py       règles decide() et stripe_outcome()
 ```
@@ -86,15 +87,15 @@ services/payments/
 |---|---|
 | `compose.yaml` | **Démarrage** : image `watchstore/payments:dev`, variables (dont `PAYMENT_LIMIT_CENTS` et `STRIPE_SECRET_KEY`, vide = simulation), clé publique JWT, labels Traefik et Prometheus, logs Fluent Bit. |
 | `pyproject.toml`, `requirements.txt` | **Config** Python (voir orders, même modèle). |
-| `app/main.py` | **Point d'entrée** : `Settings`, `decide`, `stripe_outcome`, `charge_stripe`, `charge`, `payments_of_order`, `get_payment`. Voir [app/README.md](app/README.md). |
-| `app/contract_models.py` | **Généré** : `Payment`, `Method`, `Status`, `Error` (non importés par `main.py`). |
+| `app/main.py` | **Point d'entrée** : `Settings`, `decide`, `stripe_outcome`, `charge_stripe`, `validate_charge`, `charge`, `payments_of_order`, `get_payment`. Voir [app/README.md](app/README.md). |
+| `app/contract_models.py` | **Généré** : `ChargeRequest` (importé par `main.py` pour valider le corps de `POST`), `Payment`, `Provider`, `Method`, `Status`, `Error`. |
 | `tests/` | Voir [tests/README.md](tests/README.md). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 | Route | Rôles (scope) | Comportement |
 |---|---|---|
-| `POST /v1/payments` | `admin`, `service_account` (`payments:charge`) | En-tête `Idempotency-Key` obligatoire ; corps `{order_id, amount_cents, method, currency?, card_last4?, customer_id?, card_fingerprint?, stripe_payment_method?}` (Orders y recopie `customer_id` et le bloc `payment` de la commande). Nouveau : **201** `captured` ou **402** `refused` + `refusal_reason`, avec `provider`. Clé déjà vue : paiement existant, **200** (capturé) ou **402** (refusé). Stripe injoignable : **503** `PAYMENT_PROVIDER_UNAVAILABLE` (`Retry-After: 5`), rien n'est enregistré. |
+| `POST /v1/payments` | `admin`, `service_account` (`payments:charge`) | En-tête `Idempotency-Key` obligatoire ; corps `{order_id, amount_cents, method, currency?, card_last4?, customer_id?, card_fingerprint?, stripe_payment_method?}` (Orders y recopie `customer_id` et le bloc `payment` de la commande), validé contre `ChargeRequest` du contrat : champ manquant ou invalide → **422** `VALIDATION_FAILED` au format `{code, message, trace_id}`, rien n'est enregistré. Nouveau : **201** `captured` ou **402** `refused` + `refusal_reason`, avec `provider`. Clé déjà vue, y compris par une requête simultanée : paiement existant, **200** (capturé) ou **402** (refusé). Stripe injoignable : **503** `PAYMENT_PROVIDER_UNAVAILABLE` (`Retry-After: 5`), rien n'est enregistré. |
 | `GET /v1/payments?order_id=` | idem | `{"items": [...]}` triés par `created_at` (réconciliation d'Orders). |
 | `GET /v1/payments/{payment_id}` | idem | Paiement ; 404 `NOT_FOUND` ; 422 si l'identifiant n'est pas un UUID. |
 
@@ -228,10 +229,9 @@ SELECT event_type, payload->'payload' FROM payments.outbox ORDER BY created_at D
 - Un remboursement (`refunded`) n'est pas implémenté : les annulations après paiement sont signalées
   `refund_required` par Orders et traitées à la main.
 - Logs : `make logs s=payments` ; Loki `{service="payments"}` ; métriques `http_requests_total{status="402"}`.
-- Pièges : le corps de `POST` est un `dict` non validé par modèle : un champ manquant donne une erreur 500
-  (`KeyError`) et non 422. Le contrat `payments.v1.yaml` ne décrit pas encore `customer_id`, `card_fingerprint`,
-  `stripe_payment_method`, le champ de réponse `provider` ni la réponse 503. Une clé `sk_live_` n'est pas refusée par
-  le code : n'utiliser que des clés de test. Avec Stripe, une carte exigeant 3-D Secure est toujours refusée
+- Le corps de `POST` est validé par `validate_charge` (modèle `ChargeRequest` généré du contrat) : modifier un champ
+  d'entrée = contrat d'abord, puis régénérer `contract_models.py`.
+- Pièges : une clé `sk_live_` n'est pas refusée par le code : n'utiliser que des clés de test. Avec Stripe, une carte exigeant 3-D Secure est toujours refusée
   (`AUTHENTICATION_REQUIRED`).
 - Logs Stripe : une erreur réseau donne `PAYMENT_PROVIDER_UNAVAILABLE` (503) ; la Saga d'Orders la traite comme
   `payment_unavailable` (compensation).

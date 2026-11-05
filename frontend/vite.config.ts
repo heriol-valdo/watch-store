@@ -5,7 +5,10 @@
  * même chemin qu'en production, donc ni CORS ni URL d'API à configurer (la pile doit tourner : make up).
  * Build : `vite build` (cible es2022) produit dist/, copié dans l'image Nginx (docker/images/frontend/Dockerfile).
  * Limite : /tools.json (page Outils) n'est servi que par le Nginx de l'image, pas par Vite en développement.
+ * Tests : `npm test` (vitest run) en environnement Node ; vite-plugin-solid choisirait sinon jsdom, qui n'est pas une
+ * dépendance du projet (les tests actuels, src/lib/*.test.ts, n'ont pas besoin de DOM).
  */
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 
@@ -14,4 +17,5 @@ export default defineConfig({
   // En développement, les appels /v1 passent par la gateway Traefik (même chemin qu'en production)
   server: { port: 5173, proxy: { "/v1": "http://localhost:8080" } },
   build: { target: "es2022" },
+  test: { environment: "node" },
 });

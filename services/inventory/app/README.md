@@ -41,10 +41,10 @@ app/
 | Fonction | Responsabilité |
 |---|---|
 | `outbox(conn, warehouse_id, event_type, product_id, extra)` | Relit la ligne de stock + `capacity_units` de l'entrepôt et écrit l'enveloppe dans `inventory.outbox` (`source="inventory-service"`, clé `warehouse_id`). |
-| `reserve` | Rejeu si `idem_key` connu (200) ; sinon transaction : `reservations`, puis par ligne choix de l'entrepôt au plus grand disponible, `reserve_line()`, `reservation_lines`, outbox `stock_reserved`. 409 `INSUFFICIENT_STOCK` si une ligne échoue. |
+| `reserve` | Rejeu si `idem_key` connu (200) ; sinon transaction : `reservations`, puis par ligne choix de l'entrepôt au plus grand disponible, `reserve_line()`, `reservation_lines`, outbox `stock_reserved`. 409 `INSUFFICIENT_STOCK` si une ligne échoue. Requête simultanée avec la même clé : violation de `reservations_idem_key_key` (`IDEM_CONSTRAINT`) interceptée, transaction annulée, réservation existante renvoyée (200). |
 | `_close(reservation_id, to_status, event, extra)` | Statut relu `FOR UPDATE` ; idempotent si déjà fermé ; `released`/`expired` rendent `reserved`, `confirmed` diminue aussi `on_hand` ; `stock_movements` ; outbox par ligne. 404 si inconnue. |
 | `expire_reservations` | Un passage de la tâche de fond : lot de réservations `active` expirées, une transaction chacune via `_close(..., "expired", "stock_released", {"reason":"expired", ...})`. Renvoie le nombre expiré. |
-| `warehouses`, `low_stock`, `product_stock` | Lectures SQL (`warehouses` + agrégat, vue `stock_available`). |
+| `warehouses`, `low_stock`, `product_stock` | Lectures SQL (`warehouses` + agrégat, vue `stock_available` : colonnes du schéma `StockLevel`, `version` comprise). |
 | `set_stock` | Upsert absolu de `on_hand` (et `reorder_threshold` optionnel, `version + 1`), outbox `stock_changed` par entrepôt. |
 
 ## 5. Flux de données et interactions

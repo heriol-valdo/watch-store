@@ -52,7 +52,7 @@ watchstore-common/
 
 | Mécanisme | Règle |
 |---|---|
-| JWT | RS256 avec la clé **publique** ; `iss = watchstore-auth`, `aud` contient `watchstore`, `sub` et `roles` présents, expiration contrôlée ; sinon 401 (`missing_token`, `expired_token`, `invalid_token`, `invalid_claims`). |
+| JWT | RS256 avec la clé **publique** ; `iss = watchstore-auth`, `aud` contient `watchstore`, `exp`, `sub` et `roles` présents, expiration contrôlée ; sinon 401 (`missing_token`, `expired_token`, `invalid_token`, `invalid_claims`). |
 | Rôles | au moins un rôle commun avec la liste autorisée, sinon 403 `role_not_allowed` ; scope exigé seulement d'un `service_account` (403 `scope_missing`). |
 | Audit | chaque refus → log `access_denied`, `category=audit`, avec `http_code`, `reason`, `user_sub`, `method`, `path`. |
 | Logs | `{ts, level, service, language: "php", category, msg, trace_id}` + contexte, une ligne par log. |

@@ -37,7 +37,7 @@ public/
 | Chemin | Réponse |
 |---|---|
 | `/healthz` | `200` `{"status":"ok","service":"<SERVICE_NAME>"}` |
-| `/metrics` | `200` `text/plain; version=0.0.4` : `watchstore_up{service="<SERVICE_NAME>"} 1` |
+| `/metrics` | `200` `text/plain; version=0.0.4` : `watchstore_up 1` (sans label : Prometheus ajoute `service` à la collecte) |
 | tout autre chemin | `404` `{"code":"NOT_FOUND","message":"Route non implémentée","trace_id":null}` |
 
 Chaque requête écrit d'abord `{"ts","level":"info","service","language":"php","category":"access","msg":"request","method","path"}`
@@ -61,7 +61,7 @@ Démarré avec le service généré : `docker compose up -d --build <nom>`.
 docker compose exec <nom> php -r 'echo file_get_contents("http://localhost:8000/metrics");'
 # # HELP watchstore_up Service démarré
 # # TYPE watchstore_up gauge
-# watchstore_up{service="<nom>"} 1
+# watchstore_up 1
 ```
 
 ## 8. Guide de navigation et de maintenance

@@ -46,8 +46,9 @@ config/
 ## 4. Fonctionnement technique et fonctionnel
 
 - `services.yaml` déclare des valeurs par défaut pour les variables facultatives (`env(CONTRACT_SDL_PATH)`,
-  `env(ATTRIBUTE_TEMPLATES_PATH)`, `env(SERVICE_NAME)`, `env(OTLP_ENDPOINT)`, `env(OTEL_*)`) : le service
-  démarre même si elles sont absentes.
+  `env(ATTRIBUTE_TEMPLATES_PATH)`, `env(SERVICE_NAME)`, `env(OTLP_ENDPOINT)`, `env(OTEL_*)`) et le paramètre
+  `log_level_default` (`info`, utilisé par `packages/monolog.yaml` si `LOG_LEVEL` est absente ou vide) : le
+  service démarre même si elles sont absentes.
 - `%env(file:JWT_PUBLIC_KEY_PATH)%` lit le **contenu** du fichier PEM monté (`/run/secrets/jwt_public.pem`).
 - Une seule connexion `Redis` (service `Redis`, `connect(REDIS_HOST, 6379)`) sert à trois usages : métriques
   promphp, état du disjoncteur Ganesha, cache du jeton `svc-catalog`.

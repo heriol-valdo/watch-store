@@ -2,9 +2,9 @@
 
 ## 1. Présentation et rôle
 
-Ce dossier documente les **traitements temps réel** de WatchStore : les six jobs Apache Flink (Java 17, Flink 1.19)
+Ce dossier documente les **traitements temps réel** de WatchStore : les sept jobs Apache Flink (Java 17, Flink 1.19)
 qui lisent les topics Kafka et produisent les KPI à la minute et les alertes (rupture de stock, pic de refus de
-paiement, pic de commandes, panier abandonné, saturation d'entrepôt). Il précise pour chaque job son entrée, sa
+paiement, pic de commandes, panier abandonné, saturation d'entrepôt, fraude par client de la boutique). Il précise pour chaque job son entrée, sa
 fenêtre ou son état, sa tolérance de retard, son intervalle de checkpoint, sa sortie et l'onglet du front qui l'affiche,
 ainsi que les garanties (exactly-once, DLQ, reprise après panne).
 
@@ -18,7 +18,8 @@ flowchart LR
   K[["Kafka<br/>payments.v1, inventory.v1,<br/>clickstream.v1"]] --> FL
   FL -->|"upsert JDBC"| AN[("PostgreSQL analytics<br/>kpi_windows, alerts,<br/>warehouse_fill")]
   FL -->|"sink transactionnel"| AL[["watchstore.alerts.v1<br/>+ *.dlq"]]
-  AN --> DASH["services/dashboard<br/>(SSE vers le front)"]
+  AN --> DASH["services/dashboard<br/>(SSE vers le front,<br/>blocage fraude pour la boutique)"]
+  AL -->|"archivage"| LAKE[("lake raw<br/>raw_ingest.py")]
   FL -->|"checkpoints"| MINIO[("MinIO<br/>watchstore-checkpoints")]
 ```
 
@@ -36,7 +37,7 @@ docs/streaming/
 
 | Fichier | Rôle | Quand le lire |
 |---|---|---|
-| `jobs.md` | Tableau des 6 jobs (`KpiRealtimeJob`, `LowStockAlertJob`, `PaymentFailureSpikeJob`, `OrderPeakJob`, `AbandonedCartJob`, `WarehouseFillJob`), KPI de `analytics.kpi_windows` (dont `stockout_rate`), alertes de `analytics.alerts` et `watchstore.alerts.v1`, détail du pic de commandes, consommateurs du topic d'alertes, garanties et reprise | Avant de modifier un job ou un seuil ; pour expliquer un KPI absent ou en retard |
+| `jobs.md` | Tableau des 7 jobs (`KpiRealtimeJob`, `LowStockAlertJob`, `PaymentFailureSpikeJob`, `OrderPeakJob`, `AbandonedCartJob`, `WarehouseFillJob`, `FraudDetectionJob`), KPI de `analytics.kpi_windows` (dont `stockout_rate`), alertes de `analytics.alerts` et `watchstore.alerts.v1`, détail du pic de commandes et de la fraude par client, consommateurs du topic d'alertes (archivage lake), garanties et reprise | Avant de modifier un job ou un seuil ; pour expliquer un KPI absent ou en retard |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -72,13 +73,13 @@ sequenceDiagram
 
 ## 6. Démarrage et exécution
 
-Profil `stream` : `make up-stream`. Interface Flink : http://localhost:8084 (6 jobs `RUNNING`).
+Profil `stream` : `make up-stream`. Interface Flink : http://localhost:8084 (7 jobs `RUNNING`).
 
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `FLINK_UI_PORT` | Port de l'interface Flink | `8084` |
 | `FLINK_VERSION` | Image Flink | `1.19.1-java17` |
-| `ALERT_PAYMENT_MIN_FAILURES`, `ALERT_PAYMENT_MIN_RATIO`, `ALERT_CART_MIN_CENTS`, `ALERT_WAREHOUSE_PCT`, `ALERT_ORDER_PEAK_*` | Surcharges des seuils (à poser dans `x-flink-env` de `docker/compose/streaming.yaml`) | défauts codés dans chaque job (non définies dans `.env.example`) |
+| `ALERT_PAYMENT_MIN_FAILURES`, `ALERT_PAYMENT_MIN_RATIO`, `ALERT_CART_MIN_CENTS`, `ALERT_WAREHOUSE_PCT`, `ALERT_ORDER_PEAK_*`, `ALERT_FRAUD_*` | Seuils des alertes, déclarés dans `.env.example` et passés aux conteneurs Flink par `x-flink-env` (`docker/compose/streaming.yaml`) ; recréer les conteneurs Flink après modification | valeurs de `.env.example` = défauts codés dans chaque job = `streaming/alert_rules.yaml` ; vide ou absente = défaut du code |
 
 ## 7. Exemples pratiques
 
@@ -94,8 +95,8 @@ docker compose exec postgres psql -U postgres -d watchstore \
 
 - **Nouveau job** : classe dans `streaming/jobs/`, ajout à `FLINK_JOBS` (`docker/compose/streaming.yaml`), ligne dans
   le tableau de `jobs.md` et dans `docs/FLUX.md`.
-- **Nouveau seuil** : code du job et variable `ALERT_*`, puis `streaming/alert_rules.yaml` (référence lisible, non lue
-  par le code) et `jobs.md`.
+- **Nouveau seuil** : code du job (`Pipelines.env("ALERT_...", défaut)`), variable dans `.env.example` et dans
+  `x-flink-env`, puis `streaming/alert_rules.yaml` (référence documentaire des défauts, non lue par le code) et `jobs.md`.
 - **Logs** : `docker compose logs flink-taskmanager`, `docker compose logs flink-submit` ; métriques Flink dans
   Prometheus (port 9249).
 - **Piège** : la section « Qui consomme `watchstore.alerts.v1` ? » de `jobs.md` indique que `raw_ingest.py` ne lit pas

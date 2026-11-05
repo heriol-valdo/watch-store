@@ -50,8 +50,8 @@ avec une base partielle : faire `make reset`).
 ## 5. Flux de données et interactions
 
 Entrées : variables d'environnement du conteneur (`PG_SERVICE_SCHEMAS`, `ORDERS_DB_PWD`, `INVENTORY_DB_PWD`,
-`PAYMENTS_DB_PWD`, `AUTH_DB_PWD`, `ANALYTICS_DB_PWD`, `LOGS_DB_PWD`, `BACKUP_DB_PWD`, `CDC_DB_PWD`, déclarées dans
-`docker/compose/data.yaml`). Sortie : objets dans la base, lignes `schéma <nom> et rôle svc_<nom> créés` et
+`PAYMENTS_DB_PWD`, `AUTH_DB_PWD`, `ANALYTICS_DB_PWD`, `LOGS_DB_PWD`, `SHOP_DB_PWD`, `BACKUP_DB_PWD`, `CDC_DB_PWD`,
+déclarées dans `docker/compose/data.yaml`). Sortie : objets dans la base, lignes `schéma <nom> et rôle svc_<nom> créés` et
 `>> /sql/<fichier>` dans `docker compose logs postgres`.
 
 ## 6. Démarrage et exécution
@@ -75,14 +75,14 @@ docker compose exec postgres psql -U postgres -d watchstore -c '\du'
 
 ## 8. Guide de navigation et de maintenance
 
-- Ajouter un service avec données : son nom dans `PG_SERVICE_SCHEMAS` et `<NOM>_DB_PWD` dans `.env.example`
-  (fait par `make new-service`), **et** dans `docker/compose/data.yaml` (environnement du conteneur `postgres`),
-  sinon la variable n'arrive pas dans le conteneur.
-- Incohérence actuelle : `shop` figure dans `PG_SERVICE_SCHEMAS` (`.env.example`) mais `SHOP_DB_PWD` n'est pas
-  transmis au conteneur `postgres` par `docker/compose/data.yaml` : sur un volume vide, l'init s'arrête sur
-  « Mot de passe SHOP_DB_PWD absent du .env ». Ajouter `SHOP_DB_PWD: ${SHOP_DB_PWD}` à son environnement.
-- Une variable modifiée dans `.env.example` n'est pas recopiée dans un `.env` existant.
-- Base déjà initialisée : `../add-schema.sh` (via `make db-add-schema`), sans les droits par défaut de `backup_ro`.
+- Ajouter un service avec données : son nom dans `PG_SERVICE_SCHEMAS` et `<NOM>_DB_PWD` dans `.env.example`,
+  **et** `<NOM>_DB_PWD: ${<NOM>_DB_PWD}` dans l'environnement du conteneur `postgres` (`docker/compose/data.yaml`,
+  au-dessus du repère `# new-service-pg-env:`) : `make new-service` fait les deux. Sans la seconde, l'init d'un
+  volume vide s'arrête sur « Mot de passe <NOM>_DB_PWD absent du .env ».
+- Une variable AJOUTÉE à `.env.example` est recopiée dans un `.env` existant par `make init` (valeurs existantes
+  jamais modifiées) ; une valeur MODIFIÉE dans `.env.example` (ex. un nom ajouté à `PG_SERVICE_SCHEMAS`) ne l'est
+  pas : `make init` la signale seulement.
+- Base déjà initialisée : `../add-schema.sh` (via `make db-add-schema`), avec les mêmes droits par défaut de `backup_ro`.
 - Un `README.md` dans ce dossier est ignoré par l'image (seuls `*.sh`, `*.sql`, `*.sql.gz`... sont exécutés).
 
 ---

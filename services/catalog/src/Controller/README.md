@@ -14,7 +14,7 @@ flowchart LR
   T["Traefik /v1/catalog<br/>(ForwardAuth)"] -->|"POST /v1/catalog/graphql"| GC["GraphQLController"]
   O["orders"] -->|"POST /v1/catalog/graphql<br/>jeton svc-orders"| GC
   GC -->|"verify()"| JWT["JwtVerifier (libs/php)"]
-  GC -->|"get()"| ST["Infra/ServiceToken → auth, Redis"]
+  GC -.->|"get() à la demande<br/>(appel Inventory / Orders)"| ST["Infra/ServiceToken → auth, Redis"]
   GC -->|"build() + executeQuery"| SF["GraphQL/SchemaFactory → Catalog/Resolvers"]
   P["Prometheus"] -->|"GET /metrics"| OC["OpsController"]
   HC["healthcheck Docker"] -->|"GET /healthz"| OC
@@ -31,7 +31,7 @@ Controller/
 
 | Fichier | Rôle |
 |---|---|
-| `GraphQLController.php` | **Point d'entrée métier.** Vérifie le JWT (401 sinon), lit `{query, variables, operationName}`, pose `graphql.operation.name` sur le span, construit le contexte (`principal`, `service_headers`) et exécute la requête avec graphql-php (`DebugFlag::NONE`). |
+| `GraphQLController.php` | **Point d'entrée métier.** Vérifie le JWT (401 sinon), lit `{query, variables, operationName}`, pose `graphql.operation.name` sur le span, construit le contexte (`principal`, `service_headers` paresseux, `stock_cache`) et exécute la requête avec graphql-php (`DebugFlag::NONE`). |
 | `OpsController.php` | `/healthz` renvoie `{"status":"ok","service":"catalog"}` ; `/metrics` rend le registre Prometheus (Redis) au format texte. Sans authentification. |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -40,8 +40,10 @@ Controller/
   corps `{"errors":[{"message":"<motif>","extensions":{"code":"UNAUTHENTICATED"}}]}` (motifs `missing_token`,
   `expired_token`, `invalid_token`, `invalid_claims`).
 - Les rôles ne sont pas contrôlés ici mais champ par champ dans `SchemaFactory`.
-- Le jeton du compte technique `svc-catalog` est obtenu à chaque requête (cache Redis) et transmis aux
-  résolveurs pour appeler Inventory et Orders.
+- Le jeton du compte technique `svc-catalog` n'est **pas** demandé d'office : le contexte contient une
+  fonction `service_headers` que les résolveurs appellent seulement avant un appel à Inventory ou Orders
+  (une fois au plus par requête, cache Redis puis Auth). Une lecture sans `stock` ni `totalAvailable`
+  fonctionne donc même si Auth est arrêté.
 - La réponse GraphQL est toujours HTTP 200 (erreurs métier dans `errors[]`).
 - `/healthz` et `/metrics` ne sont ni tracés ni comptés (`TelemetrySubscriber::isTracked`).
 
@@ -49,14 +51,15 @@ Controller/
 
 1. Corps JSON décodé (`[]` si invalide, donc requête vide).
 2. `JwtVerifier::verify(Authorization, 'POST', '/v1/catalog/graphql')` → `Principal`.
-3. `ServiceToken::get()` → en-tête `Authorization: Bearer <jeton svc-catalog>`.
+3. Contexte : `principal`, `service_headers` (fonction → `ServiceToken::get()` → en-tête
+   `Authorization: Bearer <jeton svc-catalog>`, appelée à la demande) et `stock_cache` (`ArrayObject`).
 4. `SchemaFactory::build()` puis `GraphQL::executeQuery(schema, query, null, context, variables)`.
 5. `JsonResponse($result->toArray())`.
 
 ## 6. Démarrage et exécution
 
-Démarré avec le service (`make up`). Dépendances : clé publique (`JWT_PUBLIC_KEY_PATH`), Auth et Redis
-(jeton de service), MongoDB et Inventory selon les champs demandés. Port interne 8000 ; publication
+Démarré avec le service (`make up`). Dépendances : clé publique (`JWT_PUBLIC_KEY_PATH`), MongoDB, puis
+selon les champs demandés Auth et Redis (jeton de service), Inventory et Orders. Port interne 8000 ; publication
 uniquement de `/v1/catalog` par Traefik.
 
 | Variable | Rôle | Défaut |
@@ -88,8 +91,9 @@ docker compose exec catalog php -r 'echo file_get_contents("http://localhost:800
 
 - Une nouvelle route publique doit commencer par `/v1/catalog` (règle Traefik du `compose.yaml`).
 - Une route qui lève `AccessDenied` sans l'intercepter est convertie par `EventListener/AccessDeniedListener`.
-- Piège : si Auth est arrêté et le jeton absent du cache Redis, `ServiceToken::get()` échoue et **toute**
-  requête GraphQL renvoie une erreur 500, même une lecture simple.
+- Si Auth est arrêté et le jeton absent du cache Redis, seuls les champs qui appellent Inventory ou Orders
+  échouent, avec `extensions.code = DEPENDENCY_UNAVAILABLE` (`Resolvers::serviceHeaders`) ; les autres
+  champs répondent.
 - Logs : `make logs s=catalog` ; nom d'opération visible dans Jaeger (`graphql.operation.name`).
 
 Liens : [README parent](../README.md) · [README du service](../../README.md)

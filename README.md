@@ -360,9 +360,8 @@ et alertes affichées à l'écran.
 à observer : `docker compose logs cron`), les tables curated `fact_order_lines`, `fact_shipments`, `dim_date`,
 les tâches PostgreSQL planifiées (partitions, purge outbox), `make backup-check`, les alertes
 `LogPipelineStalled` et `BatchJobNotSucceeded` (page `/alerts` de Prometheus ; pas d'Alertmanager).
-Boutique : `SHOP_DB_PWD` n'est pas transmis au conteneur `postgres` (`docker/compose/data.yaml`) alors que `shop`
-figure dans `PG_SERVICE_SCHEMAS` : sur une base neuve, le script d'initialisation de PostgreSQL s'arrête en erreur ;
-le service shop n'a ni contrat OpenAPI ni tests.
+Boutique : parcours complet (compte, Stripe en mode test, blocage par la détection de fraude) à vérifier sur la pile
+démarrée ; contrat `contracts/openapi/shop.v1.yaml` et tests unitaires en place.
 
 ### Carte de la documentation
 

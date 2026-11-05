@@ -1,9 +1,10 @@
 # Contrat OpenAPI 3.1 du service Commandes (services/orders, Python FastAPI), orchestrateur de la Saga.
 # Routes : /orders (GET liste, POST création avec en-tête Idempotency-Key), /orders/{order_id},
 #          /orders/{order_id}/status (PATCH, machine à états), /order-lines/exists (appelé par le Catalogue),
-#          /customers (POST, compte svc-web du générateur de trafic).
+#          /customers (POST création, GET ?email= recherche ; compte svc-web du générateur de trafic et de la boutique).
 # Sorties : commandes et clients ; chaque écriture ajoute un événement dans orders.outbox (watchstore.orders.v1,
-#           et watchstore.shipments.v1 pour shipment_created). Codes Saga : 201, 202, 402, 409, 503.
+#           et watchstore.shipments.v1 pour shipment_created). Codes Saga : 201, 202, 402, 409, 502, 503.
+# GET /orders : pagination par curseur (next_cursor opaque, tri created_at puis order_id décroissants).
 # Consommé par : services/orders/app/contract_models.py (CreateOrderRequest, StatusChangeRequest... générés,
 #   comparés en CI), frontend/scripts/gen-api.mjs (src/api/generated/orders.ts), Swagger UI, tools/ci/validate_contracts.py.
 # Remarque : la description cite schemathesis ; .github/workflows/ci.yml ne lance pas schemathesis à ce jour.
@@ -26,13 +27,17 @@ paths:
     get:
       tags: [orders]
       summary: Liste paginée des commandes récentes (onglet Commandes)
-      description: "Rôles : admin, analyst, logistics, service_account"
+      description: |
+        Rôles : admin, analyst, logistics, service_account.
+        Tri du plus récent au plus ancien (created_at puis order_id). Sans from, les 30 derniers jours ; avec
+        customer_id, tout l'historique du client. Pagination par curseur : passer next_cursor de la page précédente
+        dans cursor (mêmes filtres) ; next_cursor vaut null sur la dernière page.
       parameters:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
         - { name: customer_id, in: query, schema: { type: string, format: uuid } }
         - { name: from, in: query, schema: { type: string, format: date-time } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-        - { name: cursor, in: query, schema: { type: string } }
+        - { name: cursor, in: query, description: Valeur opaque next_cursor de la page précédente, schema: { type: string } }
       responses:
         '200':
           description: OK
@@ -43,7 +48,10 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
-                  next_cursor: { type: [string, 'null'] }
+                  next_cursor: { type: [string, 'null'], description: "Curseur de la page suivante, null sur la dernière page" }
+        '422':
+          description: Paramètre invalide, ou INVALID_CURSOR (curseur illisible)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -56,7 +64,7 @@ paths:
         Si le paiement échoue, la réservation est libérée et le statut passe à payment_failed.
 
         Idempotence : un rejeu avec la même Idempotency-Key et le même corps renvoie le code HTTP et le
-        corps de la PREMIÈRE réponse (201, 202, 402, 409 ou 503), avec l'en-tête Idempotent-Replayed: true.
+        corps de la PREMIÈRE réponse (201, 202, 402, 409, 502 ou 503), avec l'en-tête Idempotent-Replayed: true.
         Une requête concurrente reçue pendant le traitement de la première reçoit 409 IDEMPOTENCY_IN_PROGRESS
         (avec Retry-After) : elle ne patiente pas et ne crée rien. Seule exception au « code d'origine » : une
         réponse 202 est remplacée par le résultat final dès que la réconciliation a finalisé la commande.
@@ -104,6 +112,12 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '502':
+          description: |
+            UNEXPECTED_RESPONSE : le Stock ou le Paiement a répondu par un code inattendu (4xx autre que 409 pour le
+            Stock, autre que 402 pour le Paiement : droits, validation...). Rien n'a été débité ; la commande est
+            cancelled (Stock) ou payment_failed (Paiement, réservation rendue).
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '503':
           description: |
             Un service dépendant est indisponible (circuit breaker ouvert). Rien n'a été débité ; si la commande
@@ -167,6 +181,20 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /customers:
+    get:
+      tags: [customers]
+      summary: Rechercher un client par e-mail (boutique)
+      description: |
+        Rôles : admin, service_account (scope orders:create). L'e-mail est comparé sans espaces et en minuscules.
+        La boutique s'en sert pour rattacher les commandes d'un invité ou d'un compte au même client.
+      parameters:
+        - { name: email, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [customers]
       summary: Créer un client du site
@@ -237,12 +265,30 @@ components:
           properties:
             method: { type: string, enum: [card, paypal, transfer] }
             card_last4: { type: string, pattern: '^[0-9]{4}$' }
+            card_fingerprint:
+              type: string
+              pattern: '^[0-9a-f]{64}$'
+              description: Empreinte SHA-256 de la carte (calculée par la boutique), transmise au Paiement pour la détection de fraude
+            stripe_payment_method:
+              type: string
+              pattern: '^pm_[A-Za-z0-9_]{1,250}$'
+              description: Payment method Stripe (mode test) créé par la boutique ; sans lui, paiement simulé
     StatusChangeRequest:
       type: object
       required: [to_status]
       properties:
         to_status: { type: string, enum: [preparing, shipped, delivered, cancelled] }
         reason: { type: string, maxLength: 500, description: 'Motif libre, obligatoire pour cancelled' }
+    Customer:
+      type: object
+      required: [customer_id, email]
+      properties:
+        customer_id: { type: string, format: uuid }
+        email: { type: string, description: 'En minuscules' }
+        first_name: { type: string }
+        last_name: { type: string }
+        country_code: { type: string, minLength: 2, maxLength: 2 }
+        created_at: { type: string, format: date-time }
     OrderLine:
       type: object
       properties:

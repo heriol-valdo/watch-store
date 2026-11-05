@@ -1,7 +1,7 @@
 // Organisation du monorepo par langage (Python, PHP, Java, TypeScript) autour de contracts/ :
 // modèles Pydantic générés, SDL GraphQL chargé tel quel, types TypeScript générés, enveloppe d'événement
 // partagée par Flink et le lake, format de log commun pour l'infrastructure.
-// Note : le nœud « inf » cite docker-compose.yml ; le fichier réel est compose.yaml à la racine.
+// Le nœud « inf » cite compose.yaml, point d'entrée Docker Compose à la racine (inclut docker/compose/*.yaml).
 // Régénérer l'image :
 //   dot -Tpng -Gdpi=200 docs/diagrams/monorepo.dot -o docs/diagrams/monorepo.png
 digraph M { rankdir=LR; fontname="DejaVu Sans"; nodesep=0.15; ranksep=0.6;
@@ -16,7 +16,7 @@ digraph M { rankdir=LR; fontname="DejaVu Sans"; nodesep=0.15; ranksep=0.6;
    jc [label="streaming/common"]; jj [label="streaming/jobs (Flink)"]; }
  subgraph cluster_ts { label="TypeScript"; style="rounded,filled"; fillcolor="#E9F1FB"; color="#2E6FD8";
    fe [label="frontend/ (SolidJS)"]; }
- inf [label="infra/ (dont fluent-bit/, loki/)\ndocker-compose.yml · Makefile · .github/", fillcolor="#EAF2EA"];
+ inf [label="infra/ (dont fluent-bit/, loki/)\ncompose.yaml · Makefile · .github/", fillcolor="#EAF2EA"];
  c -> inf [label="format de log commun"];
  c -> spy [label="modèles Pydantic générés"]; c -> sphp [label="SDL chargé tel quel"]; c -> fe [label="types TS générés"];
  c -> jj [label="enveloppe d'événement"]; c -> lk [label="enveloppe d'événement"];

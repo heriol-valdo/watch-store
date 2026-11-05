@@ -58,7 +58,8 @@ services/logs/
 │   ├── audit_chain.py      chaîne de hachage
 │   └── contract_models.py  GÉNÉRÉ depuis contracts/openapi/logs.v1.yaml
 └── tests/
-    └── test_logs_unit.py
+    ├── test_logs_unit.py
+    └── test_loki_routes.py
 ```
 
 | Fichier / dossier | Rôle |
@@ -68,7 +69,7 @@ services/logs/
 | `requirements.txt` | uvicorn, aiokafka (le reste vient de `libs/python`). |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py`. |
 | `app/contract_models.py` | **Généré**, comparé en CI, non importé. Ne pas modifier. |
-| `tests/` | Tests unitaires des fonctions pures (voir [tests/README.md](tests/README.md)). |
+| `tests/` | Tests unitaires des fonctions pures et des routes `/v1/logs/*` face à un Loki simulé (voir [tests/README.md](tests/README.md)). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -125,7 +126,7 @@ sans lui, le consommateur journalise `audit_consumer_retry` et réessaie toutes 
 docker compose up -d --build logs        # ou make restart s=logs
 cd services/logs
 pip install -e ../../libs/python/watchstore_common aiokafka pytest pytest-asyncio
-JWT_PUBLIC_KEY_PATH=/dev/null pytest -q     # injection LogQL refusée, masquage, falsification de l'audit détectée
+JWT_PUBLIC_KEY_PATH=/dev/null pytest -q     # injection LogQL refusée, masquage, audit falsifié, Loki en panne > 502
 ```
 
 | Variable | Rôle | Défaut |
@@ -136,6 +137,7 @@ JWT_PUBLIC_KEY_PATH=/dev/null pytest -q     # injection LogQL refusée, masquage
 | `KAFKA_BOOTSTRAP` | Broker Kafka | `kafka:9092` |
 | `AUDIT_TOPIC` | Topic de l'audit (code) | `watchstore.audit.v1` |
 | `MAX_RANGE_HOURS` / `MAX_LINES` | Garde-fous de recherche (code) | `24` / `500` |
+| `JAEGER_URL` | Base du lien `jaeger_url` de la vue par trace (compose : `http://localhost:${JAEGER_PORT}`) | `http://localhost:16686` |
 | `JWT_PUBLIC_KEY_PATH`, `OTLP_ENDPOINT`, `LOG_LEVEL`, `TZ` | Communs | `/run/secrets/jwt_public.pem`, `otel-collector:4317`, `INFO`, `Europe/Paris` |
 
 ## 7. Exemples pratiques
@@ -175,9 +177,10 @@ SET ROLE svc_logs; DELETE FROM audit.events;   -- ERROR: permission denied for t
   --topic watchstore.audit.v1 --from-beginning --max-messages 5`.
 - **`verify` renvoie `valid: false`** : une ligne a été modifiée par un superutilisateur ; `broken_at_id` indique la première
   entrée incohérente.
-- **502 `LOG_BACKEND_ERROR`** : Loki ne répond pas correctement (`docker compose logs loki`). `stats` et `services` ne
-  contrôlent pas le code HTTP de Loki : une panne de Loki y donne une 500.
-- Le lien `jaeger_url` est construit en dur sur `http://localhost:16686` (port Jaeger par défaut de `.env.example`).
+- **502 `LOG_BACKEND_ERROR`** : Loki injoignable ou en erreur (`docker compose logs loki`) ; toutes les routes
+  `/v1/logs/*` (`search`, `trace`, `stats`, `services`) passent par `_loki()` et renvoient ce code au format commun.
+- Le lien `jaeger_url` part de `JAEGER_URL` (compose : `http://localhost:${JAEGER_PORT}`) : changer `JAEGER_PORT` dans
+  `.env` suffit.
 - Ne jamais ajouter de champ texte libre traduit tel quel en LogQL : passer par une liste fermée ou un échappement.
 
 ---

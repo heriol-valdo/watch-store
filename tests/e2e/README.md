@@ -44,7 +44,7 @@ tests/e2e/
 | `GW`, `PWD` | `GATEWAY_URL` (défaut `http://localhost:8080`), `DEMO_PASSWORD` (défaut factice si absent) |
 | `login(role)` | `POST /v1/auth/login` avec `<role>@watchstore.local` ; renvoie l'en-tête `Authorization` |
 | `service_token()` | `POST /v1/auth/token` avec `svc-web` / `SVC_WEB_API_KEY` |
-| fixture `customer` (module) | Crée un client `e2e-xxxxxx@exemple.fr` par `POST /v1/customers` (compte `svc-web`) |
+| fixture `customer` (module) | Crée un client `e2e-xxxxxx@example.com` par `POST /v1/customers` (compte `svc-web`) |
 | `_order(customer, last4, key)` | `POST /v1/orders` 1 × `WS-000002`, carte `last4`, `Idempotency-Key = key` |
 | `test_sans_jeton_401` | `GET /v1/orders` sans jeton → **401** (ForwardAuth) |
 | `test_jeton_invalide_401` | jeton `abc.def.ghi` → **401** |
@@ -87,7 +87,7 @@ sequenceDiagram
   T-->>P: stock après == stock avant
 ```
 
-Effets de bord : un client `e2e-…@exemple.fr` par exécution et trois commandes (une payée, une refusée, une
+Effets de bord : un client `e2e-…@example.com` par exécution et trois commandes (une payée, une refusée, une
 idempotente) qui partent ensuite dans l'outbox, Kafka et les KPI si le profil `stream` tourne.
 
 ## 6. Démarrage et exécution
@@ -136,8 +136,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" http:
 - **`409 INSUFFICIENT_STOCK`** : stock de `WS-000002` épuisé (par exemple après `make demo`) : réapprovisionner
   (`PUT /v1/inventory/WS-000002`, voir `docs/FLUX.md`, section 15).
 - **`503`** : une dépendance de la Saga n'est pas prête (disjoncteur ouvert) ; attendre ou `make logs s=orders`.
-- Le client de test utilise le domaine `exemple.fr`, qui n'est pas réservé par la RFC 2606 (le générateur de trafic,
-  lui, utilise `example.com/.org/.net`).
+- Le client de test utilise le domaine réservé `example.com` (RFC 2606), comme le générateur de trafic
+  (`example.com/.org/.net`) : aucun e-mail ne peut partir vers un domaine réel.
 
 ---
 Liens : [README parent](../README.md)

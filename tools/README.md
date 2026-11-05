@@ -12,7 +12,7 @@ Kafka, PostgreSQL, `docker compose`.
 | [`traffic-generator/`](traffic-generator/README.md) | Générateur de sessions et de commandes, comptage exactly-once | `make demo`, `demo-rupture`, `demo-refus`, `check-counts` |
 | [`chaos/`](chaos/README.md) | Arrêt d'un service, `SIGKILL` du TaskManager Flink | `make chaos-stock`, `make chaos-flink` |
 | [`backup/`](backup/README.md) | Sauvegarde PostgreSQL + MongoDB vers MinIO, restauration vérifiée | `make backup-check` |
-| [`ci/`](ci/README.md) | Validation des contrats OpenAPI et GraphQL | CI, `make test`, pre-commit |
+| [`ci/`](ci/README.md) | Validation des contrats OpenAPI, GraphQL et schémas JSON | CI, `make test`, pre-commit |
 
 ## 2. Positionnement dans l'architecture
 

@@ -17,6 +17,7 @@ classe à `FLINK_JOBS`.
 | OrderPeakJob | payments.v1 | comptage par minute, puis 5 dernières min contre les 30 min précédentes | 2 min | 10 s | analytics.alerts + alerts.v1 | Vue d'ensemble |
 | AbandonedCartJob | clickstream.v1 | fenêtre de session, 30 min d'inactivité | 5 min | 30 s | analytics.alerts + alerts.v1 | Vue d'ensemble |
 | WarehouseFillJob | inventory.v1 | état unités par produit, timer par minute | 2 min | 10 s | analytics.warehouse_fill + alerte > 90 % | Logistique |
+| FraudDetectionJob | payments.v1 (événements portant un `customer_id`) | par client : fenêtre glissante 10 min, pas 1 min + état « paiements acceptés, somme » | 2 min | 5 s | analytics.alerts (`subject_id` = `customer_id`) + alerts.v1 | Vue d'ensemble ; boutique (blocage à la caisse) |
 
 ## KPI : `analytics.kpi_windows`
 
@@ -57,7 +58,11 @@ mouvementé n'est pas compté tant qu'il ne bouge pas.
 
 Toutes les alertes passent par `Pipelines.sinkAlerts` : PostgreSQL (`ON CONFLICT (alert_id) DO NOTHING`) et Kafka
 (transactionnel). `alert_id` = SHA-1 du type, du sujet et de l'élément déclencheur : un rejeu ne crée pas de doublon.
-Seuils : `streaming/alert_rules.yaml`, surchargés par variables d'environnement des conteneurs Flink.
+Seuils : variables `ALERT_*` lues par chaque job au chargement de sa classe (`Pipelines.env`, vide ou absente = défaut
+du code). Elles sont déclarées dans `.env.example` avec les défauts du code et passées aux conteneurs Flink
+(`flink-jobmanager`, `flink-taskmanager`, `flink-submit`) par `x-flink-env` de `docker/compose/streaming.yaml`.
+Changer un seuil : modifier `.env`, puis recréer les conteneurs Flink (`make up-stream`). `streaming/alert_rules.yaml`
+est la référence documentaire de ces défauts : il n'est pas lu par le code et doit rester identique au code.
 
 | Type | Job | Gravité | Sujet | Règle | Variables (défaut) |
 |---|---|---|---|---|---|
@@ -66,6 +71,10 @@ Seuils : `streaming/alert_rules.yaml`, surchargés par variables d'environnement
 | `order_peak` | OrderPeakJob | `warning` | `orders` | voir ci-dessous | `ALERT_ORDER_PEAK_WINDOW_MIN` (5), `ALERT_ORDER_PEAK_BASELINE_MIN` (30), `ALERT_ORDER_PEAK_FACTOR` (3), `ALERT_ORDER_PEAK_MIN_ORDERS` (20) |
 | `abandoned_cart` | AbandonedCartJob | `info` | session_id | ajout au panier sans `checkout_started`, panier ≥ 100 € | `ALERT_CART_MIN_CENTS` (10000) |
 | `warehouse_saturation` | WarehouseFillJob | `warning` | warehouse_id | remplissage ≥ 90 % | `ALERT_WAREHOUSE_PCT` (90) |
+| `fraud_repeated_refusals` | FraudDetectionJob | `critical` | customer_id | ≥ 3 paiements refusés sur 10 min glissantes | `ALERT_FRAUD_WINDOW_MIN` (10), `ALERT_FRAUD_MAX_REFUSALS` (3) |
+| `fraud_multiple_cards` | FraudDetectionJob | `critical` | customer_id | ≥ 3 empreintes de carte (`card_fingerprint`) différentes sur la fenêtre | `ALERT_FRAUD_MAX_CARDS` (3) |
+| `fraud_order_burst` | FraudDetectionJob | `critical` | customer_id | ≥ 6 tentatives de paiement sur la fenêtre (robot) | `ALERT_FRAUD_MAX_ATTEMPTS` (6) |
+| `fraud_abnormal_amount` | FraudDetectionJob | `warning` | customer_id | montant ≥ 4 000 €, ou (après 3 paiements acceptés) > 5 × le panier moyen du client | `ALERT_FRAUD_AMOUNT_CEILING_CENTS` (400000), `ALERT_FRAUD_AMOUNT_FACTOR` (5) |
 
 ### Pic de commandes (`order_peak`)
 
@@ -83,16 +92,31 @@ Calibrage pour le trafic de démo (~0,5 commande/s, soit ~150 commandes / 5 min)
 
 Pourquoi un job à part plutôt que dans `PaymentFailureSpikeJob` (même topic) : une règle d'alerte = un job, comme
 les autres ; état, checkpoint et redémarrage indépendants (une erreur sur une règle n'arrête pas l'autre) ; groupe de
-consommateurs distinct (`flink-order-peak`). Coût : un slot de plus (8 disponibles pour 6 jobs).
+consommateurs distinct (`flink-order-peak`). Coût : un slot de plus (8 disponibles pour 7 jobs).
+
+### Fraude par client (`fraud_*`)
+
+`FraudDetectionJob` lit les paiements de `payments.v1` qui portent un `customer_id` (la Saga d'Orders le transmet,
+avec l'empreinte de carte `card_fingerprint` fournie par la boutique) et les partitionne par client :
+
+1. **Vitesse** : fenêtre glissante de `ALERT_FRAUD_WINDOW_MIN` (10 min, pas d'1 min) ; l'agrégat compte tentatives,
+   refus et empreintes de carte distinctes. Les règles `fraud_repeated_refusals`, `fraud_multiple_cards` et
+   `fraud_order_burst` (critiques) prennent pour déclencheur le premier paiement de la rafale : les fenêtres
+   glissantes successives qui contiennent la même rafale produisent le même `alert_id`, donc une seule alerte.
+2. **Montant** : état par client (nombre et somme des paiements acceptés) ; `fraud_abnormal_amount` (warning) au-dessus
+   du plafond, ou au-delà de 5 fois le panier moyen dès 3 paiements acceptés.
+
+Une alerte `fraud_*` critique de moins de `FRAUD_BLOCK_MINUTES` (30 min, service Dashboard) bloque le client : la
+boutique (`services/shop`) lit `GET /v1/fraud/customers/{id}` avant chaque paiement et refuse la commande (403).
+Testé par `FraudDetectionTest` (`streaming/jobs/src/test`).
 
 ### Qui consomme `watchstore.alerts.v1` ?
 
-Produit par les cinq jobs d'alerte (sink Kafka transactionnel `EXACTLY_ONCE`, préfixe `<job>-alerts`), rétention 7 j.
-**Aucun consommateur aujourd'hui** : le Dashboard lit les alertes dans PostgreSQL (`analytics.alerts`, flux SSE
-`/v1/dashboard/alerts/stream`) et l'ingestion du lake (`lake/jobs/raw_ingest.py`) ne liste pas ce topic. Le topic est
-produit pour les **consommateurs futurs** (notification, antifraude, autres équipes) et pour l'**archivage** dans la
-zone raw du lake, qu'il suffit d'ajouter à `TOPICS` dans `raw_ingest.py`. Un consommateur doit lire en
-`read_committed`.
+Produit par les six jobs d'alerte (sink Kafka transactionnel `EXACTLY_ONCE`, préfixe `<job>-alerts`), rétention 7 j.
+Seul consommateur : l'ingestion du lake (`lake/jobs/raw_ingest.py`, `alerts` dans `TOPICS`), qui l'**archive** dans la
+zone raw (`raw/kafka/watchstore.alerts.v1`, jeu `raw.alerts_events` du catalogue). Le Dashboard, lui, lit les alertes
+dans PostgreSQL (`analytics.alerts`, flux SSE `/v1/dashboard/alerts/stream`, état de fraude d'un client). Le topic reste
+disponible pour des consommateurs futurs (notification, autres équipes), qui doivent lire en `read_committed`.
 
 ## Garanties
 

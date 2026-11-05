@@ -17,7 +17,7 @@ flowchart LR
     WC["watchstore_common"]
   end
   IMG["docker/images/python/Dockerfile<br/>pip install chaque */pyproject.toml"] --> WC
-  WC --> S["services Python<br/>orders, inventory, payments,<br/>auth, dashboard, logs"]
+  WC --> S["services Python<br/>orders, inventory, payments,<br/>auth, dashboard, logs, shop"]
   DEV["pyproject.toml des services<br/>[tool.uv.sources] éditable"] --> WC
   CI["CI : pip install -e, ruff check libs/python"] --> WC
 ```

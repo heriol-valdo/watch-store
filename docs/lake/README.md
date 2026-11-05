@@ -63,7 +63,8 @@ flowchart LR
 ```
 
 Planning (heure locale, `infra/cron/ofelia.ini`) : extract_reference 00:30, staging orders 00:45, inventory 00:50,
-payments 00:55, shipments 01:00, curated 01:10, consumption 01:40, maintenance 03:30, catalog_refresh 04:00.
+payments 00:55, shipments 01:00, curated 01:10, consumption 01:40, maintenance 03:30 (OPTIMIZE + VACUUM 168 h sur
+toutes les tables Delta des cinq zones), catalog_refresh 04:00.
 
 ## 6. Démarrage et exécution
 
@@ -88,12 +89,14 @@ Time travel (dans `lake-batch`) : `SELECT * FROM delta.\`s3a://watchstore-lake/c
 
 ## 8. Guide de navigation et de maintenance
 
-- **Nouvelle table ou nouvelle zone** : modifier le job dans `lake/jobs/`, puis la ligne correspondante de `zones.md`.
+- **Nouvelle table ou nouvelle zone** : modifier le job dans `lake/jobs/`, l'ajouter à `TABLES` de `lake/jobs/maintenance.py`
+  (listes `CURATED` / `CONSUMPTION` ; les topics raw et les entités staging sont repris automatiquement), puis la ligne
+  correspondante de `zones.md`.
 - **Nouvel horaire** : `infra/cron/ofelia.ini`, puis le paragraphe « Planning » de `zones.md`.
 - **Logs** : `docker compose logs cron`, `docker compose logs lake-batch`, `docker compose logs lake-ingest` ; métriques
   des jobs dans la Pushgateway (alerte `BatchJobNotSucceeded`).
-- **Piège** : `docs/lake/out/` n'est pas listé dans `.gitignore` ; après un `catalog_refresh`, `catalog.html` apparaît
-  comme fichier non suivi : ne pas le committer par erreur.
+- `docs/lake/out/` est ignoré par git (`.gitignore`) : le `catalog.html` produit par `catalog_refresh` n'apparaît pas
+  dans `git status`.
 
 ---
 Liens : [README parent](../README.md)

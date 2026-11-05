@@ -1,7 +1,9 @@
 /*
  * EventEnvelope.java : enveloppe commune des événements Kafka (contracts/events/event_envelope.schema.json).
- * Entrée : JSON produit par l'outbox des services (relayé par Debezium) ou par le générateur de clickstream ;
- *   les champs inconnus sont ignorés. Champs : event_id, event_type, event_time (heure métier, base des
+ * Entrée : JSON produit par l'outbox des services Python (relayé par Debezium, EventRouter) ou par le générateur
+ *   de clickstream (tools/traffic-generator) ; les champs inconnus sont ignorés. Le catalogue PHP ne produit PAS
+ *   cette enveloppe : watchstore.catalog.v1 porte le document MongoDB aplati par le change stream Debezium, et
+ *   aucun job Flink ne lit ce topic. Champs : event_id, event_type, event_time (heure métier, base des
  *   watermarks), source, schema_version, trace_id, payload (JsonNode libre, propre à chaque type d'événement).
  * Sortie : objet lu par tous les jobs. Accesseurs sur le payload : text(champ) (null si absent),
  *   number(champ) (0 si absent) ; eventTimeMillis() fournit l'horodatage Flink.
@@ -15,7 +17,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import java.time.Instant;
 
-/** Enveloppe commune (contracts/events/event_envelope.schema.json), produite à l'identique par Python, PHP et Debezium. */
+/** Enveloppe commune (contracts/events/event_envelope.schema.json), produite par l'outbox des services Python via Debezium
+ *  et par le générateur de clickstream (pas par le catalogue PHP, publié par change stream). */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class EventEnvelope {
     @JsonProperty("event_id") public String eventId;

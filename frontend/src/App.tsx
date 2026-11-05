@@ -18,7 +18,7 @@ import { For, type JSX, Show, createMemo, createResource, createSignal, lazy, on
 import { authApi } from "./api/client";
 import { liveAlerts, playAlert, resetAlerts } from "./lib/alerts";
 import { session, logout, hasRole, type Role } from "./lib/auth";
-import { ago, ALERT_TYPE, dateTime, SEVERITY } from "./lib/format";
+import { ago, ALERT_TYPE, count, dateTime, SEVERITY } from "./lib/format";
 import { Logo, ThemeButton } from "./components/Brand";
 import { stored } from "./lib/theme";
 import { resetTodo, todo } from "./lib/todo";
@@ -54,12 +54,12 @@ const SOUND_ON = "M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1
 const SOUND_OFF = "M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6";
 
 // Sections et rôles : reflet de la matrice des droits (docs/security/rbac_matrix.md) ; badge = compteur « À traiter »
-const SECTIONS: { title: string; tabs: { path: string; label: string; icon: () => JSX.Element; roles: Role[]; badge?: (c: Counts) => number; tone?: string; badgeHelp?: string }[] }[] = [
+const SECTIONS: { title: string; tabs: { path: string; label: string; icon: () => JSX.Element; roles: Role[]; badge?: (c: Counts) => number; badgeMore?: (c: Counts) => boolean; tone?: string; badgeHelp?: string }[] }[] = [
   { title: "Pilotage", tabs: [
     { path: "/", label: "Vue d'ensemble", icon: ICONS.overview, roles: ["admin", "catalog_manager", "analyst", "logistics"], badge: (c) => c.critical, tone: "bad", badgeHelp: "Alertes critiques de la dernière heure" },
   ] },
   { title: "Ventes", tabs: [
-    { path: "/commandes", label: "Commandes", icon: ICONS.orders, roles: ["admin", "analyst", "logistics"], badge: (c) => c.failedPayments, tone: "bad", badgeHelp: "Paiements refusés aujourd'hui" },
+    { path: "/commandes", label: "Commandes", icon: ICONS.orders, roles: ["admin", "analyst", "logistics"], badge: (c) => c.failedPayments, badgeMore: (c) => c.failedPaymentsMore, tone: "bad", badgeHelp: "Paiements refusés aujourd'hui" },
     { path: "/catalogue", label: "Catalogue", icon: ICONS.catalog, roles: ["admin", "catalog_manager", "analyst", "logistics"] },
   ] },
   { title: "Opérations", tabs: [
@@ -236,7 +236,7 @@ function Shell(props: { children: JSX.Element }) {
                       onClick={() => setDrawer(false)} tabindex={isOpen(s) || rail() ? 0 : -1}>
                       {t.icon()}<span class="sb-label">{t.label}</span>
                       <Show when={t.badge && counts() && t.badge(counts()!) > 0}>
-                        <b class={`pill ${t.tone ?? ""}`} title={t.badgeHelp}>{t.badge!(counts()!)}</b>
+                        <b class={`pill ${t.tone ?? ""}`} title={t.badgeHelp}>{count(t.badge!(counts()!), t.badgeMore?.(counts()!))}</b>
                       </Show>
                     </A>}</For>
                 </div>

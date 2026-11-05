@@ -3,7 +3,8 @@
 Aucun réseau ni base : FakeClient remplace les ResilientClient (catalog, inventory, payments), FakePool le pool asyncpg
 (verrou consultatif simulé) et la fixture env remplace les fonctions de app.repository (transitions, réponses figées
 et identifiants mémorisés sont enregistrés en mémoire pour les assertions).
-Couvre aussi la machine à états des changements manuels (repository.check_transition).
+Couvre aussi les 4xx inattendus d'Inventory ou de Payments (502 UNEXPECTED_RESPONSE, compensation) et la machine à
+états des changements manuels (repository.check_transition).
 Lancement : cd services/orders && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q
 """
 import json
@@ -165,6 +166,29 @@ async def test_stock_insuffisant_fige_l_erreur(env):
     assert e.value.code == "INSUFFICIENT_STOCK"
     status, _, code, _ = env.transitions[0]
     assert (status, code) == ("cancelled", 409)
+
+
+
+async def test_4xx_inattendu_du_stock_annule_proprement(env):
+    """403 de scope, 422... : pas de reservation_id à lire ; commande cancelled et 502 figé au lieu d'une 500."""
+    s, _, payments = make_saga({("POST", "/v1/reservations"): resp(403, {"code": "FORBIDDEN"})}, {})
+    with pytest.raises(ApiError) as e:
+        await s.run("idem-key-0010", order_request())
+    assert (e.value.status, e.value.code) == (502, "UNEXPECTED_RESPONSE")
+    assert env.transitions[0][:3] == ("cancelled", "inventory_unexpected_response", 502)
+    assert payments.calls == []                           # aucun paiement tenté
+
+
+async def test_4xx_inattendu_du_paiement_compense(env):
+    """422 du Paiement : rien n'est débité ; la réservation est rendue et la commande passe payment_failed (502 figé)."""
+    s, inventory, _ = make_saga({("POST", "/v1/reservations"): resp(201, {"reservation_id": RESA}),
+                                 ("POST", f"/v1/reservations/{RESA}/release"): resp(200, {"status": "released"})},
+                                {("POST", "/v1/payments"): resp(422, {"code": "VALIDATION_FAILED"})})
+    with pytest.raises(ApiError) as e:
+        await s.run("idem-key-0011", order_request())
+    assert (e.value.status, e.value.code) == (502, "UNEXPECTED_RESPONSE")
+    assert ("POST", f"/v1/reservations/{RESA}/release") in inventory.calls
+    assert env.transitions[0][:3] == ("payment_failed", "payment_unexpected_response", 502)
 
 
 # ---- Idempotence ----------------------------------------------------------------------------------------------

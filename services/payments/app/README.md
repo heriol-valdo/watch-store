@@ -33,8 +33,8 @@ app/
 | Fichier | Rôle |
 |---|---|
 | `__init__.py` | Marque le paquet ; aucune logique. |
-| `contract_models.py` | **Généré** depuis `contracts/openapi/payments.v1.yaml` (`Payment`, `Method`, `Status`, `Error`) ; non importé par `main.py`, mais comparé par la CI. |
-| `main.py` | **Point d'entrée** : `PAYMENT_COLS`, `STRIPE_API`, `Settings` (`payment_limit_cents`, `stripe_secret_key`), `lifespan` (pool 1 à 5 + client `httpx` Stripe si clé), `decide`, `stripe_outcome`, `_fingerprint`, `charge_stripe`, `charge`, `payments_of_order`, `get_payment`. |
+| `contract_models.py` | **Généré** depuis `contracts/openapi/payments.v1.yaml` (`ChargeRequest`, `Payment`, `Provider`, `Method`, `Status`, `Error`) ; comparé par la CI. `main.py` importe `ChargeRequest`. |
+| `main.py` | **Point d'entrée** : `PAYMENT_COLS`, `STRIPE_API`, `Settings` (`payment_limit_cents`, `stripe_secret_key`), `lifespan` (pool 1 à 5 + client `httpx` Stripe si clé), `decide`, `stripe_outcome`, `_fingerprint`, `charge_stripe`, `validate_charge`, `charge`, `payments_of_order`, `get_payment`. |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -44,7 +44,8 @@ app/
 | `stripe_outcome(status_code, body)` | Réponse Stripe → `(raison ou None, id du PaymentIntent, empreinte)` : erreur → `decline_code`/`code` en majuscules ; `succeeded` → accepté ; `requires_action` → `AUTHENTICATION_REQUIRED`. |
 | `_fingerprint(pi)` | Empreinte `latest_charge.payment_method_details.card.fingerprint` (None si la charge n'est pas développée). |
 | `charge_stripe(body, idempotency_key)` | `POST /payment_intents` (montant, devise en minuscules, `payment_method`, `confirm=true`, paiements sans redirection, `metadata[order_id]`, `expand[]=latest_charge`) avec la même `Idempotency-Key` ; erreur réseau → `ApiError 503 PAYMENT_PROVIDER_UNAVAILABLE`. |
-| `charge` | Rejeu par `idem_key` (200 ou 402) ; choix du prestataire (`stripe` si client Stripe et `stripe_payment_method`, sinon `simulation`) ; transaction `INSERT payments ... ON CONFLICT (idem_key) DO NOTHING` (si conflit : renvoie le paiement existant) + `write_outbox(payment_captured | payment_refused)` avec `customer_id`, `card_fingerprint`, `method`, `provider` ; 201 ou 402. |
+| `validate_charge(body)` | Corps validé contre `ChargeRequest` (contrat) : champ manquant ou invalide → `ApiError 422 VALIDATION_FAILED` (« Champ order_id manquant »), avant tout accès à la base ou à Stripe. |
+| `charge` | `validate_charge` ; rejeu par `idem_key` (200 ou 402) ; choix du prestataire (`stripe` si client Stripe et `stripe_payment_method`, sinon `simulation`) ; transaction `INSERT payments ... ON CONFLICT (idem_key) DO NOTHING` (si conflit : renvoie le paiement existant) + `write_outbox(payment_captured | payment_refused)` avec `customer_id`, `card_fingerprint`, `method`, `provider` ; 201 ou 402. |
 | `payments_of_order` | Paiements d'une commande (`order_id` UUID obligatoire). |
 | `get_payment` | Un paiement ou 404 `NOT_FOUND`. |
 | `PAYMENT_COLS` | Liste blanche des colonnes renvoyées (dont `provider` ; ni `idem_key`, ni `card_last4`, ni `customer_id`, `card_fingerprint`, `provider_ref`). |

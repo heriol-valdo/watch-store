@@ -280,9 +280,9 @@ Quel fichier ouvrir pour...
     la planification.
   - Une variable nouvelle va dans `.env.example`, jamais en dur ici ; pas de secret dans ces fichiers.
   - `make reset` efface tous les volumes nommés : les scripts d'initialisation des bases sont rejoués.
-  - `data.yaml` transmet à `postgres` un `<NOM>_DB_PWD` par schéma de `PG_SERVICE_SCHEMAS`, sauf `SHOP_DB_PWD`
-    (schéma `shop` ajouté avec la boutique) : sur une base neuve, le script d'initialisation s'arrête en erreur
-    tant que cette variable n'est pas ajoutée à l'environnement de `postgres`.
+  - `data.yaml` doit transmettre à `postgres` un `<NOM>_DB_PWD` par schéma de `PG_SERVICE_SCHEMAS` (dont
+    `SHOP_DB_PWD`) : sinon, sur une base neuve, le script d'initialisation s'arrête (« Mot de passe ... absent du
+    .env »). `make new-service` l'ajoute au-dessus du repère `# new-service-pg-env:` ; ne pas supprimer ce repère.
 
 ---
 Liens : [README parent (docker/)](../README.md) · [docker/images](../images/README.md) · [docker/templates](../templates/README.md) · [README racine](../../README.md) · [infra/](../../infra/README.md)

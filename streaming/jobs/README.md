@@ -50,7 +50,7 @@ jobs/
 │   ├── LowStockAlertJob.java  OrderPeakJob.java  PaymentFailureSpikeJob.java  WarehouseFillJob.java
 │   └── README.md
 └── src/test/java/com/watchstore/streaming/jobs/
-    ├── LowStockDetectorTest.java  OrderPeakDetectorTest.java  StockoutTrackerTest.java
+    ├── FraudDetectionTest.java  LowStockDetectorTest.java  OrderPeakDetectorTest.java  StockoutTrackerTest.java
     └── README.md
 ```
 
@@ -58,7 +58,7 @@ jobs/
 |---|---|
 | `pom.xml` | Module `streaming-jobs` : dépend de `streaming-common`, `flink-clients`, tests JUnit 5 + test-jars Flink ; `maven-shade-plugin` (`finalName` `watchstore-streaming`). **Configuration de build.** |
 | `src/main/java/.../jobs/` | Les sept jobs, **points d'entrée** (méthodes `main`). Détail : [README](src/main/java/com/watchstore/streaming/jobs/README.md). |
-| `src/test/java/.../jobs/` | Trois tests d'opérateurs. Détail : [README](src/test/java/com/watchstore/streaming/jobs/README.md). |
+| `src/test/java/.../jobs/` | Quatre classes de tests d'opérateurs. Détail : [README](src/test/java/com/watchstore/streaming/jobs/README.md). |
 | `target/watchstore-streaming.jar` | **Généré** : le livrable copié dans `/opt/flink/usrlib/`. |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -90,7 +90,7 @@ Détail de chaque flux : [docs/streaming/jobs.md](../../docs/streaming/jobs.md).
 ## 6. Démarrage et exécution
 
 ```bash
-cd streaming && mvn -B verify                 # compile common + jobs, lance les 3 tests (aucun pour la fraude)
+cd streaming && mvn -B verify                 # compile common + jobs, lance les tests unitaires (4 classes)
 cd streaming && mvn -B package -DskipTests    # jar : jobs/target/watchstore-streaming.jar
 make up-stream                                # image Flink reconstruite, jobs soumis par flink-submit
 ```
@@ -105,8 +105,9 @@ make up-stream                                # image Flink reconstruite, jobs s
 | `ALERT_FRAUD_AMOUNT_CEILING_CENTS` / `ALERT_FRAUD_AMOUNT_FACTOR` | FraudDetectionJob | `400000` / `5` |
 | `KAFKA_BOOTSTRAP`, `ANALYTICS_JDBC_URL`, `ANALYTICS_DB_PWD` | tous (via `Pipelines`) | voir [common/README.md](../common/README.md) |
 
-Les `ALERT_*` sont lues au chargement de la classe ; elles ne sont pas déclarées dans le compose : les ajouter
-à `x-flink-env` (`docker/compose/streaming.yaml`) pour les surcharger.
+Les `ALERT_*` sont lues au chargement de la classe. Elles sont déclarées dans `.env.example` (mêmes valeurs que
+les défauts du code et que `streaming/alert_rules.yaml`) et passées aux conteneurs Flink par `x-flink-env`
+(`docker/compose/streaming.yaml`) ; vide ou absente = défaut du code. Prise en compte : recréer les conteneurs Flink.
 
 ## 7. Exemples pratiques
 

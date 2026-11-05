@@ -5,7 +5,7 @@
 -- (prev_hash, hash) permet en plus de détecter toute altération faite par un administrateur.
 -- Exécuté une fois par init/00_roles_and_schemas.sh (volume vide), sans SET ROLE.
 -- Produit : schéma audit, table audit.events et ses index ; droits SELECT + INSERT pour svc_logs,
--- SELECT pour backup_ro. Rempli par le consommateur Kafka du service Logs (topic watchstore.audit.v1).
+-- SELECT pour backup_ro (table et séquence events_id_seq, lue par pg_dump). Rempli par le consommateur Kafka du service Logs (topic watchstore.audit.v1).
 -- =====================================================================
 CREATE SCHEMA audit AUTHORIZATION postgres;
 
@@ -33,6 +33,8 @@ CREATE INDEX idx_audit_user ON audit.events (user_sub, occurred_at DESC);
 GRANT USAGE ON SCHEMA audit TO svc_logs, backup_ro;
 GRANT SELECT, INSERT ON audit.events TO svc_logs;
 GRANT SELECT ON audit.events TO backup_ro;
+-- Séquence de la colonne identité : pg_dump (make backup-check, rôle backup_ro) lit sa valeur courante
+GRANT SELECT ON SEQUENCE audit.events_id_seq TO backup_ro;
 -- LOCK ... SHARE ROW EXCLUSIVE (écrivain unique de la chaîne) exige un droit d'écriture : INSERT suffit.
 REVOKE UPDATE, DELETE, TRUNCATE ON audit.events FROM svc_logs;
 

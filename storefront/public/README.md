@@ -37,7 +37,7 @@ Fichier servi à l'adresse `/favicon.svg` (chemin absolu, indépendant de la rou
 ## 5. Flux de données et interactions
 
 Build : `public/` → `dist/` → image Nginx. Exécution : le navigateur demande `/favicon.svg` ; la règle
-`location ~* \.(js|css|svg|png|webp|woff2)$` de `nginx.conf` le met en cache 7 jours.
+`location ~* \.(js|css|svg|png|webp|woff2)$` de `docker/images/storefront/default.conf.template` le met en cache 7 jours.
 
 ## 6. Démarrage et exécution
 

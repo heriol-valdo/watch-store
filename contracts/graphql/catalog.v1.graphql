@@ -5,6 +5,8 @@
 # Autorisation : contrôlée sur CHAQUE query et mutation via @auth.
 # Erreurs : extensions.code = UNAUTHENTICATED | FORBIDDEN | NOT_FOUND
 #           | VALIDATION_FAILED | PRODUCT_HAS_ORDERS | VERSION_CONFLICT
+#           | DEPENDENCY_UNAVAILABLE (jeton de service introuvable : service Auth injoignable,
+#             seulement sur les champs qui appellent Stock ou Commandes)
 #
 # Implémenté par services/catalog (PHP, Symfony, FrankenPHP) : ce fichier est copié dans
 # l'image sous /contracts (docker/images/php) et chargé tel quel par
@@ -39,7 +41,9 @@ type ProductImage {
   objectKey: String!
   role: ImageRole!
   alt: String
-  url(width: Int = 800): String!   # URL présignée MinIO, durée courte
+  # URL présignée MinIO (10 minutes) de l'image d'origine. L'argument width est accepté
+  # pour compatibilité mais n'est pas exploité : aucun redimensionnement côté serveur.
+  url(width: Int = 800): String!
 }
 
 # Les caractéristiques changent selon la catégorie : une union GraphQL
@@ -110,7 +114,7 @@ type Product {
   attributes: ProductAttributes!
   rawAttributes: JSON!          # secours pour un attribut pas encore typé
   tags: [String!]!
-  "Résolu en appelant l'API REST du service Stock (DataLoader : un appel groupé par requête)"
+  "Résolu en appelant l'API REST du service Stock (GET /v1/inventory/{productId}) : un appel par produit et par requête, partagé avec totalAvailable"
   stock: [StockByWarehouse!]! @auth(roles: [ADMIN, CATALOG_MANAGER, ANALYST, LOGISTICS])
   totalAvailable: Int!        @auth(roles: [ADMIN, CATALOG_MANAGER, ANALYST, LOGISTICS])
   version: Int!
@@ -120,6 +124,9 @@ type Product {
 
 type PageInfo { hasNextPage: Boolean!, endCursor: String }
 type ProductEdge { cursor: String!, node: Product! }
+# totalCount : nombre total de produits qui répondent au filtre (toutes pages confondues).
+# cursor / endCursor : opaques, valables seulement avec le tri (sort) qui les a produits ;
+# un curseur illisible ou d'un autre tri donne VALIDATION_FAILED.
 type ProductConnection { edges: [ProductEdge!]!, pageInfo: PageInfo!, totalCount: Int! }
 
 input ProductFilter {
@@ -131,6 +138,9 @@ input ProductFilter {
   search: String                 # utilise l'index texte MongoDB (français)
 }
 
+# NEWEST : les plus récents d'abord (productId décroissant, attribué à la création).
+# RELEVANCE : score de la recherche texte décroissant si filter.search est fourni, sinon comme NEWEST.
+# PRICE_ASC / PRICE_DESC / NAME_ASC : égalités départagées par productId croissant.
 enum ProductSort { RELEVANCE PRICE_ASC PRICE_DESC NEWEST NAME_ASC }
 
 type Query {
@@ -158,7 +168,7 @@ input CreateProductInput {
   launchDate: DateTime!
   description: String
   images: [ImageInput!]
-  "Validé contre le gabarit de la catégorie (mongo/03_gabarits_attributs.json)"
+  "Validé contre le gabarit de la catégorie (contracts/catalog/attribute_templates.json)"
   attributes: JSON!
   tags: [String!]
   "Stock initial créé dans le service Stock (une ligne par entrepôt)"

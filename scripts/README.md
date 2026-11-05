@@ -43,13 +43,17 @@ scripts/
 
 | Fichier | Rôle |
 |---|---|
-| `init-env.sh` | Remplace chaque `CHANGE_ME` des lignes `CLE=valeur` de `.env.example` par `openssl rand -hex 16`, écrit `.env` (chmod 600) ; génère `secrets/jwt_private.pem` (RSA 2048, chmod 600) et `jwt_public.pem` ; réécrit `secrets/connect.properties` (`CDC_DB_PWD`, `MONGO_CDC_PWD`). Message d'aide si `.env.example` manque (fichier caché oublié à la copie). |
-| `new-service.sh` | Valide nom (`^[a-z][a-z0-9-]{1,30}$`), langage (`python` ou `php`) et route (`^/v[0-9]+/...`) ; copie `docker/templates/<langage>/` (sans écraser) ; génère `services/<nom>/compose.yaml` depuis `docker/templates/compose.template.yaml` ; insère la ligne `include` ; avec `db`, ajoute le schéma à `PG_SERVICE_SCHEMAS` et `<NOM>_DB_PWD` dans `.env.example` et `.env`. |
+| `init-env.sh` | Remplace chaque `CHANGE_ME` des lignes `CLE=valeur` de `.env.example` par `openssl rand -hex 16`, écrit `.env` (chmod 600) ou, s'il existe, y ajoute seulement les clés de `.env.example` qui lui manquent ; génère `secrets/jwt_private.pem` (RSA 2048, chmod 600) et `jwt_public.pem` ; réécrit `secrets/connect.properties` (`CDC_DB_PWD`, `MONGO_CDC_PWD`). Message d'aide si `.env.example` manque (fichier caché oublié à la copie). |
+| `new-service.sh` | Valide nom (`^[a-z][a-z0-9-]{1,30}$`), langage (`python` ou `php`) et route (`^/v[0-9]+/...`) ; copie `docker/templates/<langage>/` (sans écraser) ; génère `services/<nom>/compose.yaml` depuis `docker/templates/compose.template.yaml` ; insère la ligne `include` ; avec `db`, ajoute le schéma à `PG_SERVICE_SCHEMAS`, `<NOM>_DB_PWD` dans `.env.example` et `.env`, et `<NOM>_DB_PWD: ${<NOM>_DB_PWD}` à l'environnement du conteneur `postgres` (`docker/compose/data.yaml`). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 **init-env.sh**
-- Idempotent : si `.env` existe, il n'est pas modifié ; si `secrets/jwt_private.pem` existe, les clés ne sont pas
+- Idempotent : si `.env` existe, aucune valeur n'est modifiée ; seules les clés de `.env.example` absentes de `.env`
+  (variable ajoutée après sa création, ex. `SHOP_DB_PWD`) sont ajoutées en fin de fichier, sous un commentaire daté :
+  secret aléatoire si la valeur d'exemple est `CHANGE_ME`, valeur de `.env.example` sinon. Un nom de
+  `PG_SERVICE_SCHEMAS` de `.env.example` absent de la liste du `.env` est seulement signalé (`ATTENTION : ...`),
+  la liste existante n'étant jamais réécrite. Si `secrets/jwt_private.pem` existe, les clés ne sont pas
   régénérées. `connect.properties`, lui, est toujours réécrit à partir du `.env` (`set -a; source .env`).
 - Seules les lignes de valeur sont transformées : un commentaire qui cite `CHANGE_ME` reste intact.
 
@@ -59,7 +63,9 @@ scripts/
   sinon le marqueur est retiré.
 - Dans le code copié (`*.py`, `*.php`, `*.md`) : `__NAME__` et `__ROUTE__`.
 - Repères utilisés (à ne pas supprimer) : `# new-service: insérer ici` dans `compose.yaml`,
-  `# new-service-env:` dans `.env.example` (et `.env`).
+  `# new-service-env:` dans `.env.example` (et `.env`), `# new-service-pg-env:` dans l'environnement du service
+  `postgres` de `docker/compose/data.yaml` (sans cette transmission, l'init d'un volume neuf s'arrête sur
+  « Mot de passe <NOM>_DB_PWD absent du .env »).
 - Le nom avec tirets devient un nom de schéma avec soulignés (`my-svc` → `my_svc`, `MY_SVC_DB_PWD`).
 - Refuse d'écraser un `services/<nom>/compose.yaml` existant.
 
@@ -77,6 +83,7 @@ sequenceDiagram
   S->>F: compose.template.yaml → services/search/compose.yaml
   S->>F: include dans compose.yaml (avant le repère)
   S->>F: PG_SERVICE_SCHEMAS += search ; SEARCH_DB_PWD dans .env.example et .env
+  S->>F: SEARCH_DB_PWD transmis au conteneur postgres (docker/compose/data.yaml)
   S-->>D: « make db-add-schema NAME=search » si la base existe déjà
 ```
 
@@ -87,7 +94,7 @@ Prérequis : `bash`, `openssl`, `awk`, `sed`.
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `CHANGE_ME` (valeur) | Marqueur remplacé par un secret aléatoire par `init-env.sh` | dans `.env.example` |
-| `PG_SERVICE_SCHEMAS` | Liste des schémas PostgreSQL, complétée par `new-service.sh` | `"orders inventory payments auth analytics logs"` |
+| `PG_SERVICE_SCHEMAS` | Liste des schémas PostgreSQL, complétée par `new-service.sh` | `"orders inventory payments auth analytics logs shop"` |
 | `<NOM>_DB_PWD` | Mot de passe du rôle `svc_<nom>`, ajouté par `new-service.sh` | `CHANGE_ME` (`.env.example`), aléatoire (`.env`) |
 | `CDC_DB_PWD`, `MONGO_CDC_PWD` | Copiés dans `secrets/connect.properties` | `CHANGE_ME` |
 
@@ -106,7 +113,11 @@ $ make init
 Clés JWT générées dans secrets/.
 
 $ make init            # deuxième appel
-.env existe déjà : rien n'est modifié (supprimez-le pour le régénérer).
+.env existe déjà et est complet : rien n'est modifié (supprimez-le pour le régénérer).
+
+$ make init            # après l'ajout de SHOP_DB_PWD à .env.example
+.env complété (valeurs existantes conservées) : SHOP_DB_PWD
+Base PostgreSQL déjà initialisée ? Un nouveau <NOM>_DB_PWD exige make db-add-schema NAME=<nom> (ou make reset).
 
 $ make new-service NAME=search LANG=python ROUTE=/v1/search
 Base déjà initialisée ? Créer le schéma sans tout effacer : make db-add-schema NAME=search
@@ -121,8 +132,8 @@ des secrets → `init-env.sh` (`openssl rand -hex 16`) ; créer le schéma sur u
 ## 8. Guide de navigation et de maintenance
 
 - Ajouter un secret de type fichier : le générer dans `init-env.sh` sous `secrets/` et le monter `:ro` dans le compose.
-- Ajouter une variable secrète : l'écrire dans `.env.example` avec `CHANGE_ME` ; `init-env.sh` la remplit seul
-  (mais seulement pour un `.env` neuf : sur un `.env` existant, l'ajouter à la main).
+- Ajouter une variable secrète : l'écrire dans `.env.example` avec `CHANGE_ME` ; `init-env.sh` la remplit seul,
+  pour un `.env` neuf comme pour un `.env` existant (complété au prochain `make init`, donc aussi `make up`).
 - Après `new-service.sh` : déposer le contrat `contracts/openapi/<nom>.v1.yaml`, ajouter le dossier à
   `.github/CODEOWNERS`, à la matrice `docs/security/rbac_matrix.md` et, pour la CI, aux filtres et matrices de
   `.github/workflows/ci.yml` (non fait par le script).
