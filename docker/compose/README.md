@@ -201,7 +201,7 @@ Prérequis : Docker avec Compose v2.20 ou plus récent, `make`, `openssl`, un `.
 | `make up-all` | `stream` + `lake` + `obs` |
 | `make demo`, `make check-counts` | `stream` + `demo` (`run --rm traffic-generator`) |
 | `make backup-check` | `backup` (`run --rm --build backup`) |
-| `make config`, `make down`, `make reset`, `make ps`, `make logs` | tous (`stream lake obs demo backup`) |
+| `make config`, `make stop`, `make down`, `make reset`, `make ps`, `make logs` | tous (`stream lake obs demo backup`) |
 
 Variables principales (toutes dans `.env.example`) :
 

@@ -46,7 +46,9 @@ up-obs: init ## Socle + Prometheus, Grafana, traces
 up-all: init ## TOUT : socle, streaming, lake, observabilité
 	$(DC) --profile stream --profile lake --profile obs up -d
 	@$(MAKE) --no-print-directory urls
-down: ## Arrête tout (les données sont conservées)
+stop: ## Met en pause : arrête les conteneurs sans les supprimer (make up-... les redémarre tels quels)
+	$(DC) $(ALL) stop
+down: ## Arrête et SUPPRIME les conteneurs et le réseau (les données, dans les volumes, sont conservées)
 	$(DC) $(ALL) down
 reset: ## Arrête tout et EFFACE les données (relance les scripts d'initialisation au prochain démarrage)
 	$(DC) $(ALL) down -v

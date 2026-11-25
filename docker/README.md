@@ -88,7 +88,7 @@ Points d'entrée : `compose.yaml` (racine) et le `Makefile`. Aucun fichier gén�
 | `make up-lake` | Socle + streaming + lake et cron |
 | `make up-obs` | Socle + Prometheus, Grafana, traces |
 | `make up-all` | Tout (sauf le générateur `demo` et la sauvegarde `backup`, lancés à la demande) |
-| `make down` / `make reset` | Arrête / arrête et efface les données |
+| `make stop` / `make down` / `make reset` | Arrête sans supprimer (pause) / supprime les conteneurs (données gardées) / supprime aussi les données |
 
 Les 8 services contiennent leur vrai code (shop, créé par `make new-service`, a ensuite été écrit à la main et sa
 route Traefik retirée : la boutique l'atteint par son propre Nginx). Un service créé par `make new-service` démarre avec un code
