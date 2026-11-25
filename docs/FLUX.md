@@ -954,10 +954,23 @@ Le `Makefile` détecte ce builder (`docker buildx inspect watchstore-dns`) et ex
 
 ### Conteneurs tués, machine qui rame (mémoire)
 
-La pile complète (`make up-all`) demande environ **10 Go** de mémoire dans la VM Docker Desktop :
-Settings > Resources > Memory. MongoDB a déjà un cache plafonné (`--wiredTigerCacheSizeGB 0.25` dans
-`docker/compose/data.yaml`), sans quoi il prendrait la moitié de la RAM de la VM. En cas de mémoire limitée,
-démarrez par couches (`make up`, puis `make up-stream`...).
+La pile complète (`make up-all`) consomme environ **4,6 Go** dans la VM Docker (mesure avec `docker stats`),
+le socle seul environ 1,2 Go : allouez 6 à 8 Go à la VM Docker Desktop (Settings > Resources > Memory).
+Chaque gros consommateur a une taille fixée, sans quoi il prendrait une part de la RAM de la VM :
+
+| Composant | Réglage | Où |
+|---|---|---|
+| MongoDB | `--wiredTigerCacheSizeGB 0.25` | `docker/compose/data.yaml` |
+| Kafka | `KAFKA_HEAP_OPTS=-Xms256m -Xmx512m` | `docker/compose/streaming.yaml` |
+| Kafka Connect (Debezium) | `HEAP_OPTS=-Xms128m -Xmx512m` | `docker/compose/streaming.yaml` |
+| Flink | `jobmanager.memory.process.size: 768m`, `taskmanager.memory.process.size: 1280m` | `FLINK_PROPERTIES` |
+| Client `flink-submit` | `JVM_ARGS=-Xmx256m` | `docker/compose/streaming.yaml` |
+| Spark | `SPARK_DRIVER_MEMORY` : 512m (`lake-ingest`), 1g (`lake-batch`) | `docker/compose/lake.yaml` |
+| Jaeger | `MEMORY_MAX_TRACES=10000` | `docker/compose/observability.yaml` |
+
+Un nouveau composant doit suivre la même règle (taille explicite), puis être mesuré avec `docker stats` après
+`make up-all`. Si un conteneur est tué (`docker inspect -f '{{.State.OOMKilled}}' <conteneur>`), augmentez son
+réglage plutôt que la VM. En cas de mémoire limitée, démarrez par couches (`make up`, puis `make up-stream`...).
 
 ### « port is already allocated » (3000, 27017, 5432...)
 

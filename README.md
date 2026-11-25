@@ -185,13 +185,18 @@ Restitution : écran du front (onglets par rôle), Grafana (« Santé », « Ind
 ## 6. Démarrage et exécution
 
 Prérequis : Docker avec **Compose v2.20 ou plus récent**, `make`, `openssl`.
-Windows : WSL 2 ou Git Bash. Mémoire : environ 4 Go pour `make up`, 16 Go conseillés pour `make up-all`
-(sous Docker Desktop, allouer environ 10 Go à la VM Docker : Settings > Resources > Memory).
+Windows : WSL 2 ou Git Bash. Mémoire mesurée dans Docker : environ 1,2 Go pour `make up`, environ 4,6 Go pour
+`make up-all` (les JVM Kafka, Flink et Spark ont une taille fixée). Sous Docker Desktop, 6 à 8 Go pour la VM
+suffisent (Settings > Resources > Memory) ; une machine de 12 Go est confortable.
+
+Le premier lancement construit les images (environ 5 min) ; les suivants les réutilisent et démarrent en moins
+d'une minute. Après un `git pull` ou une modification du code : `make build` (ou `make restart s=<service>`).
 
 ```bash
 make init       # crée .env avec des secrets aléatoires + clés JWT (une seule fois)
 make up         # socle : bases, outils d'admin, gateway, logs, 8 services, console, boutique, données de démo
 make urls       # adresses utiles
+make build      # reconstruit les images après un git pull (make up ne reconstruit plus à chaque fois)
 ```
 
 Puis, couche par couche :

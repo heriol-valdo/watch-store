@@ -150,8 +150,9 @@ sequenceDiagram
 ## 6. Démarrage et exécution
 
 Docker avec Compose v2.20 ou plus récent (pour `include`) ; `make` et `openssl`.
-Sous Windows : WSL 2 ou Git Bash. Compter 16 Go de RAM pour `make up-all` (environ 10 Go alloués à la VM
-Docker Desktop) ; `make up` seul est bien plus léger.
+Sous Windows : WSL 2 ou Git Bash. Mémoire mesurée : environ 1,2 Go pour `make up`, 4,6 Go pour `make up-all`
+(6 à 8 Go alloués à la VM Docker Desktop suffisent). `make up*` ne reconstruit que les images absentes :
+après un `git pull`, `make build`.
 
 | Variable | Rôle | Défaut (`.env.example`) |
 |---|---|---|

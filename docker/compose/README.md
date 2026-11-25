@@ -225,7 +225,8 @@ Variables principales (toutes dans `.env.example`) :
 ```bash
 make config                                              # valide la configuration de tous les profils
 docker compose --profile stream config --services        # services d'un profil
-docker compose --profile stream --profile lake up -d     # équivalent de make up-lake (sans --build)
+docker compose --profile stream --profile lake up -d     # équivalent de make up-lake
+make build                                               # reconstruit les images après un git pull (make up ne le fait plus)
 ```
 
 ## 7. Exemples pratiques

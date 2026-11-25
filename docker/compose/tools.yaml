@@ -11,11 +11,7 @@ x-logging: &logging
 
 services:
   seed-auth:            # comptes de démonstration (un par rôle) et comptes techniques ; idempotent
-    build:
-      context: .
-      dockerfile: docker/images/python/Dockerfile
-      args: { SERVICE_DIR: services/auth, PYTHON_VERSION: "${PYTHON_VERSION}" }
-    image: watchstore/auth:dev
+    image: watchstore/auth:dev   # construite par le service auth (services/auth/compose.yaml) : pas de second build
     logging: *logging
     depends_on: { auth: { condition: service_healthy } }
     entrypoint: ["python", "-m", "app.seed"]

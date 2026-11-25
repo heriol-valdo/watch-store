@@ -35,7 +35,7 @@ docker/images/spark/
 
 | Fichier | Rôle |
 |---|---|
-| `Dockerfile` | Base `${SPARK_IMAGE}` ; `pip3 install delta-spark==3.2.0 pyyaml prometheus-client` (avec repli `--break-system-packages`) ; `lake/` copié dans `/opt/lake` ; `run-job.sh` ; dossiers `/opt/lake/out` et `/tmp/.ivy2` appartenant à `spark` ; variable `SPARK_PACKAGES` ; utilisateur `spark`, `ENTRYPOINT []` |
+| `Dockerfile` | Base `${SPARK_IMAGE}` ; `pip3 install --no-deps delta-spark==3.2.0 pyyaml prometheus-client` (avec repli `--break-system-packages` ; `--no-deps` évite un second pyspark de plus de 300 Mo : celui de l'image suffit) ; `/tmp/.ivy2` monté sur le volume `ivycache` par compose ; `lake/` copié dans `/opt/lake` ; `run-job.sh` ; dossiers `/opt/lake/out` et `/tmp/.ivy2` appartenant à `spark` ; variable `SPARK_PACKAGES` ; utilisateur `spark`, `ENTRYPOINT []` |
 | `run-job.sh` | `./run-job.sh <fichier de lake/jobs> [arguments]` : `exec spark-submit --conf spark.jars.ivy=/tmp/.ivy2 --packages "$SPARK_PACKAGES" jobs/<fichier> ...` |
 
 ## 4. Fonctionnement technique et fonctionnel

@@ -7,8 +7,10 @@
 ARG SPARK_IMAGE=spark:3.5.2-python3
 FROM ${SPARK_IMAGE}
 USER root
-RUN pip3 install --no-cache-dir delta-spark==3.2.0 pyyaml prometheus-client 2>/dev/null \
- || pip3 install --no-cache-dir --break-system-packages delta-spark==3.2.0 pyyaml prometheus-client
+# --no-deps : delta-spark tirerait pyspark depuis PyPI (plus de 300 Mo, compilé au build, autre version que le
+# Spark de l'image). Inutile : spark-submit met déjà /opt/spark/python (pyspark de l'image) dans le PYTHONPATH.
+RUN pip3 install --no-cache-dir --no-deps delta-spark==3.2.0 pyyaml prometheus-client 2>/dev/null \
+ || pip3 install --no-cache-dir --no-deps --break-system-packages delta-spark==3.2.0 pyyaml prometheus-client
 WORKDIR /opt/lake
 COPY lake/ ./
 COPY docker/images/spark/run-job.sh /opt/lake/run-job.sh

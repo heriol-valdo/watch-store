@@ -31,17 +31,20 @@ config: init ## Vérifie toute la configuration sans rien démarrer
 	@$(DC) $(ALL) config --quiet && echo "configuration valide"
 
 # ---------------------------------------------------------------- démarrage par couches
+# Sans --build : Compose construit seulement les images absentes, puis réutilise les existantes (démarrage en
+# quelques dizaines de secondes au lieu de reconstruire 17 images). Après un git pull ou une modification du
+# code : make build (tout) ou make restart s=<service> (un seul).
 up: init ## Socle : bases, outils d'admin, gateway, logs, 8 services, console, boutique, données de démo
-	$(DC) up -d --build
+	$(DC) up -d
 	@$(MAKE) --no-print-directory urls
 up-stream: init ## Socle + Kafka, Debezium, Flink (alertes temps réel)
-	$(DC) --profile stream up -d --build
+	$(DC) --profile stream up -d
 up-lake: init ## Socle + streaming + lake (ingestion continue, jobs batch) et cron
-	$(DC) $(LAKE) up -d --build
+	$(DC) $(LAKE) up -d
 up-obs: init ## Socle + Prometheus, Grafana, traces
-	$(DC) --profile obs up -d --build
+	$(DC) --profile obs up -d
 up-all: init ## TOUT : socle, streaming, lake, observabilité
-	$(DC) --profile stream --profile lake --profile obs up -d --build
+	$(DC) --profile stream --profile lake --profile obs up -d
 	@$(MAKE) --no-print-directory urls
 down: ## Arrête tout (les données sont conservées)
 	$(DC) $(ALL) down
@@ -52,7 +55,7 @@ ps: ## État des conteneurs
 	$(DC) $(ALL) ps -a
 logs: ## Logs d'un service : make logs s=orders (sans s : tous)
 	$(DC) $(ALL) logs -f --tail=100 $(s)
-build: ## Reconstruit une image : make build s=orders
+build: ## Reconstruit les images (après un git pull) ; une seule : make build s=orders
 	$(DC) $(ALL) build $(s)
 restart: ## Reconstruit et relance un service après modification du code : make restart s=orders
 	$(DC) up -d --build --no-deps $(s)
