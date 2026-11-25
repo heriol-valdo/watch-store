@@ -25,6 +25,7 @@ Dépendances de test (`streaming/jobs/pom.xml`) : `junit-jupiter`, `flink-test-u
 
 ```
 jobs/
+├── EarlyUpdatesTest.java
 ├── FraudDetectionTest.java
 ├── LowStockDetectorTest.java
 ├── OrderPeakDetectorTest.java
@@ -34,6 +35,7 @@ jobs/
 
 | Fichier | Opérateur testé | Cas couverts |
 |---|---|---|
+| `EarlyUpdatesTest.java` | `KpiRealtimeJob.EarlyUpdates` (`TriggerTestHarness`) | publication provisoire 10 s (heure machine) après un paiement, une seule programmée à la fois ; rien sans nouveau paiement ; publication définitive à la clôture ; paiement après clôture publié tout de suite ; état et timers effacés à la purge |
 | `FraudDetectionTest.java` | `FraudDetectionJob.Velocity` + `VelocityRules` (appel direct, contexte de fenêtre factice) et `FraudDetectionJob.AbnormalAmount` (harnais) | 3 refus → `fraud_repeated_refusals` ; 3 cartes et 6 tentatives → `fraud_multiple_cards` + `fraud_order_burst` ; rien sous les seuils ; même identifiant pour deux fenêtres glissantes de la même rafale ; plafond 4 000 € ; facteur 5 sur le panier moyen après 3 paiements acceptés (refus non comptés) |
 | `LowStockDetectorTest.java` | `LowStockAlertJob.LowStockDetector` | disponible 3, 2, 1, 5, 0 (seuil 2) → 2 alertes, la seconde `critical` |
 | `OrderPeakDetectorTest.java` | `OrderPeakJob.PeakDetector(5, 30, 3.0, 20)` | une alerte par pic et réarmement (alerte datée de la fin de la minute 41) ; rien pendant le préchauffage ; minutes vides à 0 et plancher de 20 |

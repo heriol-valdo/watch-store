@@ -3,7 +3,8 @@
  * Entrées : watchstore.payments.v1 (groupe flink-kpi, retard toléré 10 min) et watchstore.inventory.v1
  *   (groupe flink-kpi-stockout, retard 2 min, relu depuis le début de la rétention à chaque nouvelle soumission).
  * Traitements : fenêtre fixe d'une minute en temps métier sur tout le flux de paiements (orders_count =
- *   payment_captured, revenue_cents = somme des amount_cents capturés, payment_failures = payment_refused) ;
+ *   payment_captured, revenue_cents = somme des amount_cents capturés, payment_failures = payment_refused),
+ *   publiée en continu (EarlyUpdates : toutes les 10 s tant que la minute reçoit des paiements, puis à sa clôture) ;
  *   StockoutTracker garde le dernier disponible par couple produit|entrepôt et publie stockout_rate à chaque
  *   fin de minute où le stock a bougé.
  * Sortie : analytics.kpi_windows, upsert sur (window_start, metric) ; batch_id toujours 0 (colonne réservée).
@@ -25,6 +26,8 @@ import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
 import org.apache.flink.streaming.api.functions.windowing.ProcessAllWindowFunction;
 import org.apache.flink.streaming.api.windowing.assigners.TumblingEventTimeWindows;
+import org.apache.flink.streaming.api.windowing.triggers.Trigger;
+import org.apache.flink.streaming.api.windowing.triggers.TriggerResult;
 import org.apache.flink.streaming.api.windowing.windows.TimeWindow;
 import org.apache.flink.util.Collector;
 
@@ -49,8 +52,11 @@ public class KpiRealtimeJob {
         StreamExecutionEnvironment env = Pipelines.environment(10_000);
         DataStream<EventEnvelope> payments = Pipelines.events(env, "watchstore.payments.v1", "flink-kpi", Duration.ofMinutes(10));
 
+        // Sans EarlyUpdates, une minute n'est écrite qu'à sa clôture : quand arrive un paiement daté d'au moins 10 min
+        // plus tard (retard toléré). Le CA s'affichait donc avec 10 min de retard, et jamais si le trafic s'arrêtait.
         DataStream<Kpi> kpis = payments
                 .windowAll(TumblingEventTimeWindows.of(Duration.ofMinutes(1)))
+                .trigger(new EarlyUpdates(Duration.ofSeconds(10)))
                 .aggregate(new Totals(), new ToKpis()).name("kpi-1min");
 
         // Le taux de rupture dépend du DERNIER état connu de chaque couple, pas seulement des événements de la minute :
@@ -94,6 +100,53 @@ public class KpiRealtimeJob {
             out.collect(new Kpi(w.getStart(), w.getEnd(), "orders_count", t[0]));
             out.collect(new Kpi(w.getStart(), w.getEnd(), "revenue_cents", t[1]));
             out.collect(new Kpi(w.getStart(), w.getEnd(), "payment_failures", t[2]));
+        }
+    }
+
+    /**
+     * Déclencheur des fenêtres de paiements : résultat provisoire au plus tard {@code interval} (heure machine) après un
+     * paiement, puis résultat définitif quand le watermark passe la fin de la fenêtre (comme EventTimeTrigger). Chaque
+     * publication donne le total de la fenêtre depuis son début : le sink l'écrit par upsert sur (window_start, metric),
+     * la dernière valeur remplace les précédentes, rien n'est compté deux fois. Une fenêtre sans nouveau paiement ne
+     * republie rien. En rattrapage (relecture rapide de Kafka), la publication à la clôture garantit le total.
+     */
+    static class EarlyUpdates extends Trigger<Object, TimeWindow> {
+        private final long intervalMs;
+        /** heure machine de la publication provisoire déjà programmée (null : aucune en attente) */
+        private final ValueStateDescriptor<Long> pending = new ValueStateDescriptor<>("early-update-at", Long.class);
+
+        EarlyUpdates(Duration interval) { this.intervalMs = interval.toMillis(); }
+
+        @Override
+        public TriggerResult onElement(Object element, long timestamp, TimeWindow window, TriggerContext ctx) throws Exception {
+            if (window.maxTimestamp() <= ctx.getCurrentWatermark()) return TriggerResult.FIRE;   // fenêtre déjà close
+            ctx.registerEventTimeTimer(window.maxTimestamp());
+            ValueState<Long> at = ctx.getPartitionedState(pending);
+            if (at.value() == null) {
+                long next = ctx.getCurrentProcessingTime() + intervalMs;
+                ctx.registerProcessingTimeTimer(next);
+                at.update(next);
+            }
+            return TriggerResult.CONTINUE;
+        }
+
+        @Override
+        public TriggerResult onProcessingTime(long time, TimeWindow window, TriggerContext ctx) throws Exception {
+            ctx.getPartitionedState(pending).clear();
+            return TriggerResult.FIRE;
+        }
+
+        @Override
+        public TriggerResult onEventTime(long time, TimeWindow window, TriggerContext ctx) {
+            return time == window.maxTimestamp() ? TriggerResult.FIRE : TriggerResult.CONTINUE;
+        }
+
+        @Override
+        public void clear(TimeWindow window, TriggerContext ctx) throws Exception {
+            ctx.deleteEventTimeTimer(window.maxTimestamp());
+            ValueState<Long> at = ctx.getPartitionedState(pending);
+            if (at.value() != null) ctx.deleteProcessingTimeTimer(at.value());
+            at.clear();
         }
     }
 

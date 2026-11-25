@@ -117,8 +117,9 @@ secrets/              clés générées (ignorées par git)
    (`watchstore.<domaine>.v1`).
 4. **Flink** (7 jobs Java) calcule les KPI à la minute et détecte rupture de stock, pic de refus de paiement,
    panier abandonné, saturation d'entrepôt, pic de commandes et fraude par client ; il écrit dans le schéma PostgreSQL `analytics`
-   (écriture idempotente, checkpoints dans MinIO). Les KPI arrivent avec environ 10 minutes de retard : c'est la
-   tolérance accordée aux événements tardifs.
+   (écriture idempotente, checkpoints dans MinIO). Les KPI de la minute en cours sont publiés au plus tard
+   10 secondes après chaque paiement, puis corrigés jusqu'à la clôture de la minute (tolérance de 10 minutes aux
+   événements tardifs).
 5. Le service **Dashboard** lit `analytics` et pousse les nouvelles alertes au front en Server-Sent Events.
 6. En parallèle, **PySpark** recopie les topics en continu dans la zone raw du lake (Delta sur MinIO) ; des
    jobs nocturnes planifiés par Ofelia alimentent staging, curated et consumption.
