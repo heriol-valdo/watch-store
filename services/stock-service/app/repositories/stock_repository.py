@@ -14,7 +14,7 @@ IDEM_CONSTRAINT = "reservations_idem_key_key"   # UNIQUE (idem_key), data/databa
 
 async def outbox(conn, warehouse_id: str, event_type: str, product_id: str, extra: dict):
     """Chaque événement de stock porte l'état complet de la ligne et la capacité de l'entrepôt :
-    Flink n'a jamais besoin d'interroger la base (alerte de rupture, taux de remplissage)."""
+  Spark Streaming n'a jamais besoin d'interroger la base (alerte de rupture, taux de remplissage)."""
     snap = await conn.fetchrow(
         "SELECT s.on_hand, s.reserved, s.on_hand - s.reserved AS available, s.reorder_threshold, w.capacity_units "
         "FROM stock_levels s JOIN warehouses w USING (warehouse_id) WHERE s.product_id = $1 AND s.warehouse_id = $2",
@@ -64,7 +64,7 @@ async def ship_line(conn, ln) -> None:
                        "WHERE product_id=$1 AND warehouse_id=$2", *ln.values())
 
 
-async def insert_movement(conn, product_id: str, warehouse_id: str, delta: int, reason: str, ref_id: str) -> None:
+async def insert_movement(conn, product_id: str, warehouse_id: str, delta: int, reason: str, ref_id: str | None) -> None:
     await conn.execute("INSERT INTO stock_movements (product_id, warehouse_id, delta, reason, ref_id) VALUES ($1,$2,$3,$4,$5)",
                        product_id, warehouse_id, delta, reason, ref_id)
 
@@ -102,3 +102,15 @@ async def upsert_stock_level(conn, product_id: str, warehouse_id: str, on_hand: 
         "ON CONFLICT (product_id, warehouse_id) DO UPDATE SET on_hand = EXCLUDED.on_hand, "
         "reorder_threshold = COALESCE($4, stock_levels.reorder_threshold), updated_at = now(), version = stock_levels.version + 1",
         product_id, warehouse_id, on_hand, reorder_threshold)
+
+
+async def receive_stock(conn, product_id: str, warehouse_id: str, quantity: int) -> dict:
+    """Ajoute atomiquement une réception, même si plusieurs opérateurs la font en même temps."""
+    row = await conn.fetchrow(
+        "INSERT INTO stock_levels (product_id, warehouse_id, on_hand, version) VALUES ($1, $2, $3, 1) "
+        "ON CONFLICT (product_id, warehouse_id) DO UPDATE SET on_hand = stock_levels.on_hand + EXCLUDED.on_hand, "
+        "updated_at = now(), version = stock_levels.version + 1 "
+        "RETURNING on_hand, reserved, reorder_threshold, version",
+        product_id, warehouse_id, quantity)
+    await insert_movement(conn, product_id, warehouse_id, quantity, "reception", None)
+    return dict(row)

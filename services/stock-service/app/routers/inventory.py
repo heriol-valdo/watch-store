@@ -7,7 +7,7 @@ Sorties : entrepôts avec fill_pct et status ; niveaux StockLevel ; {product_id,
 from fastapi import APIRouter, Request
 from watchstore_common.security import require_role
 
-from ..schemas.contract_models import Warehouse  # noqa: F401  (modèles générés depuis le contrat)
+from ..schemas.contract_models import StockReceiptRequest, Warehouse  # noqa: F401  (modèles générés depuis le contrat)
 from ..services import stock_service
 
 router = APIRouter()
@@ -31,3 +31,10 @@ async def product_stock(request: Request, product_id: str):
 @router.put("/v1/inventory/{product_id}", dependencies=[require_role("admin", "logistics", "service_account", scope="inventory:init")])
 async def set_stock(request: Request, product_id: str, body: dict):
     return await stock_service.set_stock(request.app.state.pool, product_id, body)
+
+
+@router.post("/v1/inventory/{product_id}/receipts", status_code=201,
+             dependencies=[require_role("admin", "logistics")])
+async def receive_stock(request: Request, product_id: str, body: StockReceiptRequest):
+    return await stock_service.receive_stock(
+        request.app.state.pool, product_id, body.warehouse_id, body.quantity)

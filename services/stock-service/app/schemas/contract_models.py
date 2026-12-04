@@ -41,6 +41,20 @@ class StockLevel(BaseModel):
     version: int | None = None
 
 
+class StockReceipt(BaseModel):
+    product_id: str
+    warehouse_id: str
+    quantity_received: Annotated[int, Field(ge=1)]
+    on_hand: Annotated[int, Field(ge=0)]
+    available: Annotated[int, Field(ge=0)]
+    version: Annotated[int, Field(ge=1)]
+
+
+class StockReceiptRequest(BaseModel):
+    warehouse_id: Annotated[str, Field(examples=['WH-REI'], pattern='^WH-[A-Z]{3}$')]
+    quantity: Annotated[int, Field(ge=1, le=100000)]
+
+
 class Status1(StrEnum):
     active = 'active'
     confirmed = 'confirmed'

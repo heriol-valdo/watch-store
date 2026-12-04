@@ -6,6 +6,7 @@ Règles : status = saturation_proche quand fill_pct atteint alert_threshold_pct 
   dans l'outbox, dans la même transaction.
 """
 from ..repositories import stock_repository as repo
+from watchstore_common.errors import ApiError
 
 
 async def warehouses(pool) -> list[dict]:
@@ -27,3 +28,20 @@ async def set_stock(pool, product_id: str, body: dict) -> dict:
             await repo.upsert_stock_level(conn, product_id, lvl["warehouse_id"], lvl["on_hand"], lvl.get("reorder_threshold"))
             await repo.outbox(conn, lvl["warehouse_id"], "stock_changed", product_id, {"reason": body["reason"]})
     return {"product_id": product_id, "updated": len(body["levels"])}
+
+
+async def receive_stock(pool, product_id: str, warehouse_id: str, quantity: int) -> dict:
+    async with pool.acquire() as conn, conn.transaction():
+        if not await conn.fetchval("SELECT 1 FROM warehouses WHERE warehouse_id = $1", warehouse_id):
+            raise ApiError(404, "WAREHOUSE_NOT_FOUND", f"Entrepôt inconnu : {warehouse_id}")
+        stock = await repo.receive_stock(conn, product_id, warehouse_id, quantity)
+        await repo.outbox(conn, warehouse_id, "stock_changed", product_id,
+                          {"reason": "reception", "quantity": quantity})
+    return {
+        "product_id": product_id,
+        "warehouse_id": warehouse_id,
+        "quantity_received": quantity,
+        "on_hand": stock["on_hand"],
+        "available": stock["on_hand"] - stock["reserved"],
+        "version": stock["version"],
+    }
