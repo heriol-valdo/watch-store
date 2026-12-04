@@ -4,7 +4,7 @@
 #   · exploitation (ps, logs, build, restart, shell, seed, backup-check) · ajout d'un service (new-service,
 #   db-add-schema) · démonstrations (demo*, chaos-*, check-counts, lake-job, restore-lake) · tests (test, gen, hooks,
 #   test-e2e).
-# Appelle : scripts/*.sh, infra/postgres/add-schema.sh, tools/chaos/*.sh, docker compose (compose.yaml + profils
+# Appelle : scripts/*.sh, data/databases/postgres/add-schema.sh, tools/chaos/*.sh, docker compose (compose.yaml + profils
 #   stream, lake, obs, demo, backup). Variables lues dans .env (ports pour make urls, clés pour make test-e2e).
 SHELL := /bin/bash
 # Lu par make pour ses propres $(VAR) ; pas d'export global : Compose lit .env lui-même, et un export
@@ -37,7 +37,7 @@ config: init ## Vérifie toute la configuration sans rien démarrer
 up: init ## Socle : bases, outils d'admin, gateway, logs, 8 services, console, boutique, données de démo
 	$(DC) up -d
 	@$(MAKE) --no-print-directory urls
-up-stream: init ## Socle + Kafka, Debezium, Flink (alertes temps réel)
+up-stream: init ## Socle + Kafka, Debezium, Spark Structured Streaming (KPI et alertes temps réel)
 	$(DC) --profile stream up -d
 up-lake: init ## Socle + streaming + lake (ingestion continue, jobs batch) et cron
 	$(DC) $(LAKE) up -d
@@ -72,7 +72,7 @@ backup-check: ## Sauvegarde PostgreSQL + MongoDB vers MinIO, restauration dans u
 new-service: ## make new-service NAME=search LANG=python ROUTE=/v1/search [DB=nodb]
 	@bash scripts/new-service.sh $(NAME) $(LANG) $(ROUTE) $(or $(DB),db)
 db-add-schema: ## Schéma d'un nouveau service sur une base existante : make db-add-schema NAME=search
-	@bash infra/postgres/add-schema.sh $(NAME)
+	@bash data/databases/postgres/add-schema.sh $(NAME)
 
 # ---------------------------------------------------------------- démonstrations de soutenance
 demo: ## Trafic simulé par les vraies API (Ctrl+C pour arrêter)
@@ -83,8 +83,8 @@ demo-refus: ## Paiements refusés (carte 0000) : Saga, stock rendu
 	$(DC) --profile stream --profile demo run --rm traffic-generator python generate.py --rate 1 --declined
 chaos-stock: ## Service Stock arrêté 60 s : circuit breaker ouvert, statut dégradé dans Grafana
 	bash tools/chaos/stop_service.sh inventory 60
-chaos-flink: ## Arrêt brutal du TaskManager Flink : reprise depuis le checkpoint
-	bash tools/chaos/kill_flink_taskmanager.sh
+chaos-spark: ## Arrêt brutal (kill -9) du driver Spark Streaming : reprise depuis les checkpoints
+	bash tools/chaos/kill_spark_streaming.sh
 check-counts: ## Comptages Kafka et PostgreSQL après une reprise (exactly-once)
 	$(DC) --profile stream --profile demo run --rm traffic-generator python compare_counts.py
 lake-job: ## Lance un job du lake : make lake-job j="staging.py orders --date 2026-11-02"
@@ -93,21 +93,24 @@ restore-lake: ## Retour à une version Delta : make restore-lake VERSION=12
 	$(DC) $(LAKE) exec lake-batch ./run-job.sh time_travel_demo.py $(VERSION)
 
 # ---------------------------------------------------------------- tests (sur la machine, hors conteneurs)
-# Mêmes services que la matrice du job CI python (.github/workflows/ci.yml).
-PY_SERVICES := auth orders inventory payments dashboard logs shop
+# Mêmes services que la matrice du job CI python (.github/workflows/ci.yml) : <nom du contrat>:<dossier du service>.
+PY_SERVICES := auth:services/auth-service orders:services/orders-service inventory:services/stock-service \
+  payments:services/payment-service dashboard:data/dashboard-api logs:services/logs-service shop:services/shop-service
+# Modèles Pydantic générés depuis contracts/openapi/<contrat>.v1.yaml, dans le dossier schemas/ de chaque service.
+MODELS := app/schemas/contract_models.py
 test: ## Tests unitaires Python (services) et contrats
-	@for s in $(PY_SERVICES); do (cd services/$$s && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q) || exit 1; done
-	python tools/ci/validate_contracts.py
+	@for p in $(PY_SERVICES); do (cd $${p#*:} && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q) || exit 1; done
+	python ci/validate_contracts.py
 # Même commande que l'étape « modèles générés à jour » du job CI python : la CI compare le résultat au fichier versionné.
-# Seuls les services qui ont à la fois contracts/openapi/<svc>.v1.yaml et app/contract_models.py (dashboard n'en a pas :
+# Seuls les services qui ont à la fois contracts/openapi/<contrat>.v1.yaml et $(MODELS) (dashboard n'en a pas :
 # schémas en ligne seulement). Prérequis : pip install datamodel-code-generator.
-gen: ## Régénère les app/contract_models.py depuis contracts/openapi (datamodel-codegen, options de la CI)
-	@for s in $(PY_SERVICES); do \
-	  [ -f contracts/openapi/$$s.v1.yaml ] && [ -f services/$$s/app/contract_models.py ] || continue; \
-	  echo "contracts/openapi/$$s.v1.yaml -> services/$$s/app/contract_models.py"; \
-	  datamodel-codegen --input contracts/openapi/$$s.v1.yaml --input-file-type openapi --output services/$$s/app/contract_models.py \
+gen: ## Régénère les app/schemas/contract_models.py depuis contracts/openapi (datamodel-codegen, options de la CI)
+	@for p in $(PY_SERVICES); do c=$${p%%:*}; d=$${p#*:}; \
+	  [ -f contracts/openapi/$$c.v1.yaml ] && [ -f $$d/$(MODELS) ] || continue; \
+	  echo "contracts/openapi/$$c.v1.yaml -> $$d/$(MODELS)"; \
+	  datamodel-codegen --input contracts/openapi/$$c.v1.yaml --input-file-type openapi --output $$d/$(MODELS) \
 	    --output-model-type pydantic_v2.BaseModel --target-python-version 3.12 --use-annotated \
-	    --custom-file-header "# Généré depuis contracts/openapi/$$s.v1.yaml par 'make gen'. Ne pas modifier à la main." || exit 1; \
+	    --custom-file-header "# Généré depuis contracts/openapi/$$c.v1.yaml par 'make gen'. Ne pas modifier à la main." || exit 1; \
 	done
 hooks: ## Installe les vérifications avant commit (pre-commit : gitleaks, ruff, contrats, compose)
 	@command -v pre-commit >/dev/null || { echo "pre-commit absent : pipx install pre-commit (ou uv tool install pre-commit)"; exit 1; }
@@ -125,4 +128,4 @@ urls: ## Adresses utiles
 	@echo "Traefik            http://localhost:$(TRAEFIK_DASHBOARD_PORT)"
 	@echo "Grafana     (obs)  http://localhost:$(GRAFANA_PORT)"
 	@echo "Jaeger      (obs)  http://localhost:$(JAEGER_PORT)"
-	@echo "Flink    (stream)  http://localhost:$(FLINK_UI_PORT)"
+	@echo "Spark UI (stream)  http://localhost:$(or $(SPARK_UI_PORT),4040)"

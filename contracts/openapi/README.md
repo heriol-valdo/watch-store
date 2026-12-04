@@ -15,7 +15,7 @@ Le catalogue n'a pas de fichier ici : son API est en GraphQL (`contracts/graphql
 flowchart LR
   O["contracts/openapi/<br/>*.v1.yaml"]
   O -->|"datamodel-codegen (CI diff -q)"| CM["services/svc/app/<br/>contract_models.py"]
-  O -->|"openapi-typescript<br/>scripts/gen-api.mjs"| TS["frontend/src/api/<br/>generated/svc.ts"]
+  O -->|"openapi-typescript<br/>scripts/gen-api.mjs"| TS["ui/console/src/api/<br/>generated/svc.ts"]
   O -->|"monté en lecture seule<br/>/usr/share/nginx/html/contracts"| SW["Swagger UI :8083"]
   O -->|"merge_contracts.py<br/>(build de l'image)"| ALL["« Toutes les API »<br/>watchstore.v1.json"]
   ALL --> SW
@@ -46,27 +46,27 @@ Chaque fichier commence par un bloc de commentaires `#` (rôle, routes, consomma
 
 | Fichier | Service (code) | Routes | Composants notables |
 |---|---|---|---|
-| `auth.v1.yaml` | `services/auth` | `POST /auth/login`, `/auth/token`, `/auth/refresh` ; `GET /auth/verify` (ForwardAuth), `/auth/me` ; `/admin/users` (GET, POST), `/admin/users/{user_id}` (PATCH, DELETE), `/admin/users/{user_id}/password`, `/admin/roles` (GET, POST), `/admin/clients`, `/admin/denials` | `Role`, `TokenPair`… ; routes de connexion publiques (`security: []`) |
-| `dashboard.v1.yaml` | `services/dashboard` | `GET /dashboard/summary`, `/dashboard/orders-hourly`, `/dashboard/alerts`, `/dashboard/alerts/stream` (SSE), `/logistics/warehouses/fill-rate`, `/platform/pipeline`, `/platform/health`, `/fraud/customers/{customer_id}` (interne, scope `fraud:read`) | lecture seule ; schémas en ligne (donc pas de `contract_models.py`) |
-| `inventory.v1.yaml` | `services/inventory` | `GET /warehouses` ; `GET`/`PUT /inventory/{product_id}` ; `GET /inventory/low-stock` ; `POST /reservations`, `/reservations/{reservation_id}/release`, `/reservations/{reservation_id}/confirm` | `ProductId` (`^WS-[0-9]{6}$`), `Warehouse`, `StockLevel`, `Reservation` |
-| `logs.v1.yaml` | `services/logs` | `GET /logs/search`, `/logs/trace/{trace_id}`, `/logs/stats`, `/logs/services`, `/audit`, `/audit/verify` | `Level`, `LogLine`, `AuditEvent` |
-| `orders.v1.yaml` | `services/orders` | `GET`/`POST /orders` ; `GET /orders/{order_id}` ; `PATCH /orders/{order_id}/status` ; `GET /order-lines/exists` ; `POST /customers` | `CreateOrderRequest`, `StatusChangeRequest`, `Order`, `OrderStatus`, `Error`, en-tête `IdempotentReplayed` |
-| `payments.v1.yaml` | `services/payments` | `GET`/`POST /payments` ; `GET /payments/{payment_id}` | `Payment`, `Error` |
-| `shop.v1.yaml` | `services/shop` | `GET /config`, `/products`, `/products/{product_id}` ; `POST /account/register`, `/account/login`, `/account/logout` ; `GET /account/me`, `/account/orders` ; `POST /checkout` ; `GET /orders/lookup` | `CheckoutRequest`, `CheckoutResult`, `Product`, `Profile`, `OrderTracking`, `Error` ; sécurité `sessionCookie` |
+| `auth.v1.yaml` | `services/auth-service` | `POST /auth/login`, `/auth/token`, `/auth/refresh` ; `GET /auth/verify` (ForwardAuth), `/auth/me` ; `/admin/users` (GET, POST), `/admin/users/{user_id}` (PATCH, DELETE), `/admin/users/{user_id}/password`, `/admin/roles` (GET, POST), `/admin/clients`, `/admin/denials` | `Role`, `TokenPair`… ; routes de connexion publiques (`security: []`) |
+| `dashboard.v1.yaml` | `data/dashboard-api` | `GET /dashboard/summary`, `/dashboard/orders-hourly`, `/dashboard/alerts`, `/dashboard/alerts/stream` (SSE), `/logistics/warehouses/fill-rate`, `/platform/pipeline`, `/platform/health`, `/fraud/customers/{customer_id}` (interne, scope `fraud:read`) | lecture seule ; schémas en ligne (donc pas de `contract_models.py`) |
+| `inventory.v1.yaml` | `services/stock-service` | `GET /warehouses` ; `GET`/`PUT /inventory/{product_id}` ; `GET /inventory/low-stock` ; `POST /reservations`, `/reservations/{reservation_id}/release`, `/reservations/{reservation_id}/confirm` | `ProductId` (`^WS-[0-9]{6}$`), `Warehouse`, `StockLevel`, `Reservation` |
+| `logs.v1.yaml` | `services/logs-service` | `GET /logs/search`, `/logs/trace/{trace_id}`, `/logs/stats`, `/logs/services`, `/audit`, `/audit/verify` | `Level`, `LogLine`, `AuditEvent` |
+| `orders.v1.yaml` | `services/orders-service` | `GET`/`POST /orders` ; `GET /orders/{order_id}` ; `PATCH /orders/{order_id}/status` ; `GET /order-lines/exists` ; `POST /customers` | `CreateOrderRequest`, `StatusChangeRequest`, `Order`, `OrderStatus`, `Error`, en-tête `IdempotentReplayed` |
+| `payments.v1.yaml` | `services/payment-service` | `GET`/`POST /payments` ; `GET /payments/{payment_id}` | `Payment`, `Error` |
+| `shop.v1.yaml` | `services/shop-service` | `GET /config`, `/products`, `/products/{product_id}` ; `POST /account/register`, `/account/login`, `/account/logout` ; `GET /account/me`, `/account/orders` ; `POST /checkout` ; `GET /orders/lookup` | `CheckoutRequest`, `CheckoutResult`, `Product`, `Profile`, `OrderTracking`, `Error` ; sécurité `sessionCookie` |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 - **Génération Python** : `make gen` régénère, pour chaque service qui a un contrat et un `app/contract_models.py`,
   ce fichier avec `datamodel-codegen` (`pydantic_v2.BaseModel`, Python 3.12, `--use-annotated`) ; le job CI `python`
   lance la même commande et la compare au fichier versionné (`diff -q`). Les services importent ces modèles (ex. `CreateOrderRequest`, `StatusChangeRequest` dans
-  `services/orders/app/main.py`). Les fichiers `contract_models.py` sont générés : ne pas les modifier à la main.
-- **Génération TypeScript** : `frontend/scripts/gen-api.mjs` lance `openapi-typescript` pour orders, inventory,
+  `services/orders-service/app/main.py`). Les fichiers `contract_models.py` sont générés : ne pas les modifier à la main.
+- **Génération TypeScript** : `ui/console/scripts/gen-api.mjs` lance `openapi-typescript` pour orders, inventory,
   payments, auth, dashboard et logs (`npm run gen:api`, inclus dans `npm run build`). La console n'appelle pas shop :
-  les types de la boutique sont écrits à la main (`storefront/src/api.ts`).
-- **Swagger UI** : `infra/swagger/contracts-entrypoint.sh` liste au démarrage les `*.yaml` présents (aucune
-  configuration à ajouter) ; `infra/swagger/merge_contracts.py` fusionne tous les contrats (et le GraphQL) en
-  « Toutes les API » à la construction de l'image (`docker/images/swagger`).
-- **Validation** : `tools/ci/validate_contracts.py` (`openapi_spec_validator.validate`) en CI, dans `make test` et en
+  les types de la boutique sont écrits à la main (`ui/storefront/src/api.ts`).
+- **Swagger UI** : `gateway/swagger/contracts-entrypoint.sh` liste au démarrage les `*.yaml` présents (aucune
+  configuration à ajouter) ; `gateway/swagger/merge_contracts.py` fusionne tous les contrats (et le GraphQL) en
+  « Toutes les API » à la construction de l'image (`gateway/swagger`).
+- **Validation** : `ci/validate_contracts.py` (`openapi_spec_validator.validate`) en CI, dans `make test` et en
   pre-commit.
 - **Règles communes** : erreurs au format `{code, message, trace_id}` (`libs/python/.../errors.py`), en-tête
   `Idempotency-Key` sur les écritures de la Saga, rôles listés dans `description` de chaque route
@@ -79,7 +79,7 @@ sequenceDiagram
   participant Dev as Développeur
   participant Y as orders.v1.yaml
   participant CI as CI
-  participant S as services/orders
+  participant S as services/orders-service
   participant F as frontend
   Dev->>Y: ajoute un champ à CreateOrderRequest
   Dev->>S: régénère contract_models.py et adapte le code
@@ -103,7 +103,7 @@ Rien à lancer pour les contrats. Pour les consulter : `make up` puis http://loc
 
 ```bash
 # Valider tous les contrats
-pip install openapi-spec-validator graphql-core pyyaml jsonschema && python tools/ci/validate_contracts.py
+pip install openapi-spec-validator graphql-core pyyaml jsonschema && python ci/validate_contracts.py
 # OK  contracts/openapi/auth.v1.yaml
 # ...
 
@@ -112,7 +112,7 @@ make gen
 
 # Équivalent pour un seul service (Paiement)
 datamodel-codegen --input contracts/openapi/payments.v1.yaml --input-file-type openapi \
-  --output services/payments/app/contract_models.py --output-model-type pydantic_v2.BaseModel \
+  --output services/payment-service/app/schemas/contract_models.py --output-model-type pydantic_v2.BaseModel \
   --target-python-version 3.12 --use-annotated \
   --custom-file-header "# Généré depuis contracts/openapi/payments.v1.yaml par 'make gen'. Ne pas modifier à la main."
 
@@ -132,12 +132,12 @@ grep -nE '^  /' contracts/openapi/orders.v1.yaml
 - **Nouvelle route** : la décrire ici, valider, `make gen` (si le service a un `contract_models.py`), coder, puis
   `npm run gen:api` si le front l'utilise.
 - **Nouveau service** : déposer `<nom>.v1.yaml` (même structure : `openapi: 3.1.0`, `servers`, `bearerAuth`). Swagger UI
-  l'affiche seul ; l'ajouter à la liste de `frontend/scripts/gen-api.mjs` si le front l'appelle, et à la matrice du job
+  l'affiche seul ; l'ajouter à la liste de `ui/console/scripts/gen-api.mjs` si le front l'appelle, et à la matrice du job
   CI `python` pour la comparaison des modèles.
 - **Changement incompatible** : créer `<nom>.v2.yaml` au lieu de modifier le `v1`.
 - **Erreurs fréquentes** : `diff -q` en échec dans la CI (modèles non régénérés) ; `ERR` de `validate_contracts.py`
   (YAML invalide, `$ref` cassée) ; `tsc` en échec dans le job `front`.
-- **Pièges** : `services/dashboard` n'a pas de `contract_models.py` (schémas en ligne seulement : y ajouter un schéma
+- **Pièges** : `data/dashboard-api` n'a pas de `contract_models.py` (schémas en ligne seulement : y ajouter un schéma
   nommé impose `make gen` et un fichier versionné) ; la description de `orders.v1.yaml` cite schemathesis, absent de
   la CI ; dans un mapping en ligne `{ ... }`, une description contenant une virgule doit être entre guillemets (sinon
   la virgule crée une clé parasite que `validate_contracts.py` refuse parfois, ou pas : vérifier le YAML chargé).

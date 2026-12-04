@@ -1,22 +1,27 @@
-# services : les 8 microservices de WatchStore
+# services : les microservices métier de WatchStore
 
 ## 1. Présentation et rôle
 
-Ce dossier contient un sous-dossier par microservice. Chaque service possède son code, son `compose.yaml` (inclus par
-`compose.yaml` à la racine), ses dépendances et ses tests, ainsi que ses **données privées** (un schéma PostgreSQL et un
-rôle `svc_<nom>`, ou une base MongoDB). Règle du monorepo : un service n'importe jamais le code d'un autre ; il appelle
+Ce dossier suit le découpage Market : **un service orchestre (Commandes), les autres répondent**. Chaque sous-dossier
+`<nom>-service/` contient le code d'un microservice, son `compose.yaml` (inclus par `docker-compose.yml` à la racine),
+son `Dockerfile`, ses dépendances et ses tests, ainsi que ses **données privées** (un schéma PostgreSQL et un rôle
+`svc_<nom>`, ou une base MongoDB). Règle du monorepo : un service n'importe jamais le code d'un autre ; il appelle
 son API ou lit ses événements. Le code transverse (JWT, logs, résilience, outbox) est dans [`libs/`](../libs/README.md).
 
-| Service | Langage | Routes Traefik (port interne 8000) | Données | Topics Kafka produits (via Debezium) | Rôle |
-|---|---|---|---|---|---|
-| [orders](orders/README.md) | Python / FastAPI | `/v1/orders`, `/v1/order-lines`, `/v1/customers` | PostgreSQL schéma `orders` (+ `outbox`) | `watchstore.orders.v1`, `watchstore.shipments.v1` | Commandes, clients, orchestration de la Saga |
-| [inventory](inventory/README.md) | Python / FastAPI | `/v1/inventory`, `/v1/warehouses`, `/v1/reservations` | PostgreSQL schéma `inventory` (+ `outbox`) | `watchstore.inventory.v1` | Entrepôts, stock, réservations tout ou rien |
-| [payments](payments/README.md) | Python / FastAPI | `/v1/payments` | PostgreSQL schéma `payments` (+ `outbox`) | `watchstore.payments.v1` | Paiement simulé ou Stripe (mode test) |
-| [catalog](catalog/README.md) | PHP / Symfony (FrankenPHP) | `/v1/catalog` (GraphQL `POST /v1/catalog/graphql`) | MongoDB `catalog.products`, images MinIO, Redis | `watchstore.catalog.v1` (change stream MongoDB) | Catalogue des montres |
-| [auth](auth/README.md) | Python / FastAPI | `/v1/auth` (sans jeton, rate-limit), `/v1/admin` | PostgreSQL schéma `auth`, Redis | aucun (audit via les logs) | Connexion, JWT RS256, comptes techniques, ForwardAuth |
-| [dashboard](dashboard/README.md) | Python / FastAPI | `/v1/dashboard`, `/v1/logistics`, `/v1/platform` (+ `/v1/fraud`, interne, sans route Traefik) | PostgreSQL schéma `analytics` (lecture ; écrit par Flink) | aucun | KPI, alertes SSE, santé, écran Flux, état de fraude d'un client |
-| [logs](logs/README.md) | Python / FastAPI | `/v1/logs`, `/v1/audit` | Loki, PostgreSQL schéma `audit` (SELECT, INSERT) | aucun ; **consomme** `watchstore.audit.v1` | Recherche de logs, journal d'audit chaîné |
-| [shop](shop/README.md) | Python / FastAPI | **aucune** : `/api/...` relayé par le Nginx de [`storefront`](../storefront/README.md) (`:8090`) | PostgreSQL schéma `shop` (`accounts`, `sessions`) | aucun | API de la boutique en ligne : catalogue, comptes clients, commande, anti-fraude |
+Le nom du dossier a changé, pas le nom du conteneur : le service Docker (et nom d'hôte) de `stock-service` reste
+`inventory`, celui de `payment-service` reste `payments`, etc. Les appels internes visent donc toujours
+`http://inventory:8000`, `http://payments:8000`. L'API Dashboard vit dans [`data/dashboard-api`](../data/dashboard-api/README.md)
+(couche données) mais suit les mêmes conventions.
+
+| Dossier | Conteneur | Langage | Routes Traefik (port interne 8000) | Données | Topics Kafka produits (via Debezium) | Rôle |
+|---|---|---|---|---|---|---|
+| [orders-service](orders-service/README.md) | `orders` | Python / FastAPI | `/v1/orders`, `/v1/order-lines`, `/v1/customers` | PostgreSQL schéma `orders` (+ `outbox`) | `watchstore.orders.v1`, `watchstore.shipments.v1` | Commandes, clients, **orchestration de la Saga** |
+| [stock-service](stock-service/README.md) | `inventory` | Python / FastAPI | `/v1/inventory`, `/v1/warehouses`, `/v1/reservations` | PostgreSQL schéma `inventory` (+ `outbox`) | `watchstore.inventory.v1` | Entrepôts, stock, réservations tout ou rien |
+| [payment-service](payment-service/README.md) | `payments` | Python / FastAPI | `/v1/payments` | PostgreSQL schéma `payments` (+ `outbox`) | `watchstore.payments.v1` | Paiement simulé ou Stripe (mode test) |
+| [catalog-service](catalog-service/README.md) | `catalog` | PHP / Symfony (FrankenPHP) | `/v1/catalog` (GraphQL `POST /v1/catalog/graphql`) | MongoDB `catalog.products`, images MinIO, Redis | `watchstore.catalog.v1` (change stream MongoDB) | Catalogue des montres |
+| [auth-service](auth-service/README.md) | `auth` | Python / FastAPI | `/v1/auth` (sans jeton, rate-limit), `/v1/admin` | PostgreSQL schéma `auth`, Redis | aucun (audit via les logs) | Connexion, JWT RS256, comptes techniques, ForwardAuth |
+| [logs-service](logs-service/README.md) | `logs` | Python / FastAPI | `/v1/logs`, `/v1/audit` | Loki, PostgreSQL schéma `audit` (SELECT, INSERT) | aucun ; **consomme** `watchstore.audit.v1` | Recherche de logs, journal d'audit chaîné |
+| [shop-service](shop-service/README.md) | `shop` | Python / FastAPI | **aucune** : `/api/...` relayé par le Nginx de [`ui/storefront`](../ui/storefront/README.md) (`:8090`) | PostgreSQL schéma `shop` (`accounts`, `sessions`) | aucun | API de la boutique en ligne : catalogue, comptes clients, commande, anti-fraude |
 
 Toutes les routes sauf `/v1/auth` passent par le middleware `api-chain` (limitation de débit puis ForwardAuth vers Auth).
 Le service shop est à part : il n'est pas derrière Traefik, ses clients sont des visiteurs (cookie de session, pas de
@@ -52,7 +57,7 @@ flowchart LR
   CAT -->|"GET /v1/order-lines/exists"| ORD
   ORD -->|"POST /v1/auth/token (svc-orders)"| AUTH
   CAT -->|"POST /v1/auth/token (svc-catalog)"| AUTH
-  DASH -->|"API REST"| OBS["Prometheus, Kafka Connect, Flink"]
+  DASH -->|"API REST"| OBS["Prometheus, Kafka Connect, Spark Streaming"]
   LOGS -->|"LogQL"| LOKI[("Loki")]
 ```
 
@@ -71,7 +76,7 @@ flowchart LR
   PG -->|"WAL logique"| DBZ["Debezium"]
   MG -->|"change stream"| DBZ
   DBZ --> K[["Kafka<br/>orders, shipments, inventory,<br/>payments, catalog .v1"]]
-  K --> FL["Flink<br/>(dont FraudDetectionJob)"] -->|"JDBC"| AN[("analytics")] --> DASH["dashboard"]
+  K --> FL["Spark Structured Streaming<br/>(dont fraud_detection)"] -->|"JDBC"| AN[("analytics")] --> DASH["dashboard"]
   DASH -->|"état de fraude"| SHOP["shop"]
   K --> LAKE["lake raw (PySpark)"]
   ALL["tous les services<br/>(logs category=audit)"] --> FB["Fluent Bit"] -->|"watchstore.audit.v1"| K2[["Kafka"]] --> LOGS["logs"]
@@ -92,29 +97,57 @@ flowchart LR
 
 ```
 services/
-├── README.md          ce fichier
-├── auth/              Python : identité, JWT, comptes techniques
-├── catalog/           PHP : catalogue GraphQL sur MongoDB
-├── dashboard/         Python : lecture d'analytics, SSE, santé
-├── inventory/         Python : stock et réservations
-├── logs/              Python : recherche Loki, audit chaîné
-├── orders/            Python : commandes et Saga
-├── payments/          Python : paiement simulé ou Stripe (mode test)
-└── shop/              Python : API de la boutique en ligne (storefront)
+├── README.md            ce fichier
+├── orders-service/      Python : commandes et Saga (orchestrateur)
+├── stock-service/       Python : stock et réservations (conteneur inventory)
+├── payment-service/     Python : paiement simulé ou Stripe en mode test (conteneur payments)
+├── catalog-service/     PHP : catalogue GraphQL sur MongoDB
+├── auth-service/        Python : identité, JWT, comptes techniques
+├── logs-service/        Python : recherche Loki, audit chaîné
+└── shop-service/        Python : API de la boutique en ligne
 ```
 
-Structure commune d'un service Python :
+### Fichiers d'un service Python
 
 | Fichier / dossier | Rôle |
 |---|---|
-| `compose.yaml` | **Démarrage** : image du langage (`docker/images/python`), variables, labels Traefik et Prometheus, pilote de logs `fluentd` |
+| `compose.yaml` | **Démarrage** : build du `Dockerfile` du service, variables, labels Traefik et Prometheus, pilote de logs `fluentd` |
+| `Dockerfile` | Image du service (Python slim, `libs/python`, `requirements.txt`, `app/`, `contracts/`, uvicorn sur 8000) ; contexte de build = racine |
 | `requirements.txt` | Dépendances installées dans l'image (après `libs/python`) |
 | `pyproject.toml` | Développement local et configuration pytest |
-| `app/main.py` | **Point d'entrée** (`uvicorn app.main:app`) |
-| `app/contract_models.py` | **Généré** depuis `contracts/openapi/<nom>.v1.yaml` (absent pour dashboard et shop) ; vérifié par la CI |
-| `tests/` | Tests unitaires (absents pour shop, qui n'a pas non plus de `pyproject.toml`) |
+| `app/main.py` | **Point d'entrée** (`uvicorn app.main:app`) : assemble les routers |
+| `app/schemas/contract_models.py` | **Généré** depuis `contracts/openapi/<contrat>.v1.yaml` (`make gen`) ; vérifié par la CI |
+| `tests/` | Tests unitaires pytest |
 
-Le service PHP `catalog` suit la structure Symfony (`src/`, `config/`, `public/`, `composer.json`) : voir son README.
+### Structure en couches de `app/`
+
+Chaque service Python range son code par couche. Seuls les dossiers utiles existent (par exemple `exceptions/` et
+`models/` seulement dans orders-service). Le tableau donne l'équivalent dans les deux autres piles citées par le cours :
+
+| Python (ici) | Spring Boot | Node.js | Rôle |
+|---|---|---|---|
+| `routers/` | `controller` | `controllers` | routes HTTP : lisent la requête, appellent un service, renvoient la réponse |
+| `schemas/` | `dto` | `dto` | objets d'entrée et de sortie (modèles Pydantic, dont `contract_models.py` généré) |
+| `services/` | `service` | `services` | règles métier (Saga, règles de paiement, réservations...) |
+| `clients/` | `client` | `clients` | appels sortants vers les autres services ou des API externes (Stripe, Loki, Prometheus) |
+| `repositories/` | `repository` | `repositories` | accès aux données (SQL sur le schéma du service) |
+| `models/` | `entity` | `entities` | objets du domaine (ex. statuts de commande) |
+| `security/` | | | mots de passe, jetons, limite de débit |
+| `core/` | | | configuration (`config.py`), connexion à la base (`database.py`) |
+| `exceptions/` | | | erreurs métier et leur traduction en réponse `{code, message, trace_id}` |
+
+| Service | Couches présentes dans `app/` |
+|---|---|
+| orders-service | `routers`, `schemas`, `services`, `clients`, `repositories`, `models`, `core`, `exceptions` |
+| stock-service | `routers`, `schemas`, `services`, `repositories`, `core` |
+| payment-service | `routers`, `schemas`, `services`, `clients`, `repositories`, `core` |
+| auth-service | `routers`, `schemas`, `services`, `repositories`, `security`, `core` |
+| logs-service | `routers`, `schemas`, `services`, `clients`, `repositories`, `security`, `core` |
+| shop-service | `routers`, `schemas`, `services`, `clients`, `repositories`, `security`, `core` |
+
+Le service PHP `catalog-service` suit la structure Symfony (`src/Controller`, `src/Catalog`, `src/GraphQL`,
+`src/Infra`, `config/`, `public/`, `composer.json`) : voir son README. Le README de chaque service et son
+`app/README.md` détaillent chaque fichier.
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -128,7 +161,7 @@ Le service PHP `catalog` suit la structure Symfony (`src/`, `config/`, `public/`
 - **Boutique** (shop) : façade des visiteurs ; le client Orders est retrouvé ou créé par e-mail, l'état de fraude est lu
   au Dashboard avant la Saga (403 si le client est bloqué), la clé d'idempotence `web-<checkout_id>` vient du navigateur.
 - **Paiement** : simulation (refus au-delà de `PAYMENT_LIMIT_CENTS` ou carte finissant par 0000) ou Stripe en mode
-  test ; l'événement de paiement porte `customer_id` et l'empreinte de la carte, lus par `FraudDetectionJob`.
+  test ; l'événement de paiement porte `customer_id` et l'empreinte de la carte, lus par le job Spark `fraud_detection` (`data/spark-streaming`).
 
 Détail complet : [docs/FLUX.md](../docs/FLUX.md) (sections 4 à 13).
 
@@ -164,10 +197,10 @@ sequenceDiagram
 ## 6. Démarrage et exécution
 
 ```bash
-make init && make up                 # les 8 services + socle (dont la boutique storefront sur :8090)
-make up-stream                       # + Kafka, Debezium, Flink : événements, KPI, alertes, audit
+make init && make up                 # les 7 services, l'API Dashboard et le socle (dont la boutique storefront sur :8090)
+make up-stream                       # + Kafka, Debezium, Spark Streaming : événements, KPI, alertes, audit
 docker compose up -d --build <svc>   # reconstruire un service (ou make restart s=<svc>)
-make test                            # tests unitaires auth, orders, payments, logs + contrats
+make test                            # tests unitaires de chaque service Python (PY_SERVICES du Makefile) + contrats
 make test-e2e                        # parcours complets sur la pile lancée
 ```
 
@@ -185,29 +218,30 @@ make test-e2e                        # parcours complets sur la pile lancée
 
 ```bash
 make urls                                            # adresses
-docker compose ps orders inventory payments catalog auth dashboard logs shop
+docker compose ps orders inventory payments catalog auth dashboard logs shop   # noms des conteneurs
 curl -s localhost:8080/v1/orders                     # 401 : jeton absent (ForwardAuth)
 curl -s localhost:8090/api/config                    # shop, via le Nginx de la boutique (sans jeton)
-make new-service NAME=search LANG=python ROUTE=/v1/search   # nouveau service depuis docker/templates
+make new-service NAME=search LANG=python ROUTE=/v1/search   # nouveau service depuis scripts/templates
 ```
 
 | Pour… | Ouvrir |
 |---|---|
-| Comprendre la Saga | `orders/app/saga.py` |
-| Changer une règle de paiement | `payments/app/main.py` |
-| Changer la réservation de stock | `inventory/app/main.py` |
-| Changer le schéma GraphQL | `contracts/graphql/catalog.v1.graphql`, puis `catalog/src/` |
-| Changer le contenu du jeton | `auth/app/tokens.py` |
-| Changer le parcours d'achat de la boutique | `shop/app/main.py` (et `storefront/src/pages/Checkout.tsx`) |
-| Changer les droits du compte `svc-web` | `auth/app/seed.py` (`SERVICE_CLIENTS`) |
+| Comprendre la Saga | `orders-service/app/services/saga.py` |
+| Changer une règle de paiement | `payment-service/app/services/payment_rules.py` |
+| Changer la réservation de stock | `stock-service/app/services/reservation_service.py` |
+| Changer le schéma GraphQL | `contracts/graphql/catalog.v1.graphql`, puis `catalog-service/src/` |
+| Changer le contenu du jeton | `auth-service/app/security/tokens.py` |
+| Changer le parcours d'achat de la boutique | `shop-service/app/services/checkout_service.py` (et `ui/storefront/src/pages/Checkout.tsx`) |
+| Changer les droits du compte `svc-web` | `auth-service/app/seed.py` (`SERVICE_CLIENTS`) |
 
 ## 8. Guide de navigation et de maintenance
 
-- **Ajouter un service** : `make new-service` (modèles `docker/templates/<langage>`), puis contrat
+- **Ajouter un service** : `make new-service NAME=<nom> ...` crée `services/<nom>-service/` (couches, `Dockerfile`,
+  `compose.yaml`, modèles `scripts/templates/<langage>`), puis contrat
   `contracts/openapi/<nom>.v1.yaml`, droits dans `docs/security/rbac_matrix.md`.
-- **Ajouter une route** : contrat d'abord, puis code ; régénérer `app/contract_models.py` avec la commande de la CI.
+- **Ajouter une route** : contrat d'abord, puis code ; régénérer `app/schemas/contract_models.py` avec `make gen` (même commande que la CI).
 - **Ajouter un événement** : `write_outbox(...)` dans la transaction métier ; nouveau topic = une ligne dans
-  `infra/kafka/topics.txt` (création automatique désactivée).
+  `data/kafka/topics/topics.txt` (création automatique désactivée).
 - **Logs** : `make logs s=<svc>`, Grafana/Loki `{service="<svc>"}`, ou `GET /v1/logs/search?service=<svc>` (admin).
 - **Pièges** : un service démarré sans `make init` n'a pas de clé publique ; sans le profil `stream`, aucun événement
   ne quitte les tables `outbox` et le journal d'audit reste vide (et la boutique ne bloque aucun client : pas
@@ -215,5 +249,6 @@ make new-service NAME=search LANG=python ROUTE=/v1/search   # nouveau service de
   qui complète les clés manquantes sans toucher aux valeurs existantes.
 
 ---
-Liens : [README parent](../README.md) · [auth](auth/README.md) · [catalog](catalog/README.md) · [dashboard](dashboard/README.md) ·
-[inventory](inventory/README.md) · [logs](logs/README.md) · [orders](orders/README.md) · [payments](payments/README.md) · [shop](shop/README.md)
+Liens : [README racine](../README.md) · [orders-service](orders-service/README.md) · [stock-service](stock-service/README.md) ·
+[payment-service](payment-service/README.md) · [catalog-service](catalog-service/README.md) · [auth-service](auth-service/README.md) ·
+[logs-service](logs-service/README.md) · [shop-service](shop-service/README.md) · [data/dashboard-api](../data/dashboard-api/README.md)

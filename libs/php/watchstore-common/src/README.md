@@ -17,7 +17,7 @@ flowchart LR
   JLF["JsonLogFormatter"]
   RC["ResilientClient"]
   JV -->|"LoggerInterface : access_denied"| JLF
-  CAT["services/catalog<br/>GraphQLController, SchemaFactory,<br/>Resolvers, monolog.yaml"] --> JV & JLF & RC
+  CAT["services/catalog-service<br/>GraphQLController, SchemaFactory,<br/>Resolvers, monolog.yaml"] --> JV & JLF & RC
   RC -->|"HTTP"| SVC["inventory, orders"]
   RC -->|"Ganesha"| R[("Redis")]
   JLF -->|"stdout"| FB["Fluent Bit"]
@@ -66,7 +66,7 @@ src/
 
 Pas d'exécution propre ; voir [le README de la bibliothèque](../README.md). Dépendances : `firebase/php-jwt`,
 `symfony/http-client`, `ackintosh/ganesha`, `monolog/monolog`, `open-telemetry/api`, extension `redis`
-(fournie par l'image `docker/images/php`).
+(fournie par l'image `services/catalog-service`).
 
 | Paramètre (constructeur) | Rôle | Défaut |
 |---|---|---|
@@ -97,12 +97,12 @@ profil `stream`).
 
 ## 8. Guide de navigation et de maintenance
 
-- Garder des PHPDoc exacts : la CI ne lance PHPStan (niveau 6) que sur `services/catalog/src`, ces classes
+- Garder des PHPDoc exacts : la CI ne lance PHPStan (niveau 6) que sur `services/catalog-service/src`, ces classes
   y sont lues pour leurs types mais ne sont pas analysées elles-mêmes.
 - Garder `AccessDenied::reason` court et stable : il est affiché au client et sert de filtre dans l'audit.
 - `exp` : firebase/php-jwt ne le contrôle que s'il est présent ; `JwtVerifier::verify` exige donc sa présence
   lui-même (401 `invalid_token`), comme l'option `require` de PyJWT. Testé par
-  `services/catalog/tests/Unit/JwtVerifierTest.php`.
+  `services/catalog-service/tests/Unit/JwtVerifierTest.php`.
 - Piège : les niveaux Monolog `notice`, `alert`, `emergency` sortent tels quels mais ne figurent pas dans
   l'enum `level` du contrat de logs.
 

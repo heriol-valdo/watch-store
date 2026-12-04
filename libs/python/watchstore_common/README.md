@@ -31,7 +31,7 @@ flowchart LR
 
 | Sens | Qui / quoi | Protocole |
 |---|---|---|
-| Entrant | Les 6 services Python (imports), l'image `docker/images/python`, la CI | Python |
+| Entrant | Les 6 services Python (imports), les Dockerfile des services Python, la CI | Python |
 | Sortant | Auth (`service_token`), services appelés (`resilience`) | HTTP (httpx) |
 | Sortant | Collecteur OpenTelemetry (`telemetry`) | OTLP gRPC |
 | Sortant | Table `outbox` du schéma du service (`events`) | SQL (connexion fournie par le service) |
@@ -103,7 +103,7 @@ sequenceDiagram
 ```bash
 pip install -e libs/python/watchstore_common      # dépendances comprises
 ruff check libs/python
-cd services/orders && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q   # tests d'un service qui l'utilise
+cd services/orders-service && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q   # tests d'un service qui l'utilise
 ```
 
 Variables lues par `BaseServiceSettings` (tout service en hérite) :

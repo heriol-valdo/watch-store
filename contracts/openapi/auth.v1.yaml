@@ -1,12 +1,12 @@
-# Contrat OpenAPI 3.1 du service Auth (services/auth, Python FastAPI) : source de vérité, écrit avant le code.
+# Contrat OpenAPI 3.1 du service Auth (services/auth-service, Python FastAPI) : source de vérité, écrit avant le code.
 # Routes : /auth/login, /auth/token (comptes techniques), /auth/refresh, /auth/verify (ForwardAuth de Traefik),
 #          /auth/me, et l'administration /admin/users, /admin/users/{user_id}[/password], /admin/roles,
 #          /admin/clients, /admin/denials (rôle admin).
 # Entrées : identifiants (email + mot de passe, ou client_id + api_key), JWT RS256 en Authorization: Bearer.
 # Sorties : jetons d'accès (15 min) et de rafraîchissement, profils, comptes, rôles, échecs de connexion.
-# Consommé par : services/auth/app/contract_models.py (modèles Pydantic générés par datamodel-codegen, comparés en CI),
-#   frontend/scripts/gen-api.mjs (types TypeScript src/api/generated/auth.ts), Swagger UI (docker/compose/gateway.yaml,
-#   infra/swagger/merge_contracts.py), tools/ci/validate_contracts.py (CI et pre-commit).
+# Consommé par : services/auth-service/app/schemas/contract_models.py (modèles Pydantic générés par datamodel-codegen, comparés en CI),
+#   ui/console/scripts/gen-api.mjs (types TypeScript src/api/generated/auth.ts), Swagger UI (gateway/compose.yaml,
+#   gateway/swagger/merge_contracts.py), ci/validate_contracts.py (CI et pre-commit).
 # Changement incompatible : créer auth.v2.yaml plutôt que modifier ce fichier.
 openapi: 3.1.0
 info:

@@ -14,11 +14,11 @@ flowchart LR
   M["docs/security/<br/>rbac_matrix.md"] -->|"spécifie"| PY["libs/python security.py<br/>require_role(...)"]
   M -->|"spécifie"| PHP["libs/php JwtVerifier.php<br/>requireRole(...)"]
   M -->|"spécifie"| GQL["contracts/graphql<br/>directive @auth"]
-  M -->|"scopes"| SEED["services/auth/app/seed.py<br/>SERVICE_CLIENTS"]
+  M -->|"scopes"| SEED["services/auth-service/app/seed.py<br/>SERVICE_CLIENTS"]
   T["Traefik ForwardAuth<br/>/v1/auth/verify"] -->|"401 si jeton invalide"| PY
 ```
 
-- **Entrant** : cité par `services/auth/app/seed.py` (commentaire des scopes), `docs/FLUX.md` (section 5), les README des
+- **Entrant** : cité par `services/auth-service/app/seed.py` (commentaire des scopes), `docs/FLUX.md` (section 5), les README des
   services.
 - **Sortant** : décrit les contrôles réalisés par les bibliothèques communes et le catalogue.
 
@@ -32,7 +32,7 @@ docs/security/
 
 | Fichier | Rôle | Quand le lire |
 |---|---|---|
-| `rbac_matrix.md` | Tableau action × rôle (L = lire, E = écrire, non = 403), scopes des comptes techniques (`svc-orders`, `svc-catalog`, `svc-web`), note sur Flink et PySpark (aucun appel d'API, rôle PostgreSQL `svc_analytics`), mécanismes d'implémentation | Avant d'ajouter une route, un rôle ou un compte technique ; pour expliquer un 403 |
+| `rbac_matrix.md` | Tableau action × rôle (L = lire, E = écrire, non = 403), scopes des comptes techniques (`svc-orders`, `svc-catalog`, `svc-web`), note sur PySpark (aucun appel d'API, rôle PostgreSQL `svc_analytics`), mécanismes d'implémentation | Avant d'ajouter une route, un rôle ou un compte technique ; pour expliquer un 403 |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -42,8 +42,8 @@ docs/security/
 - **Python** : `require_role(*roles, scope=None)` (`libs/python/watchstore_common/src/watchstore_common/security.py`) ;
   le scope n'est exigé que d'un `service_account`.
 - **PHP** : `JwtVerifier::requireRole(...)` (`libs/php/watchstore-common/src/JwtVerifier.php`) ; en GraphQL, `@auth`
-  appliqué champ par champ par `services/catalog/src/GraphQL/SchemaFactory.php` (erreur `FORBIDDEN`).
-- **Scopes** (`services/auth/app/seed.py`) : `svc-orders` {`catalog:read`, `inventory:reserve`, `payments:charge`},
+  appliqué champ par champ par `services/catalog-service/src/GraphQL/SchemaFactory.php` (erreur `FORBIDDEN`).
+- **Scopes** (`services/auth-service/app/seed.py`) : `svc-orders` {`catalog:read`, `inventory:reserve`, `payments:charge`},
   `svc-catalog` {`inventory:init`, `orders:exists`}, `svc-web` {`orders:create`}.
 - Chaque refus 401/403 est journalisé `category="audit"` et rejoint le journal d'audit chaîné.
 
@@ -90,7 +90,7 @@ Derniers refus : `GET /v1/admin/denials` (rôle admin), écran « Comptes & acc�
 
 - **Nouvelle route** : ajouter la ligne dans `rbac_matrix.md`, puis `require_role(...)` dans le service (ou `@auth` dans
   le GraphQL) et le rôle dans la description du contrat OpenAPI.
-- **Nouveau compte technique** : `SERVICE_CLIENTS` de `services/auth/app/seed.py`, sa clé dans `.env.example`, la
+- **Nouveau compte technique** : `SERVICE_CLIENTS` de `services/auth-service/app/seed.py`, sa clé dans `.env.example`, la
   ligne des scopes ici.
 - **Diagnostic d'un 403** : rôle du jeton (`GET /v1/auth/me`), route dans `rbac_matrix.md`, puis logs
   `docker compose logs <service>` (message `access_denied`) ou `GET /v1/audit`.

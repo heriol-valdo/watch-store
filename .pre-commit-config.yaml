@@ -30,7 +30,7 @@ repos:
     hooks:
       - id: validate-contracts
         name: contrats OpenAPI, GraphQL et schémas JSON valides
-        entry: python tools/ci/validate_contracts.py
+        entry: python ci/validate_contracts.py
         language: python
         additional_dependencies: [openapi-spec-validator, graphql-core, pyyaml, jsonschema]
         files: ^contracts/

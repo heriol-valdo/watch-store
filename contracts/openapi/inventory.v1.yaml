@@ -1,11 +1,11 @@
-# Contrat OpenAPI 3.1 du service Stock (services/inventory, Python FastAPI).
+# Contrat OpenAPI 3.1 du service Stock (services/stock-service, Python FastAPI).
 # Routes : /warehouses, /inventory/{product_id} (GET, PUT), /inventory/low-stock,
 #          /reservations, /reservations/{reservation_id}/release et /confirm (étapes de la Saga, idempotentes).
 # Entrées : appels de Orders (compte svc-orders, scope inventory:reserve), du Catalogue (svc-catalog, inventory:init),
 #           du front (rôles admin, logistics...). Sorties : niveaux de stock, réservations ; chaque écriture produit
 #           un événement dans inventory.outbox, publié par Debezium sur watchstore.inventory.v1.
-# Consommé par : services/inventory/app/contract_models.py (modèles Pydantic générés, comparés en CI),
-#   frontend/scripts/gen-api.mjs (types src/api/generated/inventory.ts), Swagger UI, tools/ci/validate_contracts.py.
+# Consommé par : services/stock-service/app/schemas/contract_models.py (modèles Pydantic générés, comparés en CI),
+#   ui/console/scripts/gen-api.mjs (types src/api/generated/inventory.ts), Swagger UI, ci/validate_contracts.py.
 # Changement incompatible : créer inventory.v2.yaml.
 openapi: 3.1.0
 info:

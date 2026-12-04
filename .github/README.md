@@ -20,14 +20,14 @@ flowchart LR
   GH --> PRT["pull_request_template.md"]
   GH --> IT["ISSUE_TEMPLATE/tache.md"]
   GH --> CI["workflows/ci.yml"]
-  CI -->|"lit et teste"| REPO["contracts, services, libs, streaming,<br/>lake, frontend, infra/fluent-bit, tests/e2e"]
+  CI -->|"lit et teste"| REPO["contracts, services, libs, streaming,<br/>lake, frontend, observability/fluent-bit, tests/e2e"]
   CI -->|"make up + make test-e2e"| STACK["Pile Docker Compose<br/>sur le runner"]
 ```
 
 | Sens | Avec | Détail |
 |---|---|---|
 | Entrant | GitHub (push, pull request) | déclenche `ci.yml`, applique `CODEOWNERS` et les modèles |
-| Sortant | tout le dépôt | la CI lit le code, `tools/ci/validate_contracts.py`, `scripts/init-env.sh`, `Makefile` |
+| Sortant | tout le dépôt | la CI lit le code, `ci/validate_contracts.py`, `scripts/init-env.sh`, `Makefile` |
 
 ## 3. Structure détaillée
 

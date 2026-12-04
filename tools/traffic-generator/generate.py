@@ -1,7 +1,7 @@
 """Générateur de trafic de démonstration : sessions de navigation (Kafka clickstream) et commandes (API).
 
 Les commandes passent par la VRAIE API derrière la gateway, avec le compte technique svc-web :
-tout ce que l'écran affiche ensuite vient donc du parcours réel (API > outbox > Debezium > Kafka > Flink).
+tout ce que l'écran affiche ensuite vient donc du parcours réel (API > outbox > Debezium > Kafka > Spark Streaming).
 - le catalogue est lu dans l'API GraphQL (toutes les montres actives), les moins chères se vendent plus souvent ;
 - 160 clients fictifs réalistes (customers.py), dont des habitués qui reviennent ;
 - une session regarde 1 à 4 montres, en met une au panier, et passe commande 55 % du temps (sinon panier abandonné) ;
@@ -15,7 +15,7 @@ Entrées : GATEWAY_URL (http://traefik:8080), SVC_WEB_API_KEY (compte technique 
 ANALYTICS_DSN (rôle backup_ro, lecture de orders.customers), KAFKA_BOOTSTRAP (kafka:9092 par défaut).
 Sorties : événements product_view / add_to_cart / checkout_started dans watchstore.clickstream.v1 (enveloppe commune,
 clé = session_id) ; POST /v1/customers et POST /v1/orders (Idempotency-Key gen-<session>) via Traefik.
-Limite de débit de Traefik (infra/traefik/dynamic.yml, 50/s, pointe 100) : un 429 est attendu puis rejoué (post()),
+Limite de débit de Traefik (gateway/traefik/dynamic.yml, 50/s, pointe 100) : un 429 est attendu puis rejoué (post()),
 par exemple pendant la création des 160 clients au premier lancement ; une réponse non JSON n'arrête pas la démo.
 """
 import argparse
@@ -141,7 +141,7 @@ def main() -> None:
             pick = next((p for p in watches if p["productId"] == a.burst), None) if a.burst else viewed[-1]
             pick = pick or viewed[-1]
             click(session, "add_to_cart", product_id=pick["productId"], price_cents=pick["currentPrice"]["cents"], quantity=1)
-            if a.burst or random.random() < 0.55:   # sinon : panier abandonné (détecté par Flink)
+            if a.burst or random.random() < 0.55:   # sinon : panier abandonné (détecté par Spark Streaming)
                 lines = [{"product_id": pick["productId"], "quantity": 1}]
                 if straps and random.random() < 0.2:
                     lines.append({"product_id": random.choice(straps)["productId"], "quantity": random.choice([1, 1, 2])})

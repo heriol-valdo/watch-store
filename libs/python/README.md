@@ -7,7 +7,7 @@ Dossier racine des bibliothèques Python partagées par les services. Il ne cont
 format d'erreur, logs JSON, métriques et traces, client HTTP résilient, enveloppe d'événement et outbox, tâches périodiques.
 
 Chaque sous-dossier qui possède un `pyproject.toml` est installé automatiquement dans l'image commune
-`docker/images/python` : ajouter une bibliothèque ici suffit pour qu'elle soit disponible dans tous les services Python.
+Dockerfile de chaque service Python : ajouter une bibliothèque ici suffit pour qu'elle soit disponible dans tous les services Python.
 
 ## 2. Positionnement dans l'architecture
 
@@ -16,7 +16,7 @@ flowchart LR
   subgraph libs/python
     WC["watchstore_common"]
   end
-  IMG["docker/images/python/Dockerfile<br/>pip install chaque */pyproject.toml"] --> WC
+  IMG["services/<service>/Dockerfile<br/>pip install chaque */pyproject.toml"] --> WC
   WC --> S["services Python<br/>orders, inventory, payments,<br/>auth, dashboard, logs, shop"]
   DEV["pyproject.toml des services<br/>[tool.uv.sources] éditable"] --> WC
   CI["CI : pip install -e, ruff check libs/python"] --> WC
@@ -54,7 +54,7 @@ libs/python/
 
 ## 4. Fonctionnement technique et fonctionnel
 
-Installation dans l'image (`docker/images/python/Dockerfile`, étape 1) :
+Installation dans l'image (`services/<service>/Dockerfile`, étape 1) :
 
 ```dockerfile
 COPY libs/python /libs/python

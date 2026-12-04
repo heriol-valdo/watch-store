@@ -25,9 +25,9 @@
 | GET /v1/audit, /v1/audit/verify | L | non | non | non | non |
 
 Comptes techniques et scopes : svc-orders {catalog:read, inventory:reserve, payments:charge},
-svc-catalog {inventory:init, orders:exists}, svc-web {orders:create, fraud:read} (boutique services/shop et générateur
-de trafic ; fraud:read : état de fraude d'un client lu au Dashboard avant le paiement). Source : services/auth/app/seed.py.
-Flink et PySpark n'appellent aucune API : ils lisent Kafka et écrivent avec leur rôle PostgreSQL (svc_analytics).
+svc-catalog {inventory:init, orders:exists}, svc-web {orders:create, fraud:read} (boutique services/shop-service et générateur
+de trafic ; fraud:read : état de fraude d'un client lu au Dashboard avant le paiement). Source : services/auth-service/app/seed.py.
+Les jobs PySpark (temps réel et lake) n'appellent aucune API : ils lisent Kafka et écrivent avec leur rôle PostgreSQL (svc_analytics).
 
 Implémentation : dépendance `require_role("analyst", "admin")` en Python (libs/python), `JwtVerifier::requireRole` en PHP (libs/php, service Catalogue), directive `@auth`
 vérifiée par le resolver en GraphQL. En cas de doute, refus (moindre droit).

@@ -98,7 +98,7 @@ Vérification : `ruff check libs/python`.
 | `SERVICE_NAME`, `DATABASE_URL`, `OTLP_ENDPOINT`, `JWT_PUBLIC_KEY_PATH`, `LOG_LEVEL` | `app_factory.BaseServiceSettings` | (obligatoire), `""`, `otel-collector:4317`, `/run/secrets/jwt_public.pem`, `INFO` |
 
 Les réglages de `ResilientClient` (timeouts, retries, seuils) et de `ServiceTokenProvider` sont passés par le service
-appelant (ex. `services/orders/app/config.py`), jamais lus ici.
+appelant (ex. `services/orders-service/app/config.py`), jamais lus ici.
 
 ## 7. Exemples pratiques
 
@@ -131,7 +131,7 @@ log(logger, logging.INFO, "admin_user_created", category="audit", user_sub=admin
 | Champs de l'enveloppe d'événement | `events.py` + `contracts/events/event_envelope.schema.json` + lecteurs Java et PySpark |
 
 - Garder ces modules sans logique métier (règle du monorepo).
-- Le nom des métriques `http_requests_total` et `http_request_duration_seconds` est lu par `infra/prometheus/rules.yml`
+- Le nom des métriques `http_requests_total` et `http_request_duration_seconds` est lu par `observability/prometheus/rules.yml`
   et par le service Dashboard : ne pas le changer sans les adapter.
 - Lignes ≤ 180 caractères, règles ruff `E, F, I, B` (`ruff.toml`).
 

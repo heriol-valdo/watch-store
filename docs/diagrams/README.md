@@ -14,7 +14,7 @@ flowchart LR
   DOT["*.dot (sources)"] -->|"dot -Tpng -Gdpi=200"| PNG["*.png (images)"]
   PNG --> FLUX["docs/FLUX.md<br/>(images complémentaires)"]
   PNG --> DOSSIER["dossier de soutenance"]
-  CODE["code et infra/"] -.->|"décrits par"| DOT
+  CODE["code, data/, gateway/, observability/"] -.->|"décrits par"| DOT
 ```
 
 - **Entrant** : cité par `docs/FLUX.md` (section 1) et `docs/README.md`.
@@ -39,11 +39,11 @@ Les `.png` sont **générés** depuis les `.dot`.
 | Fichier | Ce qu'il montre | Code correspondant | Quand le lire |
 |---|---|---|---|
 | `architecture.dot` / `.png` | Vue d'ensemble en 5 couches : sources, ingestion et streaming, stockage, services derrière Traefik, consommateurs | tout le dépôt | Première découverte, soutenance |
-| `monorepo.dot` / `.png` | Organisation du dépôt par langage autour de `contracts/` | `services/`, `libs/`, `streaming/`, `lake/`, `frontend/` | Comprendre les règles du monorepo (ADR-019) |
-| `pg_schema.dot` / `.png` | Schéma relationnel PostgreSQL : schémas `orders`, `inventory`, `payments`, `auth` ; liens logiques entre schémas | `infra/postgres/sql/` | Écrire une requête SQL, comprendre ADR-003/004 |
-| `saga.dot` / `.png` | Étapes de la Saga de commande et compensations | `services/orders/app/saga.py` | Comprendre `POST /v1/orders` (ADR-012) |
-| `lake.dot` / `.png` | Zones raw, staging, quarantine, curated, consumption | `lake/jobs/` | Avant de toucher le lake (ADR-005) |
-| `logging.dot` / `.png` | Chaîne des logs : conteneurs, Fluent Bit, Loki, Kafka audit, service Logs | `infra/fluent-bit/`, `services/logs/` | Avant de chercher un log ou d'ajouter un champ (ADR-020) |
+| `monorepo.dot` / `.png` | Organisation du dépôt par langage autour de `contracts/` | `services/`, `libs/`, `data/`, `ui/` (le diagramme date d'avant ADR-022) | Comprendre les règles du monorepo (ADR-019) |
+| `pg_schema.dot` / `.png` | Schéma relationnel PostgreSQL : schémas `orders`, `inventory`, `payments`, `auth` ; liens logiques entre schémas | `data/databases/postgres/sql/` | Écrire une requête SQL, comprendre ADR-003/004 |
+| `saga.dot` / `.png` | Étapes de la Saga de commande et compensations | `services/orders-service/app/saga.py` | Comprendre `POST /v1/orders` (ADR-012) |
+| `lake.dot` / `.png` | Zones raw, staging, quarantine, curated, consumption | `data/lakehouse/jobs/` | Avant de toucher le lake (ADR-005) |
+| `logging.dot` / `.png` | Chaîne des logs : conteneurs, Fluent Bit, Loki, Kafka audit, service Logs | `observability/fluent-bit/`, `services/logs-service/` | Avant de chercher un log ou d'ajouter un champ (ADR-020) |
 
 ## 4. Fonctionnement technique et fonctionnel
 
