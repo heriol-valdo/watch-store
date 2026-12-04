@@ -284,7 +284,8 @@ Restitution : écran du front (onglets par rôle), Grafana (« Santé », « Ind
 ## 6. Démarrage et exécution
 
 Prérequis : Docker avec **Compose v2.20 ou plus récent**, `make`, `openssl`.
-Windows : WSL 2 ou Git Bash. Mémoire mesurée dans Docker : environ 1,2 Go pour `make up`. Toutes les JVM ont une
+Windows : WSL 2 ou Git Bash. Mémoire mesurée dans Docker (`docker stats`, après `make demo`) : environ 1,2 Go pour `make up`,
+environ 5,7 Go pour `make up-all`. Toutes les JVM ont une
 taille fixée : Kafka et Debezium `-Xmx512m`, `spark-streaming` limité à 1,5 Go (1,1 à 1,25 Go mesurés sous trafic,
 contre trois conteneurs pour l'ancien Flink), `lake-ingest` 512m, `lake-batch` 1g, MongoDB 0,25 Go de cache. Sous Docker Desktop, 6 à 8 Go pour la VM
 suffisent (Settings > Resources > Memory) ; une machine de 12 Go est confortable.

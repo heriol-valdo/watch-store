@@ -957,8 +957,8 @@ Le `Makefile` détecte ce builder (`docker buildx inspect watchstore-dns`) et ex
 
 ### Conteneurs tués, machine qui rame (mémoire)
 
-La pile complète (`make up-all`) consommait environ **4,6 Go** dans la VM Docker avec l'ancien Flink (mesure avec
-`docker stats`) ; Spark Structured Streaming tient dans un seul conteneur limité à 1,5 Go (1,1 à 1,25 Go mesurés) au
+La pile complète (`make up-all`) consomme environ **5,7 Go** dans la VM Docker (mesure avec `docker stats` après
+`make demo`) ; Spark Structured Streaming tient dans un seul conteneur limité à 1,5 Go (1,1 à 1,25 Go mesurés) au
 lieu de trois conteneurs Flink. Le socle seul prend environ 1,2 Go : allouez 6 à 8 Go à la VM Docker Desktop (Settings > Resources > Memory).
 Chaque gros consommateur a une taille fixée, sans quoi il prendrait une part de la RAM de la VM :
 
