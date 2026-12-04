@@ -39,15 +39,16 @@ async def find_by_idempotency_key(conn: asyncpg.Connection, key: str):
 
 
 async def create_pending_order(conn: asyncpg.Connection, *, idem_key: str, request_hash: str, customer_id: UUID,
-                               lines: list[dict], total_cents: int) -> asyncpg.Record:
+                               lines: list[dict], total_cents: int, shipping: dict | None = None) -> asyncpg.Record:
     """Commande + lignes + historique + outbox + clé d'idempotence : tout ou rien.
     Une requête concurrente avec la même clé attend le commit de la première sur la clé primaire,
     puis échoue (IdempotencyConflict) : sa transaction est annulée, rien n'est créé en double."""
     try:
         async with conn.transaction():
             order = await conn.fetchrow(
-                "INSERT INTO orders (customer_id, total_cents) VALUES ($1, $2) RETURNING order_id, created_at, order_ref",
-                customer_id, total_cents)
+                "INSERT INTO orders (customer_id, total_cents, ship_address, ship_postal_code, ship_city) "
+                "VALUES ($1, $2, $3, $4, $5) RETURNING order_id, created_at, order_ref",
+                customer_id, total_cents, *((shipping or {}).get(k) for k in ("address", "postal_code", "city")))
             # response_code 202 + response_body NULL = traitement en cours
             await conn.execute("INSERT INTO idempotency_keys (idem_key, request_hash, order_id, response_code) VALUES ($1, $2, $3, 202)",
                                idem_key, request_hash, order["order_id"])
@@ -104,8 +105,11 @@ async def attach_ids(conn, order_id: UUID, *, reservation_id: UUID | None = None
                        "updated_at = now() WHERE order_id = $1", order_id, reservation_id, payment_id)
 
 
-async def change_status(conn: asyncpg.Connection, order_id: UUID, to_status: str, reason: str, actor: str) -> str:
-    """Changement manuel (logistique, admin). Statut, historique et événements dans une seule transaction.
+async def change_status(conn: asyncpg.Connection, order_id: UUID, to_status: str, reason: str, actor: str,
+                        system: frozenset[str] | None = None) -> str:
+    """Changement de statut : manuel (logistique, admin, machine à états MANUAL_TRANSITIONS) ou, avec system, imposé
+    par une livraison (system = statuts de départ acceptés : shipped à l'attribution, delivered à la validation par le
+    livreur). Statut, historique et événements dans une seule transaction (imbriquée si conn en a déjà une).
     Renvoie l'ancien statut. Expédition : événement supplémentaire routé vers watchstore.shipments.v1."""
     async with conn.transaction():
         o = await conn.fetchrow(
@@ -114,7 +118,10 @@ async def change_status(conn: asyncpg.Connection, order_id: UUID, to_status: str
             order_id)
         if o is None:
             raise ApiError(404, "NOT_FOUND", "Commande inconnue")
-        check_transition(o["status"], to_status)
+        if system is None:
+            check_transition(o["status"], to_status)
+        elif o["status"] not in system:
+            raise ApiError(409, "NOT_ASSIGNABLE", f"Commande au statut {o['status']} : action impossible")
         await conn.execute("UPDATE orders SET status = $3::order_status, updated_at = now() WHERE order_id = $1 AND created_at = $2",
                            order_id, o["created_at"], to_status)
         await conn.execute("INSERT INTO order_status_history (order_id, from_status, to_status, reason) VALUES ($1, $2::order_status, $3, $4)",

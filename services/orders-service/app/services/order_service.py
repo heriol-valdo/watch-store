@@ -11,11 +11,12 @@ from datetime import datetime
 from uuid import UUID
 
 import asyncpg
+from fastapi.encoders import jsonable_encoder
 from watchstore_common.errors import ApiError
 from watchstore_common.logs import log
 from watchstore_common.security import Principal
 
-from ..repositories import customer_repository
+from ..repositories import customer_repository, delivery_repository
 from ..repositories import order_repository as repo
 from ..schemas.contract_models import StatusChangeRequest
 from .pagination import decode_cursor, encode_cursor
@@ -51,10 +52,12 @@ async def list_orders(pool, status: str | None, limit: int, from_: datetime | No
     return {"items": items, "next_cursor": encode_cursor(items[-1]["created_at"], items[-1]["order_id"]) if more else None}
 
 
-async def get_order(pool, order_id: UUID) -> dict:
+async def get_order(pool, order_id: UUID, with_code: bool = False) -> dict:
     order = await repo.load_order(pool, order_id)
     if order is None:
         raise ApiError(404, "NOT_FOUND", "Commande inconnue")
+    d = await delivery_repository.last_for_order(pool, order_id, with_code)
+    order["delivery"] = jsonable_encoder(d) if d else None
     return order
 
 

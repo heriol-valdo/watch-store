@@ -29,7 +29,11 @@ data/databases/postgres/migrations/
 ├── 2026-10-29_orders_idempotency.sql
 ├── 2026-11-03_shop_fraude.sql
 ├── 2026-11-05_backup_ro_audit.sql
-└── 2026-11-05_inventory_stock_version.sql
+├── 2026-11-05_inventory_stock_version.sql
+├── 2026-12-04_assistant.sql
+├── 2026-12-05_auth_courier.sql
+├── 2026-12-05_deliveries.sql
+└── 2026-12-05_shop_card_failures.sql
 ```
 
 | Fichier | Équivalent pour une base neuve | Effet |
@@ -38,6 +42,10 @@ data/databases/postgres/migrations/
 | `2026-10-29_orders_idempotency.sql` | colonne et index de `sql/01_orders.sql` | `idempotency_keys.response_body jsonb`, index `idx_idem_order` ; fige le corps des réponses des commandes déjà finalisées (forme de `repository.load_order`) ou un corps d'erreur générique (409 / 503) |
 | `2026-11-03_shop_fraude.sql` | colonnes de `sql/03_payments.sql`, contrainte et index de `sql/05_analytics.sql`, tout `sql/11_shop.sql` | `payments.payments` : `customer_id`, `card_fingerprint`, `provider` (défaut `simulation`), `provider_ref`, index `idx_payments_customer` ; `analytics.alerts` : contrainte `alerts_alert_type_check` supprimée puis recréée avec les quatre `fraud_*`, index `idx_alerts_subject` ; schéma `shop` : `accounts`, `sessions`, `idx_sessions_expiry`. **Prérequis** : `make db-add-schema NAME=shop` (rôle `svc_shop`, `SHOP_DB_PWD` dans `.env`) |
 | `2026-11-05_backup_ro_audit.sql` | droit de `sql/09_audit.sql` | `GRANT SELECT ON SEQUENCE audit.events_id_seq TO backup_ro` : `make backup-check` sauvegarde le schéma `audit` sans erreur de droits sur une base existante |
+| `2026-12-04_assistant.sql` | `sql/12_assistant.sql` | extension `vector` et table `assistant.chunks` (après `make db-add-schema NAME=assistant`) |
+| `2026-12-05_auth_courier.sql` | rôle `courier` de `sql/04_auth.sql` | contrainte `roles_name_check` élargie, rôle livreur inséré |
+| `2026-12-05_deliveries.sql` | `sql/13_deliveries.sql` | adresse de livraison sur `orders`, tables `couriers` et `deliveries` |
+| `2026-12-05_shop_card_failures.sql` | `card_failures` de `sql/11_shop.sql` | refus de paiement par empreinte de carte |
 | `2026-11-05_inventory_stock_version.sql` | vue `stock_available` de `sql/02_inventory.sql` | `CREATE OR REPLACE VIEW inventory.stock_available` avec la colonne `version` en dernière position (droits conservés) : `GET /v1/inventory/{id}` et `/low-stock` renvoient `version`, comme le schéma `StockLevel` du contrat |
 
 ## 4. Fonctionnement technique et fonctionnel

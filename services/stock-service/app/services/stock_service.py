@@ -5,8 +5,9 @@ Sorties : listes StockLevel (vue stock_available) ; entrepôts avec units_on_han
 Règles : status = saturation_proche quand fill_pct atteint alert_threshold_pct ; chaque niveau modifié écrit stock_changed
   dans l'outbox, dans la même transaction.
 """
-from ..repositories import stock_repository as repo
 from watchstore_common.errors import ApiError
+
+from ..repositories import stock_repository as repo
 
 
 async def warehouses(pool) -> list[dict]:

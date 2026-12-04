@@ -51,14 +51,65 @@ def _orders(handler=None, customer=200):
 def _body(**extra):
     return {"checkout_id": str(uuid4()), "email": f"{uuid4().hex[:8]}@example.com", "first_name": "Alice", "last_name": "Martin",
             "lines": [{"product_id": "WS-000001", "quantity": 1}],
+            "shipping": {"address": "12 rue de la Paix", "postal_code": "75002", "city": "Paris"},
             "payment": {"method": "card", "card_last4": "4242", "card_fingerprint": "a" * 64}, **extra}
+
+
+class CardPool:
+    """Double du pool pour card_guard : table card_failures en mémoire (empreintes refusées)."""
+    def __init__(self):
+        self.failures: list[str] = []
+
+    async def fetchval(self, sql, fp):
+        return self.failures.count(fp)
+
+    def acquire(self):
+        pool = self
+
+        class Conn:
+            def transaction(self):
+                return self
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def execute(self, sql, *a):
+                if sql.startswith("INSERT"):
+                    pool.failures.append(a[0])
+        return Conn()
 
 
 @pytest.fixture
 def client():
     rate_limit._hits.clear()
     main.app.state.dashboard = Fake(lambda m, u, kw: (200, {"blocked": False}))
+    main.app.state.pool = CardPool()
     return TestClient(main.app)
+
+
+def test_carte_refusee_3_fois_bloquee_meme_avec_un_autre_email(client):
+    main.app.state.orders = _orders(lambda m, u, kw: (402, {"code": "PAYMENT_REFUSED"}))
+    for _ in range(3):
+        assert client.post("/api/checkout", json=_body()).status_code == 402
+    main.app.state.orders = _orders(lambda m, u, kw: pytest.fail("carte bloquée : ni client ni Saga"))
+    r = client.post("/api/checkout", json=_body())                       # nouvel e-mail, même carte
+    assert r.status_code == 403 and r.json()["code"] == "CARD_BLOCKED"
+    other = _body(payment={"method": "card", "card_last4": "1111", "card_fingerprint": "b" * 64})
+    main.app.state.orders = _orders(lambda m, u, kw: (402, {"code": "PAYMENT_REFUSED"}))
+    assert client.post("/api/checkout", json=other).status_code == 402   # une autre carte n'est pas bloquée
+
+
+def test_adresse_de_livraison_obligatoire_et_transmise(client):
+    body = _body()
+    del body["shipping"]
+    assert client.post("/api/checkout", json=body).status_code == 422
+    main.app.state.orders = _orders(lambda m, u, kw: (201, {"order_id": str(uuid4()), "order_ref": "R", "status": "paid",
+                                                            "total_cents": 1}))
+    assert client.post("/api/checkout", json=_body()).status_code == 201
+    assert main.app.state.orders.calls[-1][2]["json"]["shipping"]["city"] == "Paris"
 
 
 def test_client_bloque_par_la_fraude_403_sans_saga(client):
@@ -96,8 +147,10 @@ def test_refus_de_la_saga_traduits(client, status, body, code):
 def test_limite_par_email_429(client):
     main.app.state.orders = _orders(lambda m, u, kw: (402, {}))
     body = _body()
-    codes = [client.post("/api/checkout", json={**body, "checkout_id": str(uuid4())}).status_code
-             for _ in range(settings.checkout_per_email_per_10min + 1)]
+    # une carte différente à chaque essai : la limite testée ici est celle de l'e-mail, pas celle de la carte
+    codes = [client.post("/api/checkout", json={**body, "checkout_id": str(uuid4()), "payment": {
+                 "method": "card", "card_last4": "4242", "card_fingerprint": f"{i:064x}"}}).status_code
+             for i in range(settings.checkout_per_email_per_10min + 1)]
     assert codes[:-1] == [402] * settings.checkout_per_email_per_10min and codes[-1] == 429
 
 

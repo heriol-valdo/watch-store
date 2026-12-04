@@ -113,7 +113,7 @@ paths:
         '403': { description: Réservé à admin }
     post:
       summary: Créer un utilisateur interne
-      description: "Rôle : admin uniquement"
+      description: "Rôles : admin (tout rôle) ; logistics seulement pour un compte livreur (roles = [courier])"
       security: [ { bearerAuth: [] } ]
       requestBody:
         required: true
@@ -129,7 +129,9 @@ paths:
                 roles: { type: array, items: { $ref: '#/components/schemas/Role' } }
       responses:
         '201': { description: Créé }
-        '403': { description: Réservé à admin }
+        '403': { description: "Réservé à admin (logistics : compte livreur seulement)" }
+        '409': { description: "EMAIL_TAKEN : un compte existe déjà avec cet e-mail" }
+        '422': { description: "VALIDATION_FAILED (mot de passe court, rôle inconnu, e-mail ou nom manquant)" }
   /admin/roles:
     post:
       summary: Attribuer ou retirer un rôle
@@ -263,7 +265,7 @@ components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
-    Role: { type: string, enum: [admin, catalog_manager, analyst, logistics, service_account] }
+    Role: { type: string, enum: [admin, catalog_manager, analyst, logistics, courier, service_account] }
     TokenPair:
       type: object
       properties:

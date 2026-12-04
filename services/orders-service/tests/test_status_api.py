@@ -42,6 +42,10 @@ def client(monkeypatch):
 
     monkeypatch.setattr(order_service.repo, "change_status", fake_change)
     monkeypatch.setattr(order_service.repo, "load_order", fake_load)
+
+    async def no_delivery(conn, order_id, with_code):
+        return None
+    monkeypatch.setattr(order_service.delivery_repository, "last_for_order", no_delivery)
     main.app.state.pool = Pool()
     role = {"value": "logistics"}
     main.app.dependency_overrides[current_principal] = lambda: Principal("u-1", frozenset({role["value"]}), frozenset())

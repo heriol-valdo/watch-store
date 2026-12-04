@@ -10,7 +10,8 @@
  */
 import { A, useParams } from "@solidjs/router";
 import { createResource, createSignal, For, Show } from "solid-js";
-import { api } from "../api";
+import { ErrorState } from "../components/ErrorState";
+import { api, ApiError } from "../api";
 import { attrList, categoryLabel, CATEGORIES, euros } from "../format";
 import { I, Icon } from "../icons";
 import { CardSkeletons, ProductCard } from "../ProductCard";
@@ -33,7 +34,7 @@ function Accordion(props: { title: string; open?: boolean; children: any }) {
 
 export default function ProductPage() {
   const params = useParams();
-  const [p] = createResource(() => params.id, api.product);
+  const [p, { refetch }] = createResource(() => params.id, api.product);
   const [related] = createResource(() => p()?.category, (category) => api.products({ category }).catch(() => ({ items: [], total: 0 })));
   const [view, setView] = createSignal<string>("main");
   const [qty, setQty] = createSignal(1);
@@ -45,7 +46,9 @@ export default function ProductPage() {
 
   return (
     <section class="section">
-      <Show when={!p.error} fallback={<div class="notfound"><h1>Montre introuvable</h1><p class="muted">{p.error?.message}</p><A href="/montres" class="btn">Voir toutes les montres</A></div>}>
+      <Show when={!p.error} fallback={(p.error as ApiError)?.status === 404
+        ? <div class="notfound"><h1>Montre introuvable</h1><p class="muted">{p.error?.message}</p><A href="/montres" class="btn">Voir toutes les montres</A></div>
+        : <ErrorState error={p.error} title="Impossible d'afficher cette montre" onRetry={refetch} />}>
         <Show when={p()} fallback={<div class="pdp"><div class="pdp-gallery"><div class="pdp-main sk" /></div><div class="pdp-buy"><span class="sk line" style={{ width: "30%" }} /><span class="sk line tall" style={{ width: "80%" }} /><span class="sk line" style={{ width: "25%" }} /></div></div>}>
           {(prod) => {
             const promo = () => prod().currentPrice.cents < prod().price.cents;

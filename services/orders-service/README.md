@@ -314,6 +314,35 @@ remboursement**, le traitement est manuel.
 | `idempotency_keys` | clés d'idempotence | `response_body NULL` = traitement en cours |
 | `outbox` | événements à publier | lue par Debezium, purgée après 7 jours (`purge_outbox()`, cron) |
 
+### Livraisons et livreurs
+
+La commande porte son adresse de livraison (`ship_address`, `ship_postal_code`, `ship_city`, saisie au paiement de la
+boutique). **Expédier, c'est confier la commande à un livreur ; seul le livreur la marque livrée**, avec le code que le
+client lui donne :
+
+```mermaid
+stateDiagram-v2
+  [*] --> paid
+  paid --> preparing: logistique (PATCH status)
+  paid --> shipped: POST /v1/deliveries (logistique)
+  preparing --> shipped: POST /v1/deliveries (logistique)
+  shipped --> delivered: POST /v1/deliveries/{id}/confirm (livreur + code client)
+  shipped --> shipped: échec ou 5 codes faux, puis réattribution
+```
+
+| Étape | Qui | Route | Effet |
+|---|---|---|---|
+| Enregistrer un livreur | logistique, admin | `POST /v1/admin/users` (Auth, `roles: [courier]`) puis `POST /v1/couriers` | compte de connexion + profil (nom, téléphone, zone) |
+| Confier | logistique, admin | `POST /v1/deliveries {order_id, courier_id}` | livraison `assigned`, code à 4 chiffres tiré au hasard, commande `shipped` (+ `shipment_created`) |
+| Tournée | livreur | `GET /v1/deliveries/mine` | adresse, téléphone, articles ; jamais le code |
+| Valider | livreur | `POST /v1/deliveries/{id}/confirm {code, recipient_name}` | code juste : livraison et commande `delivered` ; faux : 422 `WRONG_CODE` ; 5e faux : 423, livraison `locked` |
+| Échec | livreur | `POST /v1/deliveries/{id}/fail {reason}` | livraison `failed` ; la logistique réattribue (nouveau code) |
+| Suivi client | boutique (compte technique) | `GET /v1/orders/{id}` | `delivery` avec le `code`, seulement pour `service_account` |
+
+Code : `routers/deliveries.py`, `services/delivery_service.py`, `repositories/delivery_repository.py` ; tables
+`couriers` et `deliveries` (`data/databases/postgres/sql/13_deliveries.sql`) ; tests `tests/test_deliveries.py`.
+`PATCH /v1/orders/{id}/status` n'accepte plus `shipped` ni `delivered` (409 avec un message qui renvoie aux livraisons).
+
 ## 5. Flux de données et interactions
 
 1. **Entrée** : le JSON de `POST /v1/orders` est validé par `CreateOrderRequest` (généré du contrat :

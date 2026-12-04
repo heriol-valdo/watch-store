@@ -7,14 +7,20 @@
  *   ou une panne réseau rejoue la MÊME clé (shop -> Orders Idempotency-Key web-<checkout_id>) : jamais deux débits.
  *   La clé est oubliée après un succès ou une réponse définitive (402, 403, 409, 422).
  * Option « créer un compte » : POST /api/account/register avant la commande (EMAIL_TAKEN ignoré).
- * Sortie : panier vidé, navigation vers /confirmation/<order_ref>?email=... ; sinon message d'erreur de shop affiché.
+ * Adresse de livraison obligatoire (remise au livreur). Carte : chiffres seulement, longueur bornée au réseau (16 ;
+ *   15 pour American Express, cryptogramme 4), mois 01-12 (payment.ts) ; chaque champ est vérifié quand on le quitte.
+ * Erreurs : sous chaque champ (règles locales, ou 422 de shop rattaché au champ), premier champ en erreur mis au
+ *   point ; bandeau ErrorState (Réessayer pour une panne passagère : même checkout_id, pas de double débit) ;
+ *   carte refusée ou bloquée (CARD_BLOCKED, 3 refus en 30 min) : numéro et cryptogramme effacés.
+ * Sortie : panier vidé, navigation vers /confirmation/<order_ref>?email=....
  */
 import { A, useNavigate } from "@solidjs/router";
 import { createEffect, createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { api, ApiError } from "../api";
+import { ErrorState } from "../components/ErrorState";
 import { euros } from "../format";
 import { I, Icon } from "../icons";
-import { digits, expiryOk, fingerprint, formatCard, formatExpiry, loadStripe, luhn } from "../payment";
+import { cardBrand, cardComplete, digits, expiryOk, fingerprint, formatCard, formatExpiry, loadStripe } from "../payment";
 import { store } from "../store";
 import { WatchVisual } from "../WatchArt";
 
@@ -37,11 +43,16 @@ export default function Checkout() {
   const [email, setEmail] = createSignal("");
   const [first, setFirst] = createSignal(""); const [last, setLast] = createSignal("");
   const [country, setCountry] = createSignal("FR"); const [phone, setPhone] = createSignal("");
+  const [address, setAddress] = createSignal(""); const [postal, setPostal] = createSignal(""); const [city, setCity] = createSignal("");
   const [createAcc, setCreateAcc] = createSignal(false); const [pwd, setPwd] = createSignal("");
   const [card, setCard] = createSignal(""); const [exp, setExp] = createSignal(""); const [cvc, setCvc] = createSignal(""); const [holder, setHolder] = createSignal("");
   const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-  const [touched, setTouched] = createSignal(false);
+  const [error, setError] = createSignal<unknown>(null);
+  const [touched, setTouched] = createSignal(false);                      // tentative d'envoi : toutes les erreurs
+  const [visited, setVisited] = createSignal<Record<string, boolean>>({}); // champ quitté : son erreur s'affiche
+  const [serverErr, setServerErr] = createSignal<Record<string, string>>({});
+  const leave = (k: string) => () => setVisited({ ...visited(), [k]: true });
+  const brand = () => cardBrand(card());
   createEffect(() => { const a = acc(); if (a) { setEmail(a.email); setFirst(a.first_name); setLast(a.last_name); } });
 
   // Stripe : champ carte sécurisé (iframe), seulement si une clé de test est configurée
@@ -69,21 +80,37 @@ export default function Checkout() {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email().trim())) p.email = "Adresse e-mail invalide";
     if (!first().trim()) p.first = "Prénom requis";
     if (!last().trim()) p.last = "Nom requis";
+    if (address().trim().length < 3) p.address = "Adresse requise (numéro et rue)";
+    if (!/^[0-9A-Za-z -]{2,12}$/.test(postal().trim())) p.postal = "Code postal invalide";
+    else if (country() === "FR" && !/^\d{5}$/.test(postal().trim())) p.postal = "5 chiffres en France";
+    if (!city().trim()) p.city = "Ville requise";
+    if (phone().trim() && !/^\+?[0-9 .()-]{6,20}$/.test(phone().trim())) p.phone = "Numéro de téléphone invalide";
     if (createAcc() && !acc() && pwd().length < 10) p.pwd = "10 caractères minimum";
     if (!useStripe()) {
-      if (!luhn(card())) p.card = "Numéro de carte invalide";
-      if (!expiryOk(exp())) p.exp = "Date invalide ou dépassée (MM/AA)";
-      if (!/^\d{3,4}$/.test(cvc())) p.cvc = "3 ou 4 chiffres";
+      const n = digits(card()).length, want = brand().digits;
+      if (!n) p.card = "Numéro de carte requis";
+      else if (n < want) p.card = `Numéro incomplet : ${want} chiffres attendus (${n} saisis)`;
+      else if (!cardComplete(card())) p.card = "Numéro de carte invalide : vérifiez les chiffres";
+      if (!expiryOk(exp())) p.exp = exp().length < 5 ? "Date d'expiration requise (MM/AA)" : "Carte expirée";
+      if (cvc().length !== brand().cvc) p.cvc = `${brand().cvc} chiffres${brand().cvc === 4 ? " (au recto pour American Express)" : " au dos de la carte"}`;
       if (!holder().trim()) p.holder = "Nom du titulaire requis";
     }
     return p;
   };
-  const err = (k: string) => (touched() ? problems()[k] : undefined);
+  const KEYS: Record<string, string> = { email: "email", first_name: "first", last_name: "last", address: "address",
+                                         postal_code: "postal", city: "city", phone: "phone" };
+  const err = (k: string) => serverErr()[k] ?? (touched() || visited()[k] ? problems()[k] : undefined);
+  /** Amène l'utilisateur au premier champ en erreur (et y place le curseur). */
+  const focusFirstError = () => queueMicrotask(() => {
+    const el = document.querySelector<HTMLElement>(".checkout .field.invalid input, .checkout .field.invalid select");
+    el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.focus({ preventScroll: true });
+  });
 
   async function pay(e: SubmitEvent) {
     e.preventDefault();
-    setTouched(true); setError(null);
-    if (Object.keys(problems()).length || busy() || !store.cart().length) return;
+    setTouched(true); setError(null); setServerErr({});
+    if (Object.keys(problems()).length) { focusFirstError(); return; }
+    if (busy() || !store.cart().length) return;
     setBusy(true);
     try {
       if (createAcc() && !acc()) {
@@ -102,6 +129,7 @@ export default function Checkout() {
       const order = await api.checkout({
         checkout_id: attemptId(), email: email().trim(), first_name: first().trim(), last_name: last().trim(),
         country_code: country(), phone: phone().trim() || null,
+        shipping: { address: address().trim(), postal_code: postal().trim().toUpperCase(), city: city().trim() },
         lines: store.cart().map((l) => ({ product_id: l.productId, quantity: l.quantity })), payment,
       });
       newAttempt();
@@ -112,7 +140,11 @@ export default function Checkout() {
       // Réponse définitive (refus, stock, blocage) : la prochaine tentative est une nouvelle commande.
       // Panne réseau ou 5xx : on garde la même clé, le nouvel essai ne pourra jamais débiter deux fois.
       if ([402, 403, 409, 422].includes(ex.status)) newAttempt();
-      setError(ex.message);
+      // 422 : erreurs rattachées à leurs champs (noms de l'API -> champs du formulaire)
+      const fields = Object.fromEntries(Object.entries(ex.fields ?? {}).map(([k, v]) => [KEYS[k] ?? k, v]));
+      if (Object.keys(fields).length) { setServerErr(fields); focusFirstError(); }
+      if (ex.code === "CARD_BLOCKED" || ex.code === "PAYMENT_REFUSED") { setCard(""); setCvc(""); }
+      setError(x);
     } finally { setBusy(false); }
   }
 
@@ -127,11 +159,18 @@ export default function Checkout() {
               <legend><span class="step">1</span>Coordonnées</legend>
               <Show when={!acc()}><p class="muted small">Déjà client ? <A href="/compte?retour=commande" title="Se connecter pour retrouver vos informations">Connectez-vous</A>, ou commandez simplement avec votre e-mail.</p></Show>
               <Field label="E-mail" error={err("email")} hint="Pour la confirmation et le suivi de votre commande">
-                <input type="email" autocomplete="email" value={email()} onInput={(e) => setEmail(e.currentTarget.value)} disabled={!!acc()} required title="Adresse e-mail utilisée pour la confirmation et le suivi" />
+                <input type="email" autocomplete="email" value={email()} onInput={(e) => setEmail(e.currentTarget.value)} onBlur={leave("email")} disabled={!!acc()} required title="Adresse e-mail utilisée pour la confirmation et le suivi" />
               </Field>
               <div class="row2">
-                <Field label="Prénom" error={err("first")}><input autocomplete="given-name" value={first()} onInput={(e) => setFirst(e.currentTarget.value)} required title="Prénom du destinataire" /></Field>
-                <Field label="Nom" error={err("last")}><input autocomplete="family-name" value={last()} onInput={(e) => setLast(e.currentTarget.value)} required title="Nom du destinataire" /></Field>
+                <Field label="Prénom" error={err("first")}><input autocomplete="given-name" value={first()} onInput={(e) => setFirst(e.currentTarget.value)} onBlur={leave("first")} maxLength={80} required title="Prénom du destinataire" /></Field>
+                <Field label="Nom" error={err("last")}><input autocomplete="family-name" value={last()} onInput={(e) => setLast(e.currentTarget.value)} onBlur={leave("last")} maxLength={80} required title="Nom du destinataire" /></Field>
+              </div>
+              <Field label="Adresse de livraison" error={err("address")} hint="Numéro, rue, et si besoin bâtiment, étage, code d'accès">
+                <input autocomplete="street-address" value={address()} onInput={(e) => setAddress(e.currentTarget.value)} onBlur={leave("address")} maxLength={200} required title="Adresse où le livreur remettra le colis" />
+              </Field>
+              <div class="row2">
+                <Field label="Code postal" error={err("postal")}><input autocomplete="postal-code" inputmode={country() === "FR" ? "numeric" : "text"} maxLength={country() === "FR" ? 5 : 12} value={postal()} onInput={(e) => setPostal(country() === "FR" ? digits(e.currentTarget.value).slice(0, 5) : e.currentTarget.value)} onBlur={leave("postal")} required title="Code postal de livraison" /></Field>
+                <Field label="Ville" error={err("city")}><input autocomplete="address-level2" value={city()} onInput={(e) => setCity(e.currentTarget.value)} onBlur={leave("city")} maxLength={80} required title="Ville de livraison" /></Field>
               </div>
               <div class="row2">
                 <Field label="Pays de livraison">
@@ -139,7 +178,7 @@ export default function Checkout() {
                     <For each={COUNTRIES}>{([c, l]) => <option value={c}>{l}</option>}</For>
                   </select>
                 </Field>
-                <Field label="Téléphone (facultatif)" hint="Pour le livreur"><input type="tel" autocomplete="tel" value={phone()} onInput={(e) => setPhone(e.currentTarget.value)} title="Numéro joint au colis pour le livreur" /></Field>
+                <Field label="Téléphone (facultatif)" hint="Pour le livreur" error={err("phone")}><input type="tel" autocomplete="tel" maxLength={20} value={phone()} onInput={(e) => setPhone(e.currentTarget.value.replace(/[^0-9+ .()-]/g, ""))} onBlur={leave("phone")} title="Numéro joint au colis pour le livreur" /></Field>
               </div>
               <Show when={!acc()}>
                 <label class="check" title="Facultatif : retrouvez vos commandes et commandez plus vite">
@@ -158,13 +197,19 @@ export default function Checkout() {
               <legend><span class="step">2</span>Paiement</legend>
               <p class="secure small"><Icon d={I.shield} size={16} />{useStripe() ? "Paiement traité par Stripe (mode test). Votre carte n'arrive jamais sur nos serveurs." : "Votre numéro de carte ne quitte jamais votre navigateur : seuls les 4 derniers chiffres sont transmis."}</p>
               <Show when={useStripe()} fallback={<>
-                <Field label="Numéro de carte" error={err("card")}>
-                  <input inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" value={card()} onInput={(e) => setCard(formatCard(e.currentTarget.value))} title="Numéro à 16 chiffres inscrit sur votre carte" />
+                <Field label="Numéro de carte" error={err("card")} hint={`${brand().name ? `${brand().name} · ` : ""}${digits(card()).length}/${brand().digits} chiffres`}>
+                  <span class="card-input">
+                    <input inputmode="numeric" autocomplete="cc-number" placeholder={brand().digits === 15 ? "3782 822463 10005" : "1234 5678 9012 3456"}
+                      maxLength={brand().digits + brand().groups.length - 1} value={card()}
+                      onInput={(e) => { const v = formatCard(e.currentTarget.value); e.currentTarget.value = v; setCard(v); setCvc(cvc().slice(0, cardBrand(v).cvc)); }}
+                      onBlur={leave("card")} title="Chiffres seulement : 16 (15 pour American Express)" />
+                    <Show when={cardComplete(card())}><span class="card-ok" aria-label="Numéro valide"><Icon d={I.check} size={18} /></span></Show>
+                  </span>
                 </Field>
                 <div class="row3">
-                  <Field label="Expiration" error={err("exp")}><input inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" value={exp()} onInput={(e) => setExp(formatExpiry(e.currentTarget.value))} title="Mois et année d'expiration (MM/AA)" /></Field>
-                  <Field label="Cryptogramme" error={err("cvc")}><input inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxLength={4} value={cvc()} onInput={(e) => setCvc(digits(e.currentTarget.value))} title="3 chiffres au dos de la carte (4 pour American Express) ; jamais transmis" /></Field>
-                  <Field label="Titulaire" error={err("holder")}><input autocomplete="cc-name" value={holder()} onInput={(e) => setHolder(e.currentTarget.value)} title="Nom tel qu'inscrit sur la carte" /></Field>
+                  <Field label="Expiration" error={err("exp")}><input inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" value={exp()} maxLength={5} onInput={(e) => { const v = formatExpiry(e.currentTarget.value); e.currentTarget.value = v; setExp(v); }} onBlur={leave("exp")} title="Mois et année d'expiration (MM/AA)" /></Field>
+                  <Field label="Cryptogramme" error={err("cvc")}><input inputmode="numeric" autocomplete="cc-csc" placeholder={brand().cvc === 4 ? "1234" : "123"} maxLength={brand().cvc} value={cvc()} onInput={(e) => { const v = digits(e.currentTarget.value).slice(0, brand().cvc); e.currentTarget.value = v; setCvc(v); }} onBlur={leave("cvc")} title="3 chiffres au dos de la carte (4 pour American Express) ; jamais transmis" /></Field>
+                  <Field label="Titulaire" error={err("holder")}><input autocomplete="cc-name" maxLength={60} value={holder()} onInput={(e) => setHolder(e.currentTarget.value)} onBlur={leave("holder")} title="Nom tel qu'inscrit sur la carte" /></Field>
                 </div>
                 <p class="muted small demo-note" title="Mode démonstration : aucun débit réel">Démo : 4242 4242 4242 4242 est acceptée ; une carte se terminant par 0000 (ex. 4000 0000 0200 0000) est refusée.</p>
               </>}>
@@ -185,7 +230,8 @@ export default function Checkout() {
             <div class="sum"><span>Sous-total</span><span>{euros(store.total())}</span></div>
             <div class="sum"><span>Livraison</span><span>Offerte</span></div>
             <div class="sum total"><span>Total</span><b>{euros(store.total())}</b></div>
-            <Show when={error()}><p class="alert" role="alert">{error()}</p></Show>
+            <Show when={error()}><ErrorState compact error={error()} onRetry={() => (document.querySelector(".checkout") as HTMLFormElement | null)?.requestSubmit()} /></Show>
+            <Show when={touched() && Object.keys(problems()).length && !error()}><p class="field-err center" role="alert">Corrigez les champs signalés en rouge.</p></Show>
             <button class="btn block" type="submit" disabled={busy()} aria-busy={busy()} title="Valider et payer la commande">
               <Show when={busy()} fallback={`Payer ${euros(store.total())}`}><span class="spinner" /> Paiement en cours…</Show>
             </button>

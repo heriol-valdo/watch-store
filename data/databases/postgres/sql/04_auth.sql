@@ -23,7 +23,7 @@ CREATE TABLE users (
 CREATE TABLE roles (
   role_id     smallint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name        text NOT NULL UNIQUE
-              CHECK (name IN ('admin','catalog_manager','analyst','logistics','service_account')),
+              CHECK (name IN ('admin','catalog_manager','analyst','logistics','courier','service_account')),
   description text NOT NULL
 );
 
@@ -67,7 +67,8 @@ INSERT INTO roles (name, description) VALUES
  ('admin',           'Responsable plateforme : tout lire, tout écrire, gérer les utilisateurs'),
  ('catalog_manager', 'Équipe catalogue : produits et prix, lecture des stocks'),
  ('analyst',         'BI et marketing : lecture seule'),
- ('logistics',       'Logistique : lecture commandes, écriture stocks et entrepôts'),
+ ('logistics',       'Logistique : lecture commandes, écriture stocks et entrepôts, livreurs et tournées'),
+ ('courier',         'Livreur : ses livraisons, validation par le code du client'),
  ('service_account', 'Compte technique entre services');
 
 CREATE INDEX idx_denials_time ON access_denials (occurred_at DESC);

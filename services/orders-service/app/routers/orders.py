@@ -32,9 +32,11 @@ async def list_orders(request: Request, status: str | None = None, limit: int = 
     return await order_service.list_orders(request.app.state.pool, status, limit, from_, customer_id, cursor)
 
 
-@router.get("/v1/orders/{order_id}", dependencies=[require_role("admin", "analyst", "logistics", "service_account")])
-async def get_order(request: Request, order_id: UUID):
-    return await order_service.get_order(request.app.state.pool, order_id)
+@router.get("/v1/orders/{order_id}")
+async def get_order(request: Request, order_id: UUID,
+                    p: Principal = require_role("admin", "analyst", "logistics", "service_account")):
+    # Le code de livraison n'est renvoyé qu'à la boutique (compte technique), qui le montre au client
+    return await order_service.get_order(request.app.state.pool, order_id, with_code="service_account" in p.roles)
 
 
 @router.patch("/v1/orders/{order_id}/status")

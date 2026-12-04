@@ -228,6 +228,19 @@ toutes les 3 s) et affiche un toast 8 s. Le réglage du son est mémorisé dans 
 - Catalogue : repère « BAS » à 5 pièces ou moins (affichage seulement).
 - Modification d'un produit : verrou optimiste `expectedVersion` (erreur `VERSION_CONFLICT`).
 
+### Livraisons, tournée du livreur et erreurs
+
+- **Livraisons** (`pages/Deliveries.tsx`, `/livraisons` ; admin et logistics, analyst en lecture) : commandes à confier
+  (et livraisons en échec à réattribuer), choix du livreur, livraisons en cours, livreurs (création du compte et du
+  profil, activation), dernières livraisons validées. L'onglet Commandes ne propose plus « expédiée » ni « livrée ».
+- **Mes livraisons** (`pages/Courier.tsx`, `/mes-livraisons` ; rôle `courier`, page d'accueil du livreur) : tournée
+  sur téléphone, itinéraire, appel du client, **validation avec le code du client** (essais restants affichés,
+  verrouillage au 5e), signalement d'un échec avec motif. Un livreur ne charge ni alertes ni compteurs.
+- **Erreurs** : `need()` (`api/client.ts`) transforme toute réponse en échec en `ApiProblem` lisible (message du
+  service, sinon par statut HTTP) ; `components/ErrorState.tsx` (bloc avec Réessayer, ou bandeau) ; un onglet qui
+  plante affiche un écran de secours relançable (ErrorBoundary du Shell) ; une adresse inconnue affiche « Écran
+  introuvable » ; la connexion distingue serveur injoignable, service indisponible et identifiants invalides.
+
 ## 5. Flux de données et interactions
 
 ```mermaid

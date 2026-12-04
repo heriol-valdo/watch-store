@@ -12,7 +12,7 @@
  */
 import { createResource, createRoot, onCleanup } from "solid-js";
 import { dashboardApi, inventoryApi, ordersApi } from "../api/client";
-import { hasRole } from "./auth";
+import { courierOnly, hasRole } from "./auth";
 
 const midnight = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 
@@ -28,7 +28,7 @@ const NONE = { n: 0, more: false };
 
 function create() {
   const ops = hasRole("admin", "analyst", "logistics");
-  const [counts, { refetch }] = createResource(async () => {
+  const [counts, { refetch }] = createResource(() => !courierOnly(), async () => {   // un livreur n'a pas ces compteurs
     const [alerts, low, fill, health, failed, pending] = await Promise.all([
       dashboardApi.GET("/dashboard/alerts").then((r) => (r.data ?? []) as unknown as { severity: string; detected_at: string }[]),
       inventoryApi.GET("/inventory/low-stock").then((r) => r.data ?? []),

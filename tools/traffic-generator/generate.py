@@ -111,6 +111,18 @@ def customer_pool(client: httpx.Client, headers: dict) -> list[str]:
     return ids
 
 
+STREETS = ["rue de la République", "avenue Jean Jaurès", "boulevard Voltaire", "rue Victor Hugo", "place du Marché",
+           "rue des Écoles", "avenue de la Gare", "rue Pasteur", "allée des Tilleuls", "quai de la Seine"]
+CITIES = [("75011", "Paris"), ("69003", "Lyon"), ("13006", "Marseille"), ("33000", "Bordeaux"), ("59000", "Lille"),
+          ("31000", "Toulouse"), ("44000", "Nantes"), ("67000", "Strasbourg"), ("92100", "Boulogne-Billancourt")]
+
+
+def shipping() -> dict:
+    """Adresse de livraison fictive (les livreurs de la console en ont besoin)."""
+    postal_code, city = random.choice(CITIES)
+    return {"address": f"{random.randint(1, 120)} {random.choice(STREETS)}", "postal_code": postal_code, "city": city}
+
+
 def payment(declined: bool) -> dict:
     if declined:
         return {"method": "card", "card_last4": "0000"}
@@ -149,7 +161,8 @@ def main() -> None:
                 buyer = random.choice(regulars) if regulars and random.random() < 0.4 else random.choice(pool)
                 try:
                     r = post(client, f"{GATEWAY}/v1/orders", headers={**headers, "Idempotency-Key": f"gen-{session}"},
-                                json={"customer_id": buyer, "lines": lines, "payment": payment(a.declined)})
+                                json={"customer_id": buyer, "lines": lines, "shipping": shipping(),
+                                      "payment": payment(a.declined)})
                 except httpx.HTTPError as exc:   # une commande perdue ne doit pas arrêter la démo
                     print("erreur", type(exc).__name__, flush=True)
                 else:

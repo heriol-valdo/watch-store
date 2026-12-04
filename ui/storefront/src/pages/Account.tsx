@@ -8,6 +8,7 @@
  */
 import { A, useNavigate, useSearchParams } from "@solidjs/router";
 import { createResource, createSignal, For, Show } from "solid-js";
+import { ErrorState } from "../components/ErrorState";
 import { api, ApiError } from "../api";
 import { date, euros, ORDER_STATUS } from "../format";
 import { store } from "../store";
@@ -18,7 +19,7 @@ export default function Account() {
 }
 
 function Dashboard(props: { name: string }) {
-  const [orders] = createResource(() => api.myOrders());
+  const [orders, { refetch }] = createResource(() => api.myOrders());
   return (
     <section class="section narrow">
       <div class="section-head">
@@ -27,6 +28,7 @@ function Dashboard(props: { name: string }) {
       </div>
       <h2 class="section-title">Mes commandes</h2>
       <Show when={!orders.loading} fallback={<div class="sk line tall" />}>
+       <Show when={!orders.error} fallback={<ErrorState error={orders.error} title="Vos commandes ne s'affichent pas" onRetry={refetch} />}>
         <ul class="orders-list">
           <For each={orders()?.items} fallback={<li class="muted">Aucune commande pour l'instant. <A href="/montres">Découvrir nos montres</A></li>}>{(o) =>
             <li>
@@ -36,6 +38,7 @@ function Dashboard(props: { name: string }) {
               <A href={`/suivi?ref=${encodeURIComponent(o.order_ref)}&email=${encodeURIComponent(store.account()?.email ?? "")}`} class="link" title="Voir le détail et le suivi">Suivre</A>
             </li>}</For>
         </ul>
+       </Show>
       </Show>
     </section>
   );

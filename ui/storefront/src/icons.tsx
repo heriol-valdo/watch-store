@@ -25,6 +25,9 @@ export const I = {
   spark: "M12 3v4M12 17v4M3 12h4M17 12h4M6.5 6.5l2.5 2.5M15 15l2.5 2.5M6.5 17.5 9 15M15 9l2.5-2.5",
   expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  alert: "M12 3 2 20h20zM12 10v4M12 17v.01",
+  check: "M5 12.5l4.5 4.5L19 7",
+  card: "M3 6h18v12H3zM3 10h18M7 15h4",
 };
 
 export const Logo = () => (

@@ -326,15 +326,16 @@ def _sequence(*responses):
 
 # ---- Machine à états des changements manuels ------------------------------------------------------------------
 
-@pytest.mark.parametrize("src,dst", [("paid", "preparing"), ("preparing", "shipped"), ("shipped", "delivered"),
-                                     ("paid", "cancelled"), ("preparing", "cancelled")])
+@pytest.mark.parametrize("src,dst", [("paid", "preparing"), ("paid", "cancelled"), ("preparing", "cancelled")])
 def test_transitions_autorisees(src, dst):
     repository.check_transition(src, dst)
 
 
 @pytest.mark.parametrize("src,dst", [("pending", "preparing"), ("pending", "cancelled"), ("paid", "shipped"),
                                      ("shipped", "cancelled"), ("delivered", "shipped"), ("cancelled", "preparing"),
-                                     ("payment_failed", "preparing"), ("preparing", "preparing")])
+                                     ("payment_failed", "preparing"), ("preparing", "preparing"),
+                                     # expédition et livraison passent par un livreur, jamais à la main
+                                     ("preparing", "shipped"), ("shipped", "delivered")])
 def test_transitions_interdites(src, dst):
     with pytest.raises(ApiError) as e:
         repository.check_transition(src, dst)

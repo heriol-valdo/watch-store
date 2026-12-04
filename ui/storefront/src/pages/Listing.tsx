@@ -7,6 +7,7 @@
  */
 import { useParams, useSearchParams } from "@solidjs/router";
 import { createResource, For, Show } from "solid-js";
+import { ErrorState } from "../components/ErrorState";
 import { api } from "../api";
 import { CATEGORIES } from "../format";
 import { CardSkeletons, ProductCard } from "../ProductCard";
@@ -17,7 +18,7 @@ export default function Listing() {
   const params = useParams();
   const [query, setQuery] = useSearchParams();
   const cat = () => CATEGORIES.find((c) => c.id === params.category);
-  const [list] = createResource(() => ({ category: cat()?.api, search: (query.q as string) || undefined, sort: (query.tri as string) || "nouveautes" }), api.products);
+  const [list, { refetch }] = createResource(() => ({ category: cat()?.api, search: (query.q as string) || undefined, sort: (query.tri as string) || "nouveautes" }), api.products);
   return (
     <section class="section">
       <nav class="crumbs" aria-label="Fil d'Ariane"><a href="/">Accueil</a> / <span>{cat()?.label ?? "Toutes les montres"}</span></nav>
@@ -40,7 +41,7 @@ export default function Listing() {
       <p class="count muted" aria-live="polite">{list.loading ? "Chargement…" : `${list()?.items.length ?? 0} montre${(list()?.items.length ?? 0) > 1 ? "s" : ""}`}</p>
       <div class="grid">
         <Show when={!list.loading} fallback={<CardSkeletons n={8} />}>
-          <Show when={!list.error} fallback={<p class="muted">Le catalogue est momentanément indisponible. Réessayez dans un instant.</p>}>
+          <Show when={!list.error} fallback={<ErrorState error={list.error} title="Le catalogue ne répond pas" onRetry={refetch} />}>
             <For each={list()?.items} fallback={<p class="muted">Aucune montre ne correspond à votre recherche.</p>}>{(p) => <ProductCard p={p} />}</For>
           </Show>
         </Show>
