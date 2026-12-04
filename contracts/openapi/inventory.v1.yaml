@@ -67,6 +67,25 @@ paths:
         '409': { description: Conflit de version ou on_hand inférieur au réservé }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /inventory/{product_id}/receipts:
+    post:
+      summary: Réceptionner des unités et les ajouter au stock d'un entrepôt
+      description: "Rôles : admin, logistics. L'ajout est atomique et écrit un mouvement de réception."
+      parameters: [ { $ref: '#/components/parameters/ProductId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StockReceiptRequest' }
+      responses:
+        '201':
+          description: Réception enregistrée et stock augmenté
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockReceipt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Entrepôt inconnu }
   /inventory/low-stock:
     get:
       summary: Produits sous leur seuil de réapprovisionnement (onglet Vue d'ensemble)
@@ -156,6 +175,22 @@ components:
         available: { type: integer }
         reorder_threshold: { type: integer }
         version: { type: integer }
+    StockReceipt:
+      type: object
+      required: [product_id, warehouse_id, quantity_received, on_hand, available, version]
+      properties:
+        product_id: { type: string }
+        warehouse_id: { type: string }
+        quantity_received: { type: integer, minimum: 1 }
+        on_hand: { type: integer, minimum: 0 }
+        available: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 1 }
+    StockReceiptRequest:
+      type: object
+      required: [warehouse_id, quantity]
+      properties:
+        warehouse_id: { type: string, pattern: '^WH-[A-Z]{3}$', example: WH-REI }
+        quantity: { type: integer, minimum: 1, maximum: 100000 }
     ReservationState:
       type: object
       required: [reservation_id, status]

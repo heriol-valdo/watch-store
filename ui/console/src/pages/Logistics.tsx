@@ -4,13 +4,18 @@
  */
 import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { A } from "@solidjs/router";
-import { apiError, dashboardApi, ordersApi } from "../api/client";
+import { apiError, dashboardApi, inventoryApi, ordersApi, gql } from "../api/client";
 import { Empty, pending, SkeletonCards, Hint } from "../components/Loader";
 import { hasRole } from "../lib/auth";
 import { ago, euros, ORDER_STATUS, pct } from "../lib/format";
 
 type Fill = { warehouse_id: string; units: number; capacity: number; fill_pct: number; status: string; window_start: string };
 type Order = { order_id: string; order_ref: string; customer_name: string; status: string; total_cents: number; created_at: string };
+type Product = { productId: string; name: string; brand: string; totalAvailable: number };
+type Warehouse = { warehouse_id: string; name: string; city: string; capacity_units: number; units_on_hand: number; fill_pct: number };
+type StockLevel = { warehouse_id: string; on_hand: number; reserved: number; available: number };
+
+const PRODUCTS = `query { products(filter: { status: ACTIVE }, first: 100) { edges { node { productId name brand totalAvailable } } } }`;
 
 const STAGES = [
   { status: "paid", title: "À préparer", detail: "Paiement confirmé · démarrer la préparation", next: "preparing", action: "Démarrer la préparation" },
@@ -27,6 +32,18 @@ export default function Logistics() {
   const [paid, { refetch: refetchPaid }] = createResource(() => orderList("paid"));
   const [preparing, { refetch: refetchPreparing }] = createResource(() => orderList("preparing"));
   const [shipped, { refetch: refetchShipped }] = createResource(() => orderList("shipped"));
+  const [products] = createResource(async () =>
+    (await gql<{ products: { edges: { node: Product }[] } }>(PRODUCTS)).products.edges.map((edge) => edge.node));
+  const [warehouses, { refetch: refetchWarehouses }] = createResource(async () =>
+    ((await inventoryApi.GET("/warehouses")).data ?? []) as unknown as Warehouse[]);
+  const [productId, setProductId] = createSignal("");
+  const [warehouseId, setWarehouseId] = createSignal("");
+  const [quantity, setQuantity] = createSignal(1);
+  const [receiving, setReceiving] = createSignal(false);
+  const [stock, { refetch: refetchStock }] = createResource(() => productId() || null, async (id) => {
+    if (!id) return [];
+    return ((await inventoryApi.GET("/inventory/{product_id}", { params: { path: { product_id: id as never } } })).data ?? []) as unknown as StockLevel[];
+  });
   const [message, setMessage] = createSignal<{ ok: boolean; text: string } | null>(null);
   const canChange = hasRole("admin", "logistics");
   const stages = [paid, preparing, shipped];
@@ -40,6 +57,43 @@ export default function Logistics() {
     refetchPaid(); refetchPreparing(); refetchShipped();
     setTimeout(() => setMessage(null), 5000);
   }
+
+  async function receive(e: SubmitEvent) {
+    e.preventDefault();
+    const selectedProduct = productId();
+    const selectedWarehouse = warehouseId();
+    const received = quantity();
+    if (!selectedProduct || !selectedWarehouse || !Number.isInteger(received) || received < 1) return;
+    setReceiving(true);
+    try {
+      const result = await inventoryApi.POST("/inventory/{product_id}/receipts", {
+        params: { path: { product_id: selectedProduct as never } },
+        body: { warehouse_id: selectedWarehouse, quantity: received },
+      });
+      if (result.error) setMessage({ ok: false, text: `Réception non enregistrée : ${apiError(result.error)}` });
+      else {
+        const receipt = result.data as unknown as { on_hand: number };
+        const product = products()?.find((item) => item.productId === selectedProduct);
+        const warehouse = warehouses()?.find((item) => item.warehouse_id === selectedWarehouse);
+        setMessage({ ok: true, text: `${received} unité${received > 1 ? "s" : ""} ajoutée${received > 1 ? "s" : ""} pour ${product?.name ?? selectedProduct} à ${warehouse?.name ?? selectedWarehouse}. Nouveau stock dans cet entrepôt : ${receipt.on_hand}.` });
+        setQuantity(1);
+        refetchStock();
+        refetchFill();
+        refetchWarehouses();
+      }
+    } catch (error) {
+      setMessage({ ok: false, text: `Réception non enregistrée : ${error instanceof Error ? error.message : "erreur inattendue"}` });
+    } finally {
+      setReceiving(false);
+      setTimeout(() => setMessage(null), 7000);
+    }
+  }
+
+  const selectedStock = () => stock()?.find((level) => level.warehouse_id === warehouseId());
+  const selectedWarehouse = () => warehouses()?.find((warehouse) => warehouse.warehouse_id === warehouseId());
+  const projectedFill = () => selectedWarehouse() && quantity() > 0
+    ? 100 * (selectedWarehouse()!.units_on_hand + quantity()) / selectedWarehouse()!.capacity_units
+    : null;
 
   onMount(() => {
     const timer = setInterval(() => { refetchFill(); refetchPaid(); refetchPreparing(); refetchShipped(); }, 10_000);
@@ -91,6 +145,47 @@ export default function Logistics() {
           </article>;
         }}</For>
       </div>
+
+      <Show when={canChange}>
+        <article class="card replenish-card">
+          <header class="pagehead"><div>
+            <h3>Réapprovisionner le stock <Hint text="Enregistre une réception de marchandises dans le produit et l'entrepôt choisis. Le stock est ajouté atomiquement et le mouvement est historisé." below /></h3>
+            <p>Saisis les unités réellement reçues. Cette opération les ajoute au stock actuel sans le remplacer.</p>
+          </div></header>
+          <form class="replenish-form" onSubmit={receive}>
+            <label>Produit
+              <select value={productId()} onChange={(event) => setProductId(event.currentTarget.value)} required disabled={products.loading || !(products()?.length)}>
+                <option value="">{products.loading ? "Chargement des produits…" : "Choisir un produit"}</option>
+                <For each={products() ?? []}>{(product) =>
+                  <option value={product.productId}>{product.name} · {product.brand} · stock total {product.totalAvailable}</option>
+                }</For>
+              </select>
+            </label>
+            <label>Entrepôt de réception
+              <select value={warehouseId()} onChange={(event) => setWarehouseId(event.currentTarget.value)} required disabled={warehouses.loading || !(warehouses()?.length)}>
+                <option value="">{warehouses.loading ? "Chargement des entrepôts…" : "Choisir un entrepôt"}</option>
+                <For each={warehouses() ?? []}>{(warehouse) =>
+                  <option value={warehouse.warehouse_id}>{warehouse.name} · {warehouse.city}</option>
+                }</For>
+              </select>
+            </label>
+            <label>Quantité reçue
+              <input type="number" min="1" max="100000" step="1" value={quantity()} onInput={(event) => setQuantity(Number(event.currentTarget.value))} required />
+            </label>
+            <button type="submit" disabled={receiving() || !productId() || !warehouseId() || !Number.isInteger(quantity()) || quantity() < 1}>
+              {receiving() ? "Enregistrement…" : "Enregistrer la réception"}
+            </button>
+          </form>
+          <Show when={productId() && warehouseId()}>
+            <div class="replenish-summary" aria-live="polite">
+              <span>Stock actuel dans cet entrepôt : <b>{selectedStock()?.on_hand ?? 0}</b> en stock · <b>{selectedStock()?.available ?? 0}</b> disponibles</span>
+              <Show when={projectedFill() !== null && selectedWarehouse()}>
+                <span>Remplissage estimé après réception : <b>{pct(projectedFill()!)}</b> ({selectedWarehouse()!.units_on_hand + quantity()} / {selectedWarehouse()!.capacity_units} unités)</span>
+              </Show>
+            </div>
+          </Show>
+        </article>
+      </Show>
 
       <div class="warehouse-section">
         <header class="pagehead"><div><h3>Capacité des entrepôts <Hint text="Ces jauges mesurent le remplissage du stock par entrepôt. Elles ne représentent pas les commandes en préparation." below /></h3>
