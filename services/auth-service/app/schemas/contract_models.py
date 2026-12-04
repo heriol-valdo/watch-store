@@ -13,6 +13,7 @@ class Role(StrEnum):
     catalog_manager = 'catalog_manager'
     analyst = 'analyst'
     logistics = 'logistics'
+    courier = 'courier'
     service_account = 'service_account'
 
 

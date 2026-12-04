@@ -1,21 +1,22 @@
 /*
  * Composant racine de la boutique : routeur (@solidjs/router), mise en page commune et panier latéral.
  * Routes : / (Home, chargée d'emblée), /montres/:category? (Listing), /montre/:id (Product), /commande (Checkout),
- *   /confirmation/:ref (Confirmation), /compte (Account), /suivi (Track), /assistant (AssistantPage) ; les autres pages sont chargées à la demande
+ *   /confirmation/:ref (Confirmation), /compte (Account), /suivi (Track), /assistant (AssistantPage), sinon page 404 (NotFound) ; les autres pages sont chargées à la demande
  *   (lazy) ; toute autre adresse renvoie vers /.
  * Layout : bandeau, navigation par catégorie (format.ts CATEGORIES), recherche (-> /montres?q=...), accès compte,
  *   bouton panier avec compteur, pied de page, notification (store.toast), bulle de l'assistante (Assistant.tsx).
  * CartDrawer : lignes du panier (store.ts), quantité de 1 à 10, sous-total, accès au paiement (/commande).
  * Lit store.ts (panier, compte, tiroir) ; aucun appel réseau direct ici (les pages appellent api.ts).
  */
-import { A, Navigate, Route, Router, useLocation, useNavigate, type RouteSectionProps } from "@solidjs/router";
-import { createEffect, createSignal, For, lazy, Show } from "solid-js";
+import { A, Route, Router, useLocation, useNavigate, type RouteSectionProps } from "@solidjs/router";
+import { createEffect, createSignal, ErrorBoundary, For, lazy, Show } from "solid-js";
 import { CATEGORIES, euros } from "./format";
 import { store } from "./store";
 import { I, Icon, Logo } from "./icons";
 import { WatchVisual } from "./WatchArt";
 import Home from "./pages/Home";
 import { AssistantBubble } from "./Assistant";
+import { AppCrash } from "./components/ErrorState";
 
 const Listing = lazy(() => import("./pages/Listing"));
 const ProductPage = lazy(() => import("./pages/Product"));
@@ -24,6 +25,7 @@ const Confirmation = lazy(() => import("./pages/Confirmation"));
 const Account = lazy(() => import("./pages/Account"));
 const Track = lazy(() => import("./pages/Track"));
 const AssistantPage = lazy(() => import("./pages/AssistantPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 function CartDrawer() {
   const navigate = useNavigate();
@@ -100,7 +102,7 @@ function Layout(props: RouteSectionProps) {
           </form>
         </Show>
       </header>
-      <main>{props.children}</main>
+      <main><ErrorBoundary fallback={(err, reset) => <AppCrash error={err} reset={reset} />}>{props.children}</ErrorBoundary></main>
       <footer class="site-foot">
         <div class="foot-grid">
           <div><A href="/" class="logo"><Logo /><span>WatchStore</span></A><p class="muted">Horloger en ligne. Des montres choisies pour durer.</p></div>
@@ -128,7 +130,7 @@ export function App() {
       <Route path="/compte" component={Account} />
       <Route path="/suivi" component={Track} />
       <Route path="/assistant" component={AssistantPage} />
-      <Route path="*" component={() => <Navigate href="/" />} />
+      <Route path="*" component={NotFound} />
     </Router>
   );
 }

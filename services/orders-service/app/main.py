@@ -24,7 +24,7 @@ from watchstore_common.periodic import start_periodic, stop_periodic
 from .clients.service_clients import build_clients
 from .core.config import Settings
 from .core.database import create_pool
-from .routers import customers, orders
+from .routers import customers, deliveries, orders
 from .services.saga import OrderSaga
 
 logger = logging.getLogger("orders")
@@ -46,4 +46,5 @@ async def lifespan(_):
 
 app.router.lifespan_context = lifespan
 app.include_router(orders.router)
+app.include_router(deliveries.router)
 app.include_router(customers.router)

@@ -286,6 +286,25 @@ legend { padding:0 10px; font: 600 13px var(--sans); letter-spacing:1.5px; text-
 @media (max-width: 960px) { .assistant-page { grid-template-columns: 1fr; gap:20px; } .assistant-side { position:static; } .assistant-feats { display:none; }
   .assistant-main { height: calc(100vh - 150px); } .assistant-main .msg-body { max-width:88%; } .assistant-main .chat-log { padding:18px 14px 8px; } .assistant-main .chat-input { margin:8px 12px 0; } }
 
+/* Erreurs (components/ErrorState.tsx, pages/NotFound.tsx) et livraison (pages/Track.tsx) */
+.error-state { display:flex; gap:16px; align-items:flex-start; padding:22px 24px; border:1px solid #f3c4be; background:#fdf6f5; border-radius:12px; }
+.error-state h3 { font: 600 16px var(--sans); color: var(--ink); margin:0 0 4px; } .error-state p { margin:0 0 10px; color: var(--text); }
+.error-state.compact { padding:12px 14px; gap:10px; align-items:center; } .error-state.compact p { margin:0; color: var(--bad); font-size:14px; }
+.error-state.compact > div { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
+.error-icon { flex:none; display:inline-flex; color: var(--bad); } .error-icon.big { width:64px; height:64px; border-radius:50%; background:#fdecea; align-items:center; justify-content:center; }
+.small-btn { min-height:36px; padding:0 16px; font-size:12px; }
+.center-col { display:flex; flex-direction:column; align-items:center; text-align:center; gap:14px; padding-top:70px; padding-bottom:70px; }
+.row-btns { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+.delivery-box { display:flex; flex-direction:column; gap:12px; margin:18px 0; }
+.delivery-box p { display:flex; gap:10px; align-items:flex-start; margin:0; } .delivery-box svg { flex:none; margin-top:2px; }
+.delivery-code { display:flex; flex-direction:column; align-items:center; gap:6px; padding:18px; border:1px dashed var(--accent); background: var(--accent-soft); border-radius:12px; text-align:center; }
+.delivery-code > span { font: 600 12px var(--sans); letter-spacing:1.5px; text-transform:uppercase; color: var(--accent); }
+.delivery-code strong { font: 600 40px/1 var(--sans); letter-spacing:12px; padding-left:12px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ok { color: var(--accent); } .warn-text { color: var(--warn); }
+.card-input { position:relative; display:block; } .card-input input { width:100%; padding-right:40px; font-variant-numeric: tabular-nums; letter-spacing:.5px; }
+.card-ok { position:absolute; right:12px; top:50%; transform: translateY(-50%); color: var(--accent); display:inline-flex; }
+.field.invalid input:focus, .field.invalid select:focus { outline-color: var(--bad); }
+
 /* Chargement : blocs qui pulsent */
 .sk { background: #efede8; animation: pulse 1.6s ease-in-out infinite; }
 .sk.line { display:block; height:14px; border-radius:7px; margin:6px 0; } .sk.line.tall { height:40px; }

@@ -7,6 +7,7 @@
  * Sortie : liveAlerts() = { alerts (50 max, dédoublonnées sur alert_id), latest (toast 8 s), dismiss, muted, toggleMute, stop }.
  * Réglage du son gardé dans localStorage (clé watchstore.sound). Singleton créé par createRoot ; resetAlerts() à la déconnexion.
  */
+import { courierOnly } from "./auth";
 import { createRoot, createSignal } from "solid-js";
 import { dashboardApi } from "../api/client";
 import { subscribeAlerts, type LiveAlert } from "./sse";
@@ -44,6 +45,8 @@ function create() {
   const [muted, setMuted] = createSignal(readMuted());
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  // Un livreur n'a pas accès aux alertes : ni historique ni flux en direct (sinon 403 à répétition)
+  if (courierOnly()) return { alerts, latest, dismiss: () => setLatest(null), muted, toggleMute: () => {}, stop: () => {} };
   // Historique : les 50 dernières (sans son), puis le direct par-dessus
   void dashboardApi.GET("/dashboard/alerts").then((r) => {
     const recent = (r.data ?? []) as unknown as LiveAlert[];

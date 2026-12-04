@@ -151,6 +151,15 @@ Mécanismes :
 - **Données de carte** : shop ne reçoit jamais le numéro ; seulement `card_last4` + `card_fingerprint` (simulation) ou
   `stripe_payment_method` (`pm_...`), transmis tels quels à Orders puis à Payments.
 
+### Adresse, carte et livraison
+
+- **Adresse de livraison** obligatoire au paiement (`shipping`: adresse, code postal, ville), transmise à Orders.
+- **Anti-fraude par carte** (`services/card_guard.py`, table `shop.card_failures`) : une carte refusée 3 fois en
+  30 minutes est bloquée 30 minutes (403 `CARD_BLOCKED`), même si l'e-mail change. La carte est reconnue par son
+  empreinte SHA-256 calculée dans le navigateur ; le numéro n'arrive jamais ici. Complète le blocage par client (Spark).
+- **Suivi** (`GET /api/orders/lookup`) : adresse et livraison (livreur, statut) et, tant qu'elle est en cours, le
+  **code à 4 chiffres à donner au livreur** (seule preuve de remise acceptée par Orders).
+
 ## 5. Flux de données et interactions
 
 ```mermaid

@@ -45,7 +45,7 @@ services:
       watchstore.language: python
       # Gateway : la route publique et la vérification du jeton (ForwardAuth vers Auth)
       traefik.enable: "true"
-      traefik.http.routers.orders.rule: "PathPrefix(`/v1/orders`) || PathPrefix(`/v1/order-lines`) || PathPrefix(`/v1/customers`)"
+      traefik.http.routers.orders.rule: "PathPrefix(`/v1/orders`) || PathPrefix(`/v1/order-lines`) || PathPrefix(`/v1/customers`) || PathPrefix(`/v1/couriers`) || PathPrefix(`/v1/deliveries`)"
       traefik.http.routers.orders.middlewares: api-chain@file
       traefik.http.services.orders.loadbalancer.server.port: "8000"
       # Prometheus découvre le service grâce à ces labels

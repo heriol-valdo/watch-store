@@ -2,7 +2,8 @@
  * Onglet « Commandes » (route /commandes ; admin, analyst, logistics) : liste, filtres et changement de statut.
  * Lecture : GET /v1/orders (limit 100, status selon le filtre, from = minuit il y a 0, 7 ou 30 jours selon la période).
  * Écriture (admin, logistics) : PATCH /v1/orders/{order_id}/status {to_status, reason} ; transitions proposées (NEXT) :
- * paid -> preparing | cancelled, preparing -> shipped | cancelled, shipped -> delivered ; motif obligatoire pour annuler.
+ * paid -> preparing | cancelled, preparing -> cancelled ; motif obligatoire pour annuler. Expédition : onglet Livraisons
+ * (commande confiée à un livreur) ; livraison : validée par le livreur seul, avec le code du client.
  * Les statuts pending, paid et payment_failed sont posés par la Saga du service Orders, pas par cet écran.
  * Recherche, tri et pagination côté navigateur (DataTable) ; erreurs de l'API affichées via apiError().
  * Export CSV des lignes filtrées (bouton « Exporter », fichier commandes-AAAA-MM-JJ.csv) ; aides « i » (Hint, help).
@@ -21,8 +22,8 @@ const TONE: Record<string, "ok" | "warn" | "bad" | "info" | "muted"> = {
 // Transitions manuelles autorisées par l'API (PATCH /v1/orders/{id}/status) : le reste est fait par la Saga
 const NEXT: Record<string, { to: string; label: string; icon: string; danger?: boolean }[]> = {
   paid: [{ to: "preparing", label: "Passer en préparation", icon: ICON.box }, { to: "cancelled", label: "Annuler la commande", icon: ICON.cancel, danger: true }],
-  preparing: [{ to: "shipped", label: "Marquer expédiée", icon: ICON.truck }, { to: "cancelled", label: "Annuler la commande", icon: ICON.cancel, danger: true }],
-  shipped: [{ to: "delivered", label: "Marquer livrée", icon: ICON.done }],
+  // Expédier = confier à un livreur (onglet Livraisons) ; « livrée » n'est posée que par le livreur (code du client)
+  preparing: [{ to: "cancelled", label: "Annuler la commande", icon: ICON.cancel, danger: true }],
 };
 const since = (days: number) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - days); return d.toISOString(); };
 

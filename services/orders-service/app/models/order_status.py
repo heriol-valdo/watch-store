@@ -11,10 +11,11 @@ from watchstore_common.errors import ApiError
 # Machine à états des changements manuels (PATCH /v1/orders/{id}/status).
 # pending, paid, payment_failed sont posés par la Saga ou la réconciliation, jamais à la main.
 # Annulation manuelle : seulement avant l'expédition ; le remboursement reste à faire (refund_required).
+# shipped et delivered ne sont JAMAIS manuels : shipped quand la logistique confie la commande à un livreur,
+# delivered quand le livreur valide avec le code du client (services/delivery_service.py).
 MANUAL_TRANSITIONS: dict[str, frozenset[str]] = {
     "paid": frozenset({"preparing", "cancelled"}),
-    "preparing": frozenset({"shipped", "cancelled"}),
-    "shipped": frozenset({"delivered"}),
+    "preparing": frozenset({"cancelled"}),
 }
 
 
@@ -22,5 +23,7 @@ def check_transition(from_status: str, to_status: str) -> None:
     """Règle pure, testée unitairement : 409 INVALID_STATUS_TRANSITION si le passage est interdit."""
     if to_status not in MANUAL_TRANSITIONS.get(from_status, frozenset()):
         allowed = sorted(MANUAL_TRANSITIONS.get(from_status, frozenset()))
+        hint = {"shipped": " ; pour expédier, confiez la commande à un livreur (onglet Livraisons)",
+                "delivered": " ; seul le livreur valide la livraison, avec le code du client"}.get(to_status, "")
         raise ApiError(409, "INVALID_STATUS_TRANSITION",
-                       f"Transition {from_status} -> {to_status} interdite (autorisées : {', '.join(allowed) or 'aucune'})")
+                       f"Transition {from_status} -> {to_status} interdite (autorisées : {', '.join(allowed) or 'aucune'}){hint}")

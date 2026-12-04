@@ -31,4 +31,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions (expires_at);
 
+-- Paiements refusés par carte (empreinte SHA-256 calculée par le navigateur, jamais le numéro) : 3 refus en 30 min
+-- bloquent la carte 30 min, même si l'e-mail change (services/shop-service/app/services/card_guard.py).
+CREATE TABLE IF NOT EXISTS card_failures (
+  fingerprint  char(64) NOT NULL,
+  failed_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_card_failures ON card_failures (fingerprint, failed_at DESC);
+
 RESET ROLE;

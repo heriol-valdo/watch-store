@@ -19,6 +19,12 @@ class OrderStatus(StrEnum):
     cancelled = 'cancelled'
 
 
+class Shipping(BaseModel):
+    address: Annotated[str, Field(max_length=200, min_length=3)]
+    postal_code: Annotated[str, Field(max_length=12, min_length=2)]
+    city: Annotated[str, Field(max_length=80, min_length=1)]
+
+
 class Line(BaseModel):
     product_id: Annotated[str, Field(pattern='^WS-[0-9]{6}$')]
     quantity: Annotated[int, Field(ge=1, le=10)]
@@ -51,6 +57,12 @@ class Payment(BaseModel):
 
 class CreateOrderRequest(BaseModel):
     customer_id: UUID
+    shipping: Annotated[
+        Shipping | None,
+        Field(
+            description='Adresse de livraison (boutique) ; le pays est celui du client'
+        ),
+    ] = None
     lines: Annotated[list[Line], Field(max_length=20, min_length=1)]
     payment: Payment
 
@@ -104,11 +116,47 @@ class OrderSummary(BaseModel):
     created_at: AwareDatetime
 
 
-class Order(OrderSummary):
-    lines: list[OrderLine] | None = None
-    history: list[StatusChange] | None = None
-    reservation_id: UUID | None = None
-    payment_id: UUID | None = None
+class DeliveryStatus(StrEnum):
+    assigned = 'assigned'
+    delivered = 'delivered'
+    failed = 'failed'
+    locked = 'locked'
+
+
+class Courier(BaseModel):
+    courier_id: UUID
+    name: str
+    phone: str | None = None
+    zone: str | None = None
+    active: bool
+    open_deliveries: Annotated[int | None, Field(description='Livraisons en cours')] = (
+        None
+    )
+    delivered_today: int | None = None
+
+
+class Delivery(BaseModel):
+    delivery_id: UUID
+    order_id: UUID
+    order_ref: str
+    courier_id: UUID
+    courier_name: str | None = None
+    status: DeliveryStatus
+    attempts: int | None = None
+    assigned_at: AwareDatetime
+    closed_at: AwareDatetime | None = None
+    recipient_name: str | None = None
+    note: str | None = None
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    ship_address: str | None = None
+    ship_postal_code: str | None = None
+    ship_city: str | None = None
+    country_code: str | None = None
+    items: Annotated[int | None, Field(description="Nombre d'articles")] = None
+    code: Annotated[
+        str | None, Field(description='Seulement pour la boutique (compte technique)')
+    ] = None
 
 
 class Error(BaseModel):
@@ -120,3 +168,19 @@ class Error(BaseModel):
             description="Identifiant OpenTelemetry pour retrouver l'appel dans Jaeger"
         ),
     ]
+
+
+class Order(OrderSummary):
+    lines: list[OrderLine] | None = None
+    history: list[StatusChange] | None = None
+    reservation_id: UUID | None = None
+    payment_id: UUID | None = None
+    ship_address: str | None = None
+    ship_postal_code: str | None = None
+    ship_city: str | None = None
+    delivery: Annotated[
+        Delivery | None,
+        Field(
+            description='Dernière livraison de la commande ; code renseigné seulement pour un compte technique (boutique)'
+        ),
+    ] = None

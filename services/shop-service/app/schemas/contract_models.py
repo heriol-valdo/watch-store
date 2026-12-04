@@ -147,6 +147,12 @@ class CardPayment(BaseModel):
     ] = None
 
 
+class Shipping(BaseModel):
+    address: Annotated[str, Field(max_length=200, min_length=3)]
+    postal_code: Annotated[str, Field(pattern='^[0-9A-Za-z -]{2,12}$')]
+    city: Annotated[str, Field(max_length=80, min_length=1)]
+
+
 class CheckoutRequest(BaseModel):
     checkout_id: Annotated[
         UUID,
@@ -159,6 +165,9 @@ class CheckoutRequest(BaseModel):
     last_name: Annotated[str, Field(max_length=80, min_length=1)]
     country_code: Annotated[str | None, Field(pattern='^[A-Z]{2}$')] = 'FR'
     phone: Annotated[str | None, Field(max_length=30)] = None
+    shipping: Annotated[
+        Shipping, Field(description='Adresse de livraison, remise au livreur')
+    ]
     lines: Annotated[list[CheckoutLine], Field(max_length=20, min_length=1)]
     payment: CardPayment
 
@@ -179,6 +188,21 @@ class OrderSummary(BaseModel):
     created_at: AwareDatetime
 
 
+class Status1(StrEnum):
+    assigned = 'assigned'
+    delivered = 'delivered'
+    failed = 'failed'
+    locked = 'locked'
+
+
+class Delivery(BaseModel):
+    status: Status1 | None = None
+    courier_name: str | None = None
+    code: Annotated[str | None, Field(pattern='^[0-9]{4}$')] = None
+    assigned_at: AwareDatetime | None = None
+    closed_at: AwareDatetime | None = None
+
+
 class OrderTracking(BaseModel):
     order_ref: str | None = None
     status: str | None = None
@@ -187,3 +211,12 @@ class OrderTracking(BaseModel):
     created_at: AwareDatetime | None = None
     lines: list[dict[str, Any]] | None = None
     history: list[dict[str, Any]] | None = None
+    ship_address: str | None = None
+    ship_postal_code: str | None = None
+    ship_city: str | None = None
+    delivery: Annotated[
+        Delivery | None,
+        Field(
+            description="Dernière livraison ; code (4 chiffres) à donner au livreur, seulement tant qu'elle est en cours"
+        ),
+    ] = None

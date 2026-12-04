@@ -14,10 +14,11 @@
  * Déconnexion : resetTodo() et resetAlerts() (coupe le flux SSE) puis logout().
  */
 import { Router, Route, A, Navigate, useIsRouting, useLocation, useNavigate, type RouteSectionProps } from "@solidjs/router";
-import { For, type JSX, Show, createMemo, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
+import { ErrorBoundary, For, type JSX, Show, createMemo, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import { authApi } from "./api/client";
 import { liveAlerts, playAlert, resetAlerts } from "./lib/alerts";
-import { session, logout, hasRole, type Role } from "./lib/auth";
+import { session, logout, hasRole, courierOnly, type Role } from "./lib/auth";
+import { PageCrash } from "./components/ErrorState";
 import { ago, ALERT_TYPE, count, dateTime, SEVERITY } from "./lib/format";
 import { Logo, ThemeButton } from "./components/Brand";
 import { stored } from "./lib/theme";
@@ -32,6 +33,12 @@ const Observability = lazy(() => import("./pages/Observability"));
 const Flow = lazy(() => import("./pages/Flow"));
 const Tools = lazy(() => import("./pages/Tools"));
 const Admin = lazy(() => import("./pages/Admin"));
+const Deliveries = lazy(() => import("./pages/Deliveries"));
+const Courier = lazy(() => import("./pages/Courier"));
+const NotFound = () => (
+  <section class="crash"><h2>Écran introuvable</h2><p class="muted">Cette adresse ne correspond à aucun onglet de la console.</p>
+    <A href="/">Retour à l'accueil</A></section>
+);
 
 type Counts = NonNullable<ReturnType<ReturnType<typeof todo>["counts"]>>;
 type Me = { sub: string; roles: string[]; email?: string; display_name?: string; created_at?: string; last_login_at?: string | null };
@@ -48,6 +55,8 @@ const ICONS = {
   flow: icon("M4 6h4v4H4zM16 6h4v4h-4zM10 14h4v4h-4zM8 8h8M6 10v2a2 2 0 0 0 2 2h2M18 10v2a2 2 0 0 1-2 2h-2"),
   observability: icon("M3 12h4l3-7 4 14 3-7h4"),
   tools: icon("M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"),
+  deliveries: icon("M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"),
+  route: icon("M6 19a2 2 0 1 0 0-.01M18 7a2 2 0 1 0 0-.01M6 17V9a3 3 0 0 1 3-3h3M18 9v6a3 3 0 0 1-3 3h-3"),
   admin: icon("M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6"),
 };
 const SOUND_ON = "M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13";
@@ -64,6 +73,10 @@ const SECTIONS: { title: string; tabs: { path: string; label: string; icon: () =
   ] },
   { title: "Opérations", tabs: [
     { path: "/logistique", label: "Logistique", icon: ICONS.logistics, roles: ["admin", "analyst", "logistics"], badge: (c) => c.lowStock, tone: "warn", badgeHelp: "Produits sous leur seuil de réapprovisionnement" },
+    { path: "/livraisons", label: "Livraisons", icon: ICONS.deliveries, roles: ["admin", "analyst", "logistics"] },
+  ] },
+  { title: "Tournée", tabs: [
+    { path: "/mes-livraisons", label: "Mes livraisons", icon: ICONS.route, roles: ["courier"] },
   ] },
   { title: "Plateforme", tabs: [
     { path: "/flux", label: "Flux & orchestration", icon: ICONS.flow, roles: ["admin"] },
@@ -72,7 +85,7 @@ const SECTIONS: { title: string; tabs: { path: string; label: string; icon: () =
     { path: "/admin", label: "Comptes & accès", icon: ICONS.admin, roles: ["admin"] },
   ] },
 ];
-const ROLE_LABELS: Record<string, string> = { admin: "Administrateur", catalog_manager: "Gestion du catalogue", analyst: "Analyste", logistics: "Logistique", service_account: "Service" };
+const ROLE_LABELS: Record<string, string> = { admin: "Administrateur", catalog_manager: "Gestion du catalogue", analyst: "Analyste", logistics: "Logistique", courier: "Livreur", service_account: "Service" };
 const initials = (s: string) => s.split(/[\s.@]+/).filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 function Clock() {
@@ -265,7 +278,7 @@ function Shell(props: { children: JSX.Element }) {
           <AccountMenu me={me()} onLogout={signOut} />
           <Show when={routing()}><span class="route-progress" role="progressbar" aria-label="Chargement de la page" /></Show>
         </header>
-        <main>{props.children}</main>
+        <main><ErrorBoundary fallback={(err, reset) => <PageCrash error={err} reset={reset} />}>{props.children}</ErrorBoundary></main>
       </div>
       <Palette open={palette()} onClose={() => setPalette(false)} tabs={flat()} />
       <Show when={latest()}>{(a) =>
@@ -285,7 +298,7 @@ function Layout(props: RouteSectionProps) {
 export function App() {
   return (
     <Router root={Layout}>
-      <Route path="/" component={Overview} />
+      <Route path="/" component={() => courierOnly() ? <Navigate href="/mes-livraisons" /> : <Overview />} />
       <Route path="/commandes" component={Orders} />
       <Route path="/catalogue" component={Catalog} />
       <Route path="/logistique" component={Logistics} />
@@ -293,7 +306,9 @@ export function App() {
       <Route path="/observabilite" component={Observability} />
       <Route path="/outils" component={Tools} />
       <Route path="/admin" component={Admin} />
-      <Route path="*" component={() => <Navigate href="/" />} />
+      <Route path="/livraisons" component={Deliveries} />
+      <Route path="/mes-livraisons" component={Courier} />
+      <Route path="*" component={NotFound} />
     </Router>
   );
 }

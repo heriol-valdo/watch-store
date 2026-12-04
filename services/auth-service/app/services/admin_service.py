@@ -1,12 +1,15 @@
-"""Administration des comptes, des rôles et des comptes techniques (routes /v1/admin/*, rôle admin).
+"""Administration des comptes, des rôles et des comptes techniques (routes /v1/admin/*, rôle admin ; la logistique
+peut seulement créer des comptes livreurs, rôle courier seul).
 
 Entrées : dépôt UserStore (state.store), corps JSON, principal de l'administrateur qui agit.
-Sorties : dictionnaires et listes JSON ; ApiError 404 NOT_FOUND, 409 SELF_LOCKOUT, 422 VALIDATION_FAILED.
+Sorties : dictionnaires et listes JSON ; ApiError 403 FORBIDDEN, 404 NOT_FOUND, 409 SELF_LOCKOUT ou EMAIL_TAKEN,
+422 VALIDATION_FAILED.
 Règles : mot de passe de 12 caractères minimum ; rôles dans ROLES ; garde-fou SELF_LOCKOUT : un admin ne peut ni retirer
 son rôle admin, ni désactiver ni supprimer son propre compte. Chaque action est journalisée avec category="audit".
 """
 import logging
 
+import asyncpg
 from watchstore_common.errors import ApiError
 from watchstore_common.logs import log
 from watchstore_common.security import Principal
@@ -14,7 +17,7 @@ from watchstore_common.security import Principal
 from ..security.passwords import hash_secret
 
 logger = logging.getLogger("auth")
-ROLES = {"admin", "catalog_manager", "analyst", "logistics", "service_account"}
+ROLES = {"admin", "catalog_manager", "analyst", "logistics", "courier", "service_account"}
 
 
 async def create_user(store, body: dict, admin: Principal) -> dict:
@@ -22,7 +25,15 @@ async def create_user(store, body: dict, admin: Principal) -> dict:
         raise ApiError(422, "VALIDATION_FAILED", "Mot de passe de 12 caractères minimum")
     if not set(body.get("roles", [])) <= ROLES:
         raise ApiError(422, "VALIDATION_FAILED", "Rôle inconnu")
-    uid = await store.create_user(body["email"].lower(), body["display_name"], hash_secret(body["password"]), body["roles"], admin.sub)
+    # La logistique ne crée que des comptes livreurs (rôle courier seul), jamais d'autres rôles
+    if "admin" not in admin.roles and body.get("roles") != ["courier"]:
+        raise ApiError(403, "FORBIDDEN", "La logistique ne peut créer que des comptes livreurs")
+    if not body.get("email") or not body.get("display_name"):
+        raise ApiError(422, "VALIDATION_FAILED", "E-mail et nom obligatoires")
+    try:
+        uid = await store.create_user(body["email"].lower(), body["display_name"], hash_secret(body["password"]), body["roles"], admin.sub)
+    except asyncpg.UniqueViolationError:
+        raise ApiError(409, "EMAIL_TAKEN", "Un compte existe déjà avec cet e-mail") from None
     log(logger, logging.INFO, "admin_user_created", category="audit", user_sub=admin.sub, target=str(uid), roles=body["roles"])
     return {"user_id": str(uid)}
 

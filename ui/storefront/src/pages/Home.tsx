@@ -7,6 +7,7 @@
  */
 import { A } from "@solidjs/router";
 import { createResource, For, Show } from "solid-js";
+import { ErrorState } from "../components/ErrorState";
 import { api } from "../api";
 import { I, Icon } from "../icons";
 import { CATEGORIES } from "../format";
@@ -14,7 +15,7 @@ import { CardSkeletons, ProductCard } from "../ProductCard";
 import { WatchVisual } from "../WatchArt";
 
 export default function Home() {
-  const [list] = createResource(() => api.products({ sort: "nouveautes" }).catch(() => ({ items: [], total: 0 })));
+  const [list, { refetch }] = createResource(() => api.products({ sort: "nouveautes" }));
   const hero = () => list()?.items[0];
   return (
     <>
@@ -47,7 +48,9 @@ export default function Home() {
         <div class="section-head"><h2 class="section-title">Nouveautés</h2><A href="/montres" class="link">Tout voir</A></div>
         <div class="grid">
           <Show when={!list.loading} fallback={<CardSkeletons n={4} />}>
-            <For each={list()?.items.slice(0, 8)} fallback={<p class="muted">Le catalogue est momentanément indisponible.</p>}>{(p) => <ProductCard p={p} />}</For>
+            <Show when={!list.error} fallback={<ErrorState error={list.error} title="Le catalogue ne répond pas" onRetry={refetch} />}>
+              <For each={list()?.items.slice(0, 8)}>{(p) => <ProductCard p={p} />}</For>
+            </Show>
           </Show>
         </div>
       </section>

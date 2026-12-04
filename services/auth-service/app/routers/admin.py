@@ -13,7 +13,8 @@ router = APIRouter()
 
 
 @router.post("/v1/admin/users", status_code=201)
-async def create_user(body: dict, request: Request, admin: Principal = require_role("admin")):
+async def create_user(body: dict, request: Request, admin: Principal = require_role("admin", "logistics")):
+    # logistics : comptes livreurs seulement (contrôlé dans admin_service.create_user)
     return await admin_service.create_user(request.app.state.store, body, admin)
 
 

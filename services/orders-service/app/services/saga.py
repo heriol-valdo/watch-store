@@ -62,7 +62,8 @@ class OrderSaga:
         async with self.pool.acquire() as conn:                                 # étape 2
             try:
                 order = await repo.create_pending_order(conn, idem_key=idem_key, request_hash=request_hash,
-                                                        customer_id=req.customer_id, lines=lines, total_cents=total)
+                                                        customer_id=req.customer_id, lines=lines, total_cents=total,
+                                                        shipping=req.shipping.model_dump() if req.shipping else None)
             except repo.IdempotencyConflict:                                    # requête concurrente avec la même clé
                 return await self._replay(idem_key, request_hash) or _raise_in_progress()
         oid = order["order_id"]

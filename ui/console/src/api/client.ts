@@ -6,6 +6,8 @@
  * La gateway Traefik route chaque appel vers le bon service selon le préfixe du chemin (/v1/orders, /v1/dashboard...).
  * gql() : POST /v1/catalog/graphql (service catalog, PHP), même jeton ; lève une Error si la réponse contient `errors`.
  * apiError() : extrait le `message` du format d'erreur commun {code, message, trace_id}.
+ * need() : attend un appel openapi-fetch et renvoie ses données, ou lève ApiProblem (statut, code, message lisible par
+ *   statut si le service n'en donne pas, erreurs 422 par champ, retryable pour un bouton Réessayer).
  */
 import createClient, { type Middleware } from "openapi-fetch";
 import { accessToken } from "../lib/auth";
@@ -35,6 +37,38 @@ export const inventoryApi = make<InventoryPaths>("/v1");
 export const dashboardApi = make<DashboardPaths>("/v1");
 export const logsApi = make<LogsPaths>("/v1");
 export const authApi = make<AuthPaths>("/v1");
+
+/** Erreur d'API levée par need() : statut HTTP, code du format commun, message lisible, erreurs par champ (422). */
+export class ApiProblem extends Error {
+  constructor(public status: number, public code: string, message: string, public fields: Record<string, string> = {}) { super(message); }
+  get retryable() { return this.status === 0 || this.status === 429 || this.status >= 500; }
+}
+const BY_STATUS: Record<number, string> = {
+  0: "Serveur injoignable : vérifiez votre connexion et réessayez.",
+  401: "Session expirée : reconnectez-vous.",
+  403: "Votre rôle ne permet pas cette action.",
+  404: "Élément introuvable (il a peut-être été supprimé).",
+  409: "Action impossible dans l'état actuel.",
+  422: "Données invalides : vérifiez les champs signalés.",
+  429: "Trop de requêtes : patientez quelques secondes.",
+  500: "Erreur du serveur. Réessayez ; si elle persiste, consultez l'onglet Observabilité.",
+  502: "Service momentanément indisponible. Réessayez dans un instant.",
+  503: "Service momentanément indisponible. Réessayez dans un instant.",
+  504: "Le service met trop de temps à répondre. Réessayez dans un instant.",
+};
+
+/** Résultat openapi-fetch -> données, ou ApiProblem avec un message lisible (message du service, sinon par statut).
+ * Exemple : const rows = await need(ordersApi.GET("/deliveries")). */
+export async function need<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+  let r: { data?: T; error?: unknown; response: Response };
+  try { r = await call; } catch { throw new ApiProblem(0, "NETWORK", BY_STATUS[0]!); }
+  if (r.response.ok) return r.data as T;
+  const e = (r.error ?? {}) as { code?: string; message?: string; detail?: { loc?: unknown[]; msg?: string }[] };
+  const fields: Record<string, string> = {};
+  if (Array.isArray(e.detail)) for (const d of e.detail) fields[String(d.loc?.[d.loc.length - 1] ?? "")] = d.msg ?? "invalide";
+  const s = r.response.status;
+  throw new ApiProblem(s, e.code ?? "HTTP_" + s, e.message ?? BY_STATUS[s] ?? (s >= 500 ? BY_STATUS[500]! : `Erreur ${s}`), fields);
+}
 
 /** Message lisible d'une erreur d'API ({code, message}) pour l'afficher à l'écran. */
 export const apiError = (e: unknown) =>

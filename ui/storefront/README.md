@@ -87,6 +87,17 @@ dans `src/api.ts`, car le service shop n'a pas encore de contrat OpenAPI. Pas de
 - **Visuels** (`src/WatchArt.tsx`) : photo du catalogue si elle se charge, sinon une illustration SVG propre à chaque
   référence.
 
+### Erreurs, carte et livraison
+
+- **Erreurs** : `api.ts` donne un message clair pour chaque cas (réseau, délai de 20 s, 429 avec durée d'attente,
+  5xx, validation 422 rattachée au champ concerné) ; `components/ErrorState.tsx` affiche le bloc d'erreur avec
+  « Réessayer » quand la panne est passagère (catalogue, fiche, compte, suivi, paiement) ; une page qui plante affiche
+  un écran de secours (ErrorBoundary d'`App.tsx`) ; une adresse inconnue affiche une vraie page 404 (`pages/NotFound.tsx`).
+- **Paiement** : adresse de livraison obligatoire ; numéro de carte limité aux chiffres et à la longueur du réseau
+  (16, ou 15 pour American Express groupé 4-6-5), cryptogramme de 3 ou 4 chiffres, mois 01 à 12 ; chaque champ est
+  vérifié quand on le quitte, le premier champ en erreur reçoit le curseur. Carte refusée 3 fois : `CARD_BLOCKED`.
+- **Suivi** (`/suivi`) : adresse, livreur et **code à 4 chiffres à donner au livreur**, puis « Livrée le… ».
+
 ## 5. Flux de données et interactions
 
 ```mermaid

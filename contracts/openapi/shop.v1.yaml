@@ -150,6 +150,7 @@ paths:
       tags: [checkout]
       summary: Commander et payer (invité ou client connecté)
       description: |
+        0. Carte refusée 3 fois en 30 min (même empreinte, quel que soit l'e-mail) > 403 CARD_BLOCKED pendant 30 min.
         1. Limite de débit (IP et e-mail). 2. Client Orders retrouvé par e-mail, créé s'il n'existe pas.
         3. État de fraude lu au Dashboard : client bloqué (alerte fraud_* critique récente) > 403 PAYMENT_BLOCKED, sans
         appel à la Saga. 4. POST /v1/orders d'Orders avec Idempotency-Key web-<checkout_id> : le même checkout_id
@@ -169,7 +170,7 @@ paths:
           description: PAYMENT_REFUSED (carte refusée ; une nouvelle tentative exige un nouveau checkout_id)
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '403':
-          description: PAYMENT_BLOCKED (client bloqué par la détection de fraude)
+          description: PAYMENT_BLOCKED (client bloqué par la détection de fraude) ou CARD_BLOCKED (carte refusée 3 fois en 30 min)
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '409':
           description: INSUFFICIENT_STOCK, PRODUCT_UNAVAILABLE, IDEMPOTENCY_IN_PROGRESS, ou autre code de conflit d'Orders
@@ -325,7 +326,7 @@ components:
         stripe_payment_method: { type: [string, 'null'], pattern: '^pm_[A-Za-z0-9_]{1,250}$' }
     CheckoutRequest:
       type: object
-      required: [checkout_id, email, first_name, last_name, lines, payment]
+      required: [checkout_id, email, first_name, last_name, shipping, lines, payment]
       properties:
         checkout_id: { type: string, format: uuid, description: "une valeur par tentative de paiement, générée par le navigateur (clé d'idempotence)" }
         email: { type: string, format: email }
@@ -333,6 +334,14 @@ components:
         last_name: { type: string, minLength: 1, maxLength: 80 }
         country_code: { type: string, pattern: '^[A-Z]{2}$', default: FR }
         phone: { type: [string, 'null'], maxLength: 30 }
+        shipping:
+          type: object
+          description: Adresse de livraison, remise au livreur
+          required: [address, postal_code, city]
+          properties:
+            address: { type: string, minLength: 3, maxLength: 200 }
+            postal_code: { type: string, pattern: '^[0-9A-Za-z -]{2,12}$' }
+            city: { type: string, minLength: 1, maxLength: 80 }
         lines: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/CheckoutLine' } }
         payment: { $ref: '#/components/schemas/CardPayment' }
     CheckoutResult:
@@ -364,3 +373,17 @@ components:
         created_at: { type: string, format: date-time }
         lines: { type: array, items: { type: object, additionalProperties: true } }
         history: { type: array, items: { type: object, additionalProperties: true } }
+        ship_address: { type: [string, 'null'] }
+        ship_postal_code: { type: [string, 'null'] }
+        ship_city: { type: [string, 'null'] }
+        delivery:
+          description: Dernière livraison ; code (4 chiffres) à donner au livreur, seulement tant qu'elle est en cours
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                status: { type: string, enum: [assigned, delivered, failed, locked] }
+                courier_name: { type: [string, 'null'] }
+                code: { type: [string, 'null'], pattern: '^[0-9]{4}$' }
+                assigned_at: { type: string, format: date-time }
+                closed_at: { type: [string, 'null'], format: date-time }
