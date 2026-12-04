@@ -4,15 +4,15 @@
 
 Tests pytest de la tâche de fond qui libère les réservations expirées, de l'utilitaire de tâches
 périodiques (`watchstore_common.periodic`) et de `POST /v1/reservations` face à deux requêtes simultanées avec la
-même `Idempotency-Key`. Ils tournent **sans base** (pool, connexion et `_close` remplacés par des doubles). Lancés par la CI (job `python`, service `inventory`).
+même `Idempotency-Key`. Ils tournent **sans base** (pool, connexion et `close_reservation` remplacés par des doubles). Lancés par la CI (job `python`, service `inventory`).
 
 ## 2. Positionnement dans l'architecture
 
 ```mermaid
 flowchart LR
   PY["pytest"] --> T["test_expiry.py"] & TR["test_reservations.py"]
-  T -->|"monkeypatch _close<br/>Pool factice"| MAIN["app/main.py<br/>expire_reservations"]
-  TR -->|"TestClient + connexion factice<br/>(UniqueViolationError)"| RES["app/main.py<br/>reserve"]
+  T -->|"monkeypatch close_reservation<br/>Pool factice"| MAIN["app/main.py + services/reservation_service.py<br/>expire_reservations"]
+  TR -->|"TestClient + connexion factice<br/>(UniqueViolationError)"| RES["routers/reservations.py<br/>services/reservation_service.py reserve"]
   T --> PER["watchstore_common.periodic<br/>start_periodic / stop_periodic"]
   CI["CI .github/workflows/ci.yml"] --> PY
 ```
@@ -38,7 +38,7 @@ de `start_periodic` utilise un intervalle de 10 ms et vérifie au moins 3 exécu
 
 ## 5. Flux de données et interactions
 
-Lignes factices `{reservation_id, order_id}` → `expire_reservations()` → `_close` remplacé → compteur
+Lignes factices `{reservation_id, order_id}` → `expire_reservations()` → `close_reservation` remplacé → compteur
 renvoyé et appels enregistrés (`seen`) comparés aux attentes.
 
 ## 6. Démarrage et exécution
@@ -61,7 +61,7 @@ Attention : `make test` à la racine ne lance pas ce dossier (boucle `auth order
 pytest -q -k periodique          # seulement les tests de la tâche périodique
 ```
 
-Pour tester une nouvelle règle de `_close` (sans base), suivre le modèle `fake_close` ; un test SQL réel
+Pour tester une nouvelle règle de `close_reservation` (sans base), suivre le modèle `fake_close` ; un test SQL réel
 demanderait une base PostgreSQL (non prévu ici, couvert par `tests/e2e`).
 
 ## 8. Guide de navigation et de maintenance

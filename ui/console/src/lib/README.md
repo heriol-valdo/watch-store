@@ -49,7 +49,7 @@ lib/
 | `sse.ts` | `subscribeAlerts(onAlert)` : SSE par `fetch` en flux avec `Authorization`, reconnexion 2 s ; type `LiveAlert`. |
 | `alerts.ts` | `liveAlerts()` (singleton : historique + direct, 50 dernières, `latest` en toast 8 s, son), `playAlert()`, `resetAlerts()`. |
 | `todo.ts` | `todo()` (singleton : compteurs rafraîchis toutes les 20 s), `resetTodo()`. |
-| `format.test.ts` | Tests Vitest de `format.ts` (`npm test`) : euros, int, `count` (« 100+ »), `ago`, un libellé `ALERT_TYPE` par type d'alerte Flink. |
+| `format.test.ts` | Tests Vitest de `format.ts` (`npm test`) : euros, int, `count` (« 100+ »), `ago`, un libellé `ALERT_TYPE` par type d'alerte Spark. |
 | `format.ts` | `euros`, `dateTime`, `pct`, `int`, `count` (compteur plafonné, « 100+ »), `ago` ; libellés `ORDER_STATUS`, `ALERT_TYPE` (dont les 4 types de fraude), `SEVERITY`. |
 | `theme.ts` | Signal `theme()` (`light` / `dark`, initialisé depuis `<html data-theme>` ou la préférence système), `toggleTheme()` ; `stored(key, défaut)` : signal persistant en JSON dans `localStorage`. |
 | `autotitle.ts` | `startAutoTitles()` : pose un `title` sur tout élément interactif ou en-tête qui n'a ni `title` ni `data-tip`, au démarrage puis à chaque ajout dans le DOM. |
@@ -73,7 +73,7 @@ lib/
   création du singleton).
 - Les singletons utilisent `createRoot` pour vivre hors des composants ; `reset*()` les détruit à la déconnexion.
 - **Types d'alertes** (`ALERT_TYPE`) : `low_stock`, `payment_failure_spike`, `order_peak` (`OrderPeakJob`),
-  `abandoned_cart`, `warehouse_saturation` et, depuis le job Flink `FraudDetectionJob`, `fraud_repeated_refusals`,
+  `abandoned_cart`, `warehouse_saturation` et, depuis le job Spark `fraud_detection`, `fraud_repeated_refusals`,
   `fraud_multiple_cards`, `fraud_order_burst` (critiques) et `fraud_abnormal_amount` (attention). Un type absent
   s'affiche avec son code brut ; `format.test.ts` vérifie que les neuf types du `CHECK` de `analytics.alerts` ont un libellé.
 - **Thème** : `index.html` pose `data-theme` avant le premier rendu à partir de `watchstore.theme` ; `theme.ts`
@@ -108,7 +108,7 @@ sequenceDiagram
 ## 6. Démarrage et exécution
 
 Modules importés par l'application, pas d'exécution autonome. Aucune variable d'environnement. Pour avoir des
-alertes : `make up-stream` (jobs Flink) puis par exemple `make demo-rupture`.
+alertes : `make up-stream` (jobs Spark Structured Streaming) puis par exemple `make demo-rupture`.
 
 ## 7. Exemples pratiques
 
@@ -131,7 +131,7 @@ setRail(true);                                        // localStorage : watchsto
 
 ## 8. Guide de navigation et de maintenance
 
-- Nouveau type d'alerte émis par Flink : ajouter son libellé dans `ALERT_TYPE` (`format.ts`) et le type dans `format.test.ts`.
+- Nouveau type d'alerte émis par Spark : ajouter son libellé dans `ALERT_TYPE` (`format.ts`) et le type dans `format.test.ts`.
 - Nouvel état d'interface à retenir entre deux visites : `stored("watchstore.<nom>", défaut)` ; ne jamais y
   ranger le jeton ni une donnée sensible.
 - Un élément affiche une infobulle inattendue : lui donner un `title` ou un `data-tip` explicite (prioritaires sur

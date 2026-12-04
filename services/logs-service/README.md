@@ -13,8 +13,8 @@ Le service Logs a deux responsabilités, toutes deux réservées au rôle `admin
    recopiées par Fluent Bit) et range chaque événement dans `audit.events` avec une chaîne de hachage SHA-256.
    `GET /v1/audit/verify` prouve qu'aucune entrée n'a été modifiée ou supprimée.
 
-Sécurité : l'utilisateur ne saisit jamais de LogQL (`app/logql.py` construit la requête depuis des filtres
-validés) ; les données sensibles sont masquées deux fois (collecteur puis `app/masking.py`) ;
+Sécurité : l'utilisateur ne saisit jamais de LogQL (`app/services/logql.py` construit la requête depuis des filtres
+validés) ; les données sensibles sont masquées deux fois (collecteur puis `app/security/masking.py`) ;
 le rôle PostgreSQL du service n'a que INSERT et SELECT sur l'audit.
 
 ## 2. Positionnement dans l'architecture
@@ -50,13 +50,14 @@ services/logs-service/
 ├── requirements.txt
 ├── app/
 │   ├── __init__.py
-│   ├── main.py             point d'entrée FastAPI
-│   ├── config.py
-│   ├── logql.py            filtres validés > LogQL
-│   ├── masking.py          masquage des données sensibles
-│   ├── consumer.py         consommateur Kafka de l'audit
-│   ├── audit_chain.py      chaîne de hachage
-│   └── contract_models.py  GÉNÉRÉ depuis contracts/openapi/logs.v1.yaml
+│   ├── main.py             point d'entrée : application FastAPI, lifespan, inclusion des routers
+│   ├── routers/            routes /v1/logs/* (logs.py) et /v1/audit* (audit.py)
+│   ├── services/           logql.py (filtres validés > LogQL), log_search_service.py, audit_service.py, audit_chain.py
+│   ├── clients/            loki_client.py (API Loki), audit_consumer.py (consommateur Kafka de l'audit)
+│   ├── repositories/       audit_repository.py : SQL de audit.events
+│   ├── security/           roles.py (rôle admin), masking.py (masquage des données sensibles)
+│   ├── core/               config.py : variables d'environnement
+│   └── schemas/            contract_models.py GÉNÉRÉ depuis contracts/openapi/logs.v1.yaml
 └── tests/
     ├── test_logs_unit.py
     └── test_loki_routes.py
@@ -68,8 +69,10 @@ services/logs-service/
 | `pyproject.toml` | **Config** de développement et pytest (non utilisé par l'image). |
 | `requirements.txt` | uvicorn, aiokafka (le reste vient de `libs/python`). |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py`. |
-| `app/contract_models.py` | **Généré**, comparé en CI, non importé. Ne pas modifier. |
+| `app/schemas/contract_models.py` | **Généré**, comparé en CI, non importé. Ne pas modifier. |
 | `tests/` | Tests unitaires des fonctions pures et des routes `/v1/logs/*` face à un Loki simulé (voir [tests/README.md](tests/README.md)). |
+
+Dossiers non créés : `models/` (table `audit.events` décrite en SQL dans `data/databases/postgres/sql/`, lignes asyncpg converties en dictionnaires), `exceptions/` (seul le format commun `ApiError` de `watchstore_common.errors` est utilisé).
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -84,12 +87,12 @@ services/logs-service/
 
 Mécanismes :
 
-- **LogQL sûr** (`logql.py`) : sélecteur `{project="watchstore", service=~"...", level=~"...", language="..."}`, filtre
+- **LogQL sûr** (`services/logql.py`) : sélecteur `{project="watchstore", service=~"...", level=~"...", language="..."}`, filtre
   texte `|= "..."` échappé, puis `| json | category="..." and trace_id="..."`. Listes fermées : niveaux `debug, info,
   warning, error, critical`, langages `python, php, java, typescript, infra`, catégories `app, access, audit, security`.
-- **Masquage** (`masking.py`) appliqué à chaque ligne renvoyée et au chemin des entrées d'audit : emails (sauf
+- **Masquage** (`security/masking.py`) appliqué à chaque ligne renvoyée et au chemin des entrées d'audit : emails (sauf
   `@watchstore.local`), `Bearer ...`, JWT, numéros de carte, valeurs `password`, `api_key`, `secret`, `refresh_token`.
-- **Chaîne d'audit** (`audit_chain.py`, `consumer.py`) : `hash = SHA-256(prev_hash + JSON canonique)`, premier
+- **Chaîne d'audit** (`services/audit_chain.py`, `services/audit_service.py`, `clients/audit_consumer.py`) : `hash = SHA-256(prev_hash + JSON canonique)`, premier
   `prev_hash` = 64 zéros ; verrou `SHARE ROW EXCLUSIVE` = un seul écrivain ; `source_key` (SHA-256 du message) UNIQUE =
   pas de doublon en cas de relecture ; offset Kafka validé **après** l'insertion.
 - **Droits** (`data/databases/postgres/sql/09_audit.sql`) : `svc_logs` n'a ni UPDATE ni DELETE ni TRUNCATE sur `audit.events`.
@@ -104,7 +107,7 @@ sequenceDiagram
   participant S as Service (ex. auth)
   participant FB as Fluent Bit
   participant K as Kafka audit.v1
-  participant L as Logs (consumer.py)
+  participant L as Logs (audit_consumer.py)
   participant DB as audit.events
   S->>FB: {"msg":"login_failed","category":"audit",...}
   FB->>K: copie audit.* (acks=all, idempotent)
@@ -164,9 +167,9 @@ SET ROLE svc_logs; DELETE FROM audit.events;   -- ERROR: permission denied for t
 
 | Pour… | Ouvrir |
 |---|---|
-| Ajouter un filtre de recherche | `app/logql.py` puis `app/main.py` (`search`) et le contrat `contracts/openapi/logs.v1.yaml` |
-| Masquer un nouveau type de donnée | `app/masking.py` et `observability/fluent-bit/normalize.lua` |
-| Changer les champs hachés de l'audit | `app/audit_chain.py` (`FIELDS`) : casse la vérification des entrées existantes |
+| Ajouter un filtre de recherche | `app/services/logql.py` puis `app/services/log_search_service.py` et `app/routers/logs.py` (`search`) et le contrat `contracts/openapi/logs.v1.yaml` |
+| Masquer un nouveau type de donnée | `app/security/masking.py` et `observability/fluent-bit/normalize.lua` |
+| Changer les champs hachés de l'audit | `app/services/audit_chain.py` (`FIELDS`) : casse la vérification des entrées existantes |
 
 ## 8. Guide de navigation et de maintenance
 

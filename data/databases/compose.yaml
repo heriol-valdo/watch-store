@@ -4,10 +4,10 @@
 #   chaque nom de PG_SERVICE_SCHEMAS exige son <NOM>_DB_PWD dans l'environnement, voir le repère new-service-pg-env),
 #   mongo (replica set rs0 initialisé par le healthcheck, change stream pour Debezium, seed dans data/databases/mongo/seed),
 #   redis (volatil : limite de tentatives de connexion d'Auth, jeton de service et disjoncteur du Catalogue PHP), minio (fork « Silo »,
-#   API S3 : lake Delta, checkpoints Flink, sauvegardes), minio-init (buckets MINIO_BUCKETS puis s'arrête),
+#   API S3 : lake Delta, checkpoints Spark, sauvegardes), minio-init (buckets MINIO_BUCKETS puis s'arrête),
 #   pgadmin et mongo-express (consoles d'administration dans le navigateur).
 # Volumes nommés : pgdata, mongodata, miniodata, pgadmindata (effacés par make reset).
-# Consommé par : tous les services (DATABASE_URL, Mongo, Redis), Debezium, Flink, lake, sauvegarde.
+# Consommé par : tous les services (DATABASE_URL, Mongo, Redis), Debezium, Spark Streaming, lake, sauvegarde.
 # Logs : pilote Docker fluentd vers Fluent Bit (ancre x-logging, adresse localhost:FLUENT_BIT_PORT).
 x-logging: &logging
   driver: fluentd
@@ -49,7 +49,7 @@ services:
     logging: *logging
     # Replica set à un nœud (transactions, change stream pour Debezium) ; un keyFile est obligatoire avec l'authentification
     entrypoint: ["bash", "-c", "head -c 756 /dev/urandom | base64 > /tmp/kf && chmod 400 /tmp/kf && chown 999:999 /tmp/kf && exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/kf --bind_ip_all --wiredTigerCacheSizeGB 0.25"]
-    # Cache plafonné : par défaut WiredTiger prend la moitié de la RAM de la VM et affame Kafka, Flink et Spark
+    # Cache plafonné : par défaut WiredTiger prend la moitié de la RAM de la VM et affame Kafka et Spark
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}

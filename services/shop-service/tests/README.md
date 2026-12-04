@@ -11,6 +11,8 @@ comportement de `ServiceTokenProvider` (bibliothèque commune) quand Auth est ar
 ```mermaid
 flowchart LR
   T["test_shop.py"] --> MAIN["app/main.py<br/>(TestClient, lifespan non lancé)"]
+  T --> RL["app/security/rate_limit.py<br/>(_hits, _purge)"]
+  T --> PWD["app/security/passwords.py"]
   T --> ST["watchstore_common.service_token"]
   MAIN -.->|"doubles Fake / Pool"| X["orders, catalog, inventory,<br/>dashboard, PostgreSQL"]
   CI["make test / CI (job python)"] --> T
@@ -28,7 +30,7 @@ tests/
 
 | Fichier | Rôle |
 |---|---|
-| `test_shop.py` | 15 tests : fraude (403 `PAYMENT_BLOCKED` sans appel à la Saga) ; commande payée (client créé si inconnu, `Idempotency-Key: web-<checkout_id>`) ; traduction des réponses de la Saga (402 > `PAYMENT_REFUSED`, 409 > code d'Orders, autre 4xx > 502 `ORDER_ERROR`) ; limite par e-mail (429 au 9e essai) ; purge des clés inactives de `_hits` ; suivi et historique au-delà de 100 commandes (pages suivies par `next_cursor`) ; référence inconnue 404 ; historique sans session 401 ; catalogue en erreur 502 ; produit inactif 404 et somme du stock disponible ; scrypt ; Auth arrêté > `ApiError` 503 `DEPENDENCY_UNAVAILABLE`. |
+| `test_shop.py` | 15 tests : fraude (403 `PAYMENT_BLOCKED` sans appel à la Saga) ; commande payée (client créé si inconnu, `Idempotency-Key: web-<checkout_id>`) ; traduction des réponses de la Saga (402 > `PAYMENT_REFUSED`, 409 > code d'Orders, autre 4xx > 502 `ORDER_ERROR`) ; limite par e-mail (429 au 9e essai) ; purge des clés inactives de `_hits` (`app/security/rate_limit.py`) ; suivi et historique au-delà de 100 commandes (pages suivies par `next_cursor`) ; référence inconnue 404 ; historique sans session 401 ; catalogue en erreur 502 ; produit inactif 404 et somme du stock disponible ; scrypt ; Auth arrêté > `ApiError` 503 `DEPENDENCY_UNAVAILABLE`. |
 
 ## 4. Fonctionnement technique et fonctionnel
 

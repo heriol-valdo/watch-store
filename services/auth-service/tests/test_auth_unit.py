@@ -9,9 +9,9 @@ from pathlib import Path
 
 import jwt
 import pytest
-from app.passwords import hash_secret, verify_secret
-from app.ratelimit import LoginRateLimiter
-from app.tokens import TokenIssuer
+from app.security.passwords import hash_secret, verify_secret
+from app.security.ratelimit import LoginRateLimiter
+from app.security.tokens import TokenIssuer
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from starlette.requests import Request

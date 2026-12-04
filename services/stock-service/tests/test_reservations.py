@@ -13,6 +13,7 @@ os.environ.setdefault("JWT_PUBLIC_KEY_PATH", __file__)  # le contenu n'est pas u
 import asyncpg  # noqa: E402
 import pytest  # noqa: E402
 from app import main  # noqa: E402
+from app.repositories import stock_repository  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from watchstore_common.security import Principal, current_principal  # noqa: E402
 
@@ -70,7 +71,7 @@ BODY = {"order_id": str(uuid4()), "lines": [{"product_id": "WS-000001", "quantit
 
 
 def test_meme_cle_simultanee_rejoue_la_reservation(client):
-    conn = Conn(main.IDEM_CONSTRAINT)
+    conn = Conn(stock_repository.IDEM_CONSTRAINT)
     main.app.state.pool = Pool(conn)
     r = client.post("/v1/reservations", json=BODY, headers={"Idempotency-Key": "resa-concurrente"})
     assert r.status_code == 200

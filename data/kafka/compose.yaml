@@ -2,69 +2,13 @@
 # kafka (KRaft, un broker, création auto des topics désactivée) ; kafka-init crée les topics de
 #   data/kafka/topics/topics.txt puis s'arrête ; kafka-connect (Debezium) publie les tables outbox PostgreSQL et le
 #   change stream MongoDB ; connect-init enregistre data/kafka/connect/connectors/*.json puis s'arrête.
-# flink-jobmanager / flink-taskmanager : cluster Flink (image docker/images/flink, jar de streaming/) ;
-#   flink-submit soumet toutes les 60 s les classes de FLINK_JOBS absentes (docker/images/flink/submit-jobs.sh).
-# Sorties Flink : PostgreSQL schéma analytics (rôle svc_analytics), Kafka watchstore.alerts.v1 et *.dlq,
-#   checkpoints s3://watchstore-checkpoints (MinIO). Dépend de postgres, mongo et minio-init (data.yaml).
-# Seuils d'alerte : variables ALERT_* de .env passées aux trois conteneurs Flink par x-flink-env ; leurs défauts
-#   (code = .env.example) sont documentés dans streaming/alert_rules.yaml.
+# Traitement temps réel (Spark Structured Streaming) : data/spark-streaming/compose.yaml, même profil stream.
 # Secrets : secrets/connect.properties (généré par make init) monté dans kafka-connect.
-# Mémoire : chaque JVM a une taille fixée ici (Kafka, Connect, Flink, client flink-submit). Sans cela, chacune
+# Mémoire : chaque JVM a une taille fixée ici (Kafka, Connect). Sans cela, chacune
 #   prend ses défauts (jusqu'au quart de la RAM de la VM) et la pile complète ne tient plus dans une VM de 10 Go.
 x-logging: &logging
   driver: fluentd
   options: { fluentd-address: "localhost:${FLUENT_BIT_PORT:-24224}", fluentd-async: "true", tag: "docker.{{.Name}}" }
-
-x-flink-env: &flink-env
-  ANALYTICS_DB_PWD: ${ANALYTICS_DB_PWD}
-  KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
-  # Classes des jobs à soumettre (séparées par des espaces). Ajouter un job = ajouter sa classe ici.
-  FLINK_JOBS: >-
-    com.watchstore.streaming.jobs.LowStockAlertJob
-    com.watchstore.streaming.jobs.KpiRealtimeJob
-    com.watchstore.streaming.jobs.PaymentFailureSpikeJob
-    com.watchstore.streaming.jobs.AbandonedCartJob
-    com.watchstore.streaming.jobs.WarehouseFillJob
-    com.watchstore.streaming.jobs.OrderPeakJob
-    com.watchstore.streaming.jobs.FraudDetectionJob
-  ANALYTICS_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=analytics
-  # Seuils des alertes (Pipelines.env, lus au chargement des classes de jobs : client flink-submit et taskmanager).
-  # Valeurs dans .env (défauts de .env.example = défauts du code = streaming/alert_rules.yaml) ; vide = défaut du code.
-  ALERT_PAYMENT_MIN_FAILURES: ${ALERT_PAYMENT_MIN_FAILURES:-}
-  ALERT_PAYMENT_MIN_RATIO: ${ALERT_PAYMENT_MIN_RATIO:-}
-  ALERT_ORDER_PEAK_WINDOW_MIN: ${ALERT_ORDER_PEAK_WINDOW_MIN:-}
-  ALERT_ORDER_PEAK_BASELINE_MIN: ${ALERT_ORDER_PEAK_BASELINE_MIN:-}
-  ALERT_ORDER_PEAK_FACTOR: ${ALERT_ORDER_PEAK_FACTOR:-}
-  ALERT_ORDER_PEAK_MIN_ORDERS: ${ALERT_ORDER_PEAK_MIN_ORDERS:-}
-  ALERT_CART_MIN_CENTS: ${ALERT_CART_MIN_CENTS:-}
-  ALERT_WAREHOUSE_PCT: ${ALERT_WAREHOUSE_PCT:-}
-  ALERT_FRAUD_WINDOW_MIN: ${ALERT_FRAUD_WINDOW_MIN:-}
-  ALERT_FRAUD_MAX_REFUSALS: ${ALERT_FRAUD_MAX_REFUSALS:-}
-  ALERT_FRAUD_MAX_CARDS: ${ALERT_FRAUD_MAX_CARDS:-}
-  ALERT_FRAUD_MAX_ATTEMPTS: ${ALERT_FRAUD_MAX_ATTEMPTS:-}
-  ALERT_FRAUD_AMOUNT_CEILING_CENTS: ${ALERT_FRAUD_AMOUNT_CEILING_CENTS:-}
-  ALERT_FRAUD_AMOUNT_FACTOR: ${ALERT_FRAUD_AMOUNT_FACTOR:-}
-  FLINK_PROPERTIES: |
-    jobmanager.rpc.address: flink-jobmanager
-    taskmanager.numberOfTaskSlots: 8
-    jobmanager.memory.process.size: 768m
-    taskmanager.memory.process.size: 1280m
-    state.backend.type: rocksdb
-    state.checkpoints.dir: s3://watchstore-checkpoints/flink
-    state.savepoints.dir: s3://watchstore-checkpoints/flink-savepoints
-    execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
-    restart-strategy.type: exponential-delay
-    s3.endpoint: http://minio:9000
-    s3.path.style.access: true
-    s3.access-key: ${MINIO_ROOT_USER}
-    s3.secret-key: ${MINIO_ROOT_PASSWORD}
-    metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
-    metrics.reporter.prom.port: 9249
-
-x-flink-build: &flink-build
-  context: .
-  dockerfile: docker/images/flink/Dockerfile
-  args: { FLINK_VERSION: "${FLINK_VERSION}" }
 
 services:
   kafka:
@@ -124,45 +68,6 @@ services:
     depends_on: [kafka-connect]
     entrypoint: ["sh", "/kc/register.sh"]
     volumes: ["./data/kafka/connect:/kc:ro"]
-
-  flink-jobmanager:
-    profiles: [stream]
-    build: *flink-build
-    image: watchstore/flink:dev
-    restart: unless-stopped
-    logging: *logging
-    command: jobmanager
-    environment: *flink-env
-    ports: ["${BIND_ADDRESS}:${FLINK_UI_PORT}:8081"]
-    labels: { prometheus.scrape: "true", prometheus.port: "9249" }
-
-  flink-taskmanager:
-    profiles: [stream]
-    image: watchstore/flink:dev        # construite par flink-jobmanager (un seul build par image)
-    restart: unless-stopped
-    logging: *logging
-    command: taskmanager
-    depends_on: [flink-jobmanager]
-    environment: *flink-env
-    labels: { prometheus.scrape: "true", prometheus.port: "9249" }
-
-  flink-submit:        # surveille le cluster : soumet toutes les 60 s les jobs de FLINK_JOBS absents
-    # Sans haute disponibilité, un JobManager redémarré (manque de mémoire…) perd ses jobs : on les renvoie.
-    # Le script est idempotent (un job déjà en cours n'est pas relancé) et les jobs repartent des offsets Kafka validés.
-    profiles: [stream]
-    image: watchstore/flink:dev        # construite par flink-jobmanager
-    logging: *logging
-    restart: unless-stopped
-    command: ["-c", "while true; do bash /opt/flink/submit-jobs.sh; sleep 60; done"]
-    depends_on:
-      flink-jobmanager: { condition: service_started }
-      flink-taskmanager: { condition: service_started }
-      kafka-init: { condition: service_completed_successfully }
-      minio-init: { condition: service_completed_successfully }
-    entrypoint: ["bash"]
-    environment:
-      <<: *flink-env
-      JVM_ARGS: "-Xmx256m"         # client « flink » lancé chaque minute : sans plafond, il vise le quart de la VM
 
 volumes:
   kafkadata:

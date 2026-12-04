@@ -27,7 +27,7 @@ datasets:
   - name: raw.alerts_events
     zone: raw
     path: s3a://watchstore-lake/raw/kafka/watchstore.alerts.v1
-    source: Kafka watchstore.alerts.v1 (alertes des jobs Flink, archivées ; topic gardé 7 jours)
+    source: Kafka watchstore.alerts.v1 (alertes des jobs Spark Streaming, archivées ; topic gardé 7 jours)
     owner: équipe Data
     pii: false
     access: [admin, analyst, logistics]

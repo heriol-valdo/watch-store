@@ -13,8 +13,8 @@ de `GET /v1/orders`. Ils tournent en CI
 ```mermaid
 flowchart LR
   PY["pytest<br/>(asyncio_mode=auto)"] --> TS["test_saga.py"] & TA["test_status_api.py"] & TL["test_list_api.py"]
-  TS -->|"doubles FakeClient / FakePool<br/>monkeypatch repository"| SAGA["app/saga.py<br/>app/repository.py"]
-  TA -->|"TestClient + dependency_overrides"| MAIN["app/main.py"]
+  TS -->|"doubles FakeClient / FakePool<br/>monkeypatch repository"| SAGA["app/services/saga.py<br/>app/repositories/order_repository.py"]
+  TA -->|"TestClient + dependency_overrides"| MAIN["app/main.py<br/>routers + services/order_service.py"]
   TL -->|"TestClient + Pool factice (tri en Python)"| MAIN
   CI["CI .github/workflows/ci.yml<br/>make test"] --> PY
 ```
@@ -33,7 +33,7 @@ tests/
 
 | Fichier | Rôle |
 |---|---|
-| `test_saga.py` | `FakeClient` (routes par préfixe d'URL, la plus longue gagne), `FakePool` (verrou consultatif simulé), fixture `env` remplaçant les fonctions de `app.repository`. Tests : paiement refusé → release + `payment_failed` ; paiement accepté → confirm + 201 ; confirm en échec → 202 ; stock insuffisant → `cancelled` 409 ; 4xx inattendu du Stock → `cancelled` 502 sans paiement ; 4xx inattendu du Paiement → release + `payment_failed` 502 ; rejeux (402, 409), requête en cours, clé réutilisée, requête concurrente ; réconciliation (payé, réservation expirée, refusé, sans paiement, Payments injoignable, continuité après erreur, sans verrou) ; transitions autorisées / interdites. |
+| `test_saga.py` | `FakeClient` (routes par préfixe d'URL, la plus longue gagne), `FakePool` (verrou consultatif simulé), fixture `env` remplaçant les fonctions de `app.repositories.order_repository`. Tests : paiement refusé → release + `payment_failed` ; paiement accepté → confirm + 201 ; confirm en échec → 202 ; stock insuffisant → `cancelled` 409 ; 4xx inattendu du Stock → `cancelled` 502 sans paiement ; 4xx inattendu du Paiement → release + `payment_failed` 502 ; rejeux (402, 409), requête en cours, clé réutilisée, requête concurrente ; réconciliation (payé, réservation expirée, refusé, sans paiement, Payments injoignable, continuité après erreur, sans verrou) ; transitions autorisées / interdites. |
 | `test_list_api.py` | `TestClient`, `Pool` factice qui applique le curseur et le tri `created_at`, `order_id` décroissants : parcours complet en pages de 2 sans doublon ni oubli (dates égales départagées par `order_id`), `next_cursor` nul en dernière page, `customer_id` et curseur transmis au SQL, 422 `INVALID_CURSOR`. |
 | `test_status_api.py` | `TestClient` sur `app.main.app`, principal injecté (`current_principal`) : 200 pour `logistics`, 409 transition interdite, 422 `REASON_REQUIRED`, 422 statut hors contrat, 403 pour `analyst`. |
 

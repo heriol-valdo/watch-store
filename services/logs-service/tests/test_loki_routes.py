@@ -14,6 +14,7 @@ os.environ.setdefault("JWT_PUBLIC_KEY_PATH", __file__)  # le contenu n'est pas u
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from app import main  # noqa: E402
+from app.core.config import settings  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from watchstore_common.security import Principal, current_principal  # noqa: E402
 
@@ -60,6 +61,6 @@ def test_services(client):
 
 
 def test_jaeger_url_depuis_la_configuration(client, monkeypatch):
-    monkeypatch.setattr(main.settings, "jaeger_url", "http://localhost:26686/")
+    monkeypatch.setattr(settings, "jaeger_url", "http://localhost:26686/")
     _loki(lambda req: httpx.Response(200, json={"data": {"result": []}}))
     assert client.get(f"/v1/logs/trace/{TRACE}").json()["jaeger_url"] == f"http://localhost:26686/trace/{TRACE}"

@@ -1,4 +1,4 @@
-"""Tâche de fond : libération des réservations expirées (sans base : _close et le pool sont des doubles).
+"""Tâche de fond : libération des réservations expirées (sans base : close_reservation et le pool sont des doubles).
 
 Vérifie : expire_reservations() traite chaque réservation dans sa propre transaction, continue après une erreur et ne
 compte que celles réellement passées à expired ; start_periodic survit aux erreurs et se désactive avec un intervalle nul.
@@ -12,6 +12,7 @@ from uuid import uuid4
 
 os.environ.setdefault("JWT_PUBLIC_KEY_PATH", __file__)  # le contenu n'est pas utilisé par ce test
 from app import main  # noqa: E402
+from app.services import reservation_service  # noqa: E402
 from watchstore_common.periodic import start_periodic, stop_periodic  # noqa: E402
 
 
@@ -30,7 +31,7 @@ async def test_expire_libere_et_continue_apres_une_erreur(monkeypatch):
     main.app.state.pool = Pool(rows)
     seen = []
 
-    async def fake_close(reservation_id, to_status, event, extra=None):
+    async def fake_close(pool, reservation_id, to_status, event, extra=None):
         seen.append((reservation_id, to_status, event, extra["reason"]))
         if reservation_id == rows[0]["reservation_id"]:
             raise RuntimeError("verrou")                          # n'empêche pas les suivantes
@@ -38,7 +39,7 @@ async def test_expire_libere_et_continue_apres_une_erreur(monkeypatch):
             return {"reservation_id": str(reservation_id), "status": "confirmed"}   # confirmée entre-temps
         return {"reservation_id": str(reservation_id), "status": "expired"}
 
-    monkeypatch.setattr(main, "_close", fake_close)
+    monkeypatch.setattr(reservation_service, "close_reservation", fake_close)
     assert await main.expire_reservations() == 1
     assert [s[1:] for s in seen] == [("expired", "stock_released", "expired")] * 3
     assert main.app.state.pool.args == (main.settings.reservation_sweep_batch_size,)

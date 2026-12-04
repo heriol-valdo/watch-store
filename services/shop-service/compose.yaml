@@ -5,7 +5,7 @@
 # seul le conteneur storefront l'atteint, par le réseau Docker (http://shop:8000, location /api/ de son nginx.conf).
 # Données : schéma PostgreSQL shop, rôle svc_shop (mot de passe SHOP_DB_PWD ; shop doit figurer dans PG_SERVICE_SCHEMAS).
 # Appels internes avec le compte technique svc-web (SVC_WEB_API_KEY) : auth, catalog, inventory, orders, dashboard
-# (adresses par défaut de app/main.py, http://<service>:8000). STRIPE_PUBLISHABLE_KEY (pk_test_...) : renvoyée au
+# (adresses par défaut de app/core/config.py, http://<service>:8000). STRIPE_PUBLISHABLE_KEY (pk_test_...) : renvoyée au
 # navigateur par GET /api/config ; vide = paiement simulé. Logs : pilote fluentd ; métriques : labels Prometheus.
 x-logging: &logging
   driver: fluentd

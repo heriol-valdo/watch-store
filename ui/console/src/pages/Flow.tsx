@@ -1,13 +1,14 @@
 /*
  * Onglet « Flux & orchestration » (route /flux, rôle admin) : la chaîne de données en direct, de l'API jusqu'au lake.
- * Lecture : GET /v1/platform/pipeline (service Dashboard : Prometheus, Kafka Connect, Flink), rafraîchie toutes les 5 s.
+ * Lecture : GET /v1/platform/pipeline (service Dashboard : Prometheus, Kafka Connect, driver Spark Structured Streaming),
+ * rafraîchie toutes les 5 s.
  * Cinq étapes : API (req/s, taux d'erreur), capture Debezium (connecteurs), Kafka (débit par topic, DLQ non vides),
- * traitement (jobs Flink et checkpoints, lake-ingest Spark), lecture (analytics, dashboard, lake Delta).
+ * traitement (requêtes Spark Structured Streaming et micro-lots, lake-ingest Spark), lecture (analytics, dashboard, lake Delta).
  * Tableaux : retard des groupes de consommateurs (vert jusqu'à 100, orange jusqu'à 1000, rouge au-delà),
  * jobs du lake planifiés par Ofelia (dernier succès, lignes), santé de chaque service.
  * `unavailable` liste les sources injoignables (profils obs ou stream arrêtés) : les blocs concernés restent vides.
- * API_SERVICES et FLINK_READS sont des légendes écrites à la main (8 services dont shop, l'API de la boutique ;
- * les 7 jobs de streaming/jobs, nommés sans le préfixe watchstore-).
+ * API_SERVICES est une légende écrite à la main (8 services dont shop, l'API de la boutique) ; chaque requête de
+ * streaming (data/spark-streaming/jobs, une ou deux par job, plus les DLQ) indique elle-même le topic qu'elle lit.
  */
 import { createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { dashboardApi } from "../api/client";
@@ -20,15 +21,13 @@ type Pipeline = {
   topics: { topic: string; messages: number; per_second: number }[];
   consumers: { group: string; topic: string; lag: number }[];
   connectors: { name: string; state: string; tasks: string[]; type?: string }[];
-  flink: { name: string; state: string; started: number; checkpoints: number; checkpoint_failures: number; last_checkpoint: number | null }[];
+  streaming: { name: string; topic: string | null; state: string; started: number; batches: number; last_batch: number | null;
+    input_rows_per_second: number; processed_rows_per_second: number; batch_duration_ms: number | null }[];
   lake: { job: string; schedule: string; script: string | null; last_success: number | null; rows: Record<string, number> }[];
   unavailable: string[];
 };
 
 const API_SERVICES = ["auth", "catalog", "orders", "inventory", "payments", "dashboard", "logs", "shop"];
-// Qui lit quoi, pour légender chaque job (streaming/jobs, data/lakehouse/jobs)
-const FLINK_READS: Record<string, string> = { "kpi-realtime": "payments", "low-stock-alert": "inventory", "payment-failure-spike": "payments",
-  "abandoned-cart": "clickstream", "warehouse-fill": "inventory", "order-peak": "payments", "fraud-detection": "payments" };
 const short = (topic: string) => topic.replace(/^watchstore\./, "").replace(/\.v1$/, "").replace(/\.v1\.dlq$/, " (DLQ)");
 
 /** Onglet admin « Flux » : la chaîne complète en direct, de l'API jusqu'au lake. Rafraîchie toutes les 5 s. */
@@ -44,15 +43,15 @@ export default function Flow() {
   const rate = (name: string) => topics().find((t) => short(t.topic) === name)?.per_second ?? 0;
   const apiRps = () => api().reduce((a, s) => a + s.rps, 0);
   const busRate = () => topics().reduce((a, t) => a + t.per_second, 0);
-  const flinkOk = () => (p()?.flink ?? []).filter((j) => j.state === "RUNNING").length;
+  const streamOk = () => (p()?.streaming ?? []).filter((j) => j.state === "RUNNING").length;
   const lag = () => (p()?.consumers ?? []).reduce((a, c) => a + Math.max(0, c.lag), 0);
 
   return (
     <section class="flow">
       <header class="pagehead">
         <div>
-          <h2>Flux & orchestration <Hint text="Le trajet d'une donnée en direct : de l'API à Kafka, puis Flink et le lake. Rafraîchi toutes les 5 s." below /></h2>
-          <p>Le chemin des données en direct : une commande passe par l'API, l'outbox est capturée par Debezium, Kafka la distribue, Flink en tire les indicateurs et le lake la garde.</p>
+          <h2>Flux & orchestration <Hint text="Le trajet d'une donnée en direct : de l'API à Kafka, puis Spark Structured Streaming et le lake. Rafraîchi toutes les 5 s." below /></h2>
+          <p>Le chemin des données en direct : une commande passe par l'API, l'outbox est capturée par Debezium, Kafka la distribue, Spark Structured Streaming en tire les indicateurs et le lake la garde.</p>
           <span class="updated">Instantané toutes les 5 s<Show when={p()}> · {apiRps().toFixed(1)} req/s sur les API · {busRate().toFixed(1)} msg/s sur Kafka</Show></span>
         </div>
       </header>
@@ -86,13 +85,13 @@ export default function Flow() {
         </div>
         <div class={`pipe ${busRate() > 0 ? "on" : ""}`} aria-hidden="true"><span>consomme</span></div>
         <div class="stage">
-          <span class="stagehead" title="Jobs Flink (KPI, alertes, fraude) et ingestion Spark dans le lake">4 · Traitement</span>
-          <For each={p()?.flink ?? []} fallback={<Empty loading={pending(p)}>Flink injoignable.</Empty>}>{(j) =>
+          <span class="stagehead" title="Requêtes Spark Structured Streaming (KPI, alertes, fraude, DLQ) et ingestion Spark dans le lake">4 · Traitement</span>
+          <For each={p()?.streaming ?? []} fallback={<Empty loading={pending(p)}>Spark Streaming injoignable.</Empty>}>{(j) =>
             <div class={`node ${j.state === "RUNNING" ? "" : "down"}`}>
-              <b>{j.name}</b><small>{FLINK_READS[j.name] ? `lit ${FLINK_READS[j.name]} · ` : ""}{j.state === "RUNNING" ? `${j.checkpoints} checkpoints` : j.state.toLowerCase()}{j.checkpoint_failures ? ` · ${j.checkpoint_failures} échecs` : ""}</small></div>}</For>
+              <b>{j.name}</b><small>{j.topic ? `lit ${short(j.topic)} · ` : ""}{j.state === "RUNNING" ? `${int(j.batches)} micro-lots · ${j.input_rows_per_second.toFixed(1)}/s` : j.state.toLowerCase()}</small></div>}</For>
           <div class="node"><b>lake-ingest (Spark)</b><small>Kafka → zone raw, chaque minute</small></div>
         </div>
-        <div class={`pipe ${flinkOk() > 0 ? "on" : ""}`} aria-hidden="true"><span>écrit</span></div>
+        <div class={`pipe ${streamOk() > 0 ? "on" : ""}`} aria-hidden="true"><span>écrit</span></div>
         <div class="stage">
           <span class="stagehead" title="Où les résultats sont lus : schéma analytics, service Dashboard, lake Delta">5 · Lecture</span>
           <div class="node"><b>analytics</b><small>KPI · alertes · entrepôts</small></div>

@@ -41,8 +41,8 @@ pages/
 | `Overview.tsx` | `/` | admin, catalog_manager, analyst, logistics | Sections titrées : **Ventes du jour** (4 KPI vs hier), **Activité et priorités** (commandes par heure aujourd'hui / hier, « À traiter »), **Alertes temps réel** (journal), **Opérations** (dernières commandes, stock critique, entrepôts), **Plateforme** (santé, admin) |
 | `Orders.tsx` | `/commandes` | admin, analyst, logistics | Liste filtrable, export CSV ; transitions de statut pour admin et logistics |
 | `Catalog.tsx` | `/catalogue` | admin, catalog_manager, analyst, logistics | Fiches produit (GraphQL), recherche, catégories ; création / modification (admin, catalog_manager) |
-| `Logistics.tsx` | `/logistique` | admin, analyst, logistics | Remplissage des entrepôts (Flink) |
-| `Flow.tsx` | `/flux` | admin | Chaîne API → Debezium → Kafka → Flink → lake, retard des consommateurs, jobs du lake, santé |
+| `Logistics.tsx` | `/logistique` | admin, analyst, logistics | Remplissage des entrepôts (Spark Streaming) |
+| `Flow.tsx` | `/flux` | admin | Chaîne API → Debezium → Kafka → Spark Streaming → lake, retard des consommateurs, jobs du lake, santé |
 | `Observability.tsx` | `/observabilite` | admin | Santé (Prometheus), recherche de logs (Loki), journal d'audit et vérification de la chaîne |
 | `Tools.tsx` | `/outils` | admin | Consoles techniques, état et liens (ports via `/tools.json`) |
 | `Admin.tsx` | `/admin` | admin | Comptes, rôles, matrice des permissions, comptes techniques, accès refusés (trois tableaux exportables) |
@@ -119,14 +119,14 @@ complètes : `make up-all`. Console : http://localhost:8080.
 | KPI, graphique horaire, carte « À traiter » | `Overview.tsx` (compteurs : `lib/todo.ts`) |
 | Transitions de statut proposées | `NEXT` dans `Orders.tsx` (doit rester un sous-ensemble des transitions acceptées par le service orders) |
 | Champs affichés par type de montre | requête `LIST` de `Catalog.tsx` |
-| Légendes des jobs Flink | `FLINK_READS` de `Flow.tsx` (une entrée par job, nom sans le préfixe `watchstore-`) |
+| Légendes des requêtes de streaming | champ `topic` renvoyé par `/v1/platform/pipeline` (rien à maintenir dans `Flow.tsx`) |
 | Textes d'aide « i » d'un écran | les `<Hint text=…>` et `help:` de colonnes de la page concernée |
 | Colonnes exportées en CSV | `csv:` des colonnes + `exportName` du `DataTable` de la page |
 | Carte de connexion | `Login.tsx` (structure) et section « Connexion » de `layout.css` |
 | Liste des consoles | `TOOLS` de `Tools.tsx` + `nginx.conf` + `compose.yaml` |
 | Matrice des permissions affichée | `MATRIX` de `Admin.tsx` |
 
-Textes écrits à la main à surveiller quand la chaîne évolue : la description Flink de `Tools.tsx` (« Les 7 jobs
+Textes écrits à la main à surveiller quand la chaîne évolue : la description Spark Streaming de `Tools.tsx` (« Les 7 jobs
 temps réel »), `API_SERVICES` de `Flow.tsx` (8 services, dont `shop`) et l'aide du journal des alertes
 (`Overview.tsx`, qui liste les types d'alertes dont la fraude).
 

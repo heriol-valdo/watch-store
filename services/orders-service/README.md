@@ -6,7 +6,7 @@ Orchestrateur de la Saga commande > stock > paiement. Crée et lit les commandes
 |---|---|
 | Contrat | `contracts/openapi/orders.v1.yaml` |
 | Données | PostgreSQL, schéma `orders` (rôle dédié `svc_orders`, DDL `data/databases/postgres/sql/01_orders.sql`) |
-| Modèles | `app/contract_models.py`, généré depuis le contrat (ne pas modifier, la CI le compare octet par octet) |
+| Modèles | `app/schemas/contract_models.py`, généré depuis le contrat (ne pas modifier, la CI le compare octet par octet) |
 | Transverse | `libs/python/watchstore_common` (sécurité, logs, télémétrie, résilience, outbox, tâches périodiques) |
 | Décisions | ADR-012 (Saga, résilience, réconciliation), ADR-018 (outbox + CDC), ADR-004 (partitionnement) |
 | Image | `services/<service>/Dockerfile` (commune à tous les services Python), `watchstore/orders:dev` |
@@ -82,11 +82,15 @@ services/orders-service/
 ├── requirements.txt          dépendances d'exécution installées par l'image
 ├── app/                      code du service (copié dans l'image)
 │   ├── __init__.py
-│   ├── config.py             Settings (URL, résilience, réconciliation)
-│   ├── contract_models.py    GÉNÉRÉ depuis contracts/openapi/orders.v1.yaml
-│   ├── main.py               POINT D'ENTRÉE : app FastAPI, routes, lifespan
-│   ├── repository.py         SQL du schéma orders + outbox
-│   └── saga.py               Saga orchestrée + réconciliation
+│   ├── main.py               POINT D'ENTRÉE : app FastAPI, lifespan, inclusion des routers
+│   ├── routers/              endpoints /v1/orders, /v1/order-lines, /v1/customers (controller)
+│   ├── schemas/              contract_models.py GÉNÉRÉ depuis contracts/openapi/orders.v1.yaml (dto)
+│   ├── services/             Saga + réconciliation, lectures et changements de statut, curseur
+│   ├── clients/              ResilientClient vers catalog, inventory, payments
+│   ├── repositories/         SQL du schéma orders + outbox, clients
+│   ├── models/               machine à états des statuts (entity)
+│   ├── core/                 Settings, pool PostgreSQL
+│   └── exceptions/           IdempotencyConflict
 └── tests/                    tests unitaires sans base ni réseau
     ├── test_list_api.py
     ├── test_saga.py
@@ -99,11 +103,18 @@ services/orders-service/
 | `pyproject.toml` | **Config** : nom du paquet, dépendance editable vers `watchstore_common` (uv), extras dev, `asyncio_mode=auto` et `pythonpath=.` pour pytest. |
 | `requirements.txt` | **Config** : `uvicorn[standard]` ; la bibliothèque commune (FastAPI, httpx, asyncpg, PyJWT, OTel, Prometheus) est installée par l'image. |
 | `app/` | Code applicatif, voir [app/README.md](app/README.md). |
-| `app/main.py` | **Point d'entrée** (`uvicorn app.main:app`) : routes HTTP, contrôle des rôles, création des clients résilients et de la tâche de réconciliation. |
-| `app/saga.py` | Saga `OrderSaga.run`, réconciliation `reconcile_pending` / `reconcile`, étapes communes (`_reserve`, `_priced_lines`, `_compensate`, `_finish`, `_replay`). |
-| `app/repository.py` | Toutes les requêtes SQL ; machine à états manuelle `MANUAL_TRANSITIONS` ; écritures outbox. |
-| `app/config.py` | `Settings` (pydantic-settings). |
-| `app/contract_models.py` | **Généré** (`datamodel-codegen`, voir section 8) : `CreateOrderRequest`, `StatusChangeRequest`, `OrderStatus`... |
+| `app/main.py` | **Point d'entrée** (`uvicorn app.main:app`) : crée l'application, ouvre le pool et la Saga, lance la tâche de réconciliation (lifespan), inclut les routers. |
+| `app/routers/` | Routes HTTP et contrôle des rôles (`require_role`) ; aucune logique métier. |
+| `app/services/saga.py` | Saga `OrderSaga.run`, réconciliation `reconcile_pending` / `reconcile`, étapes communes (`_reserve`, `_priced_lines`, `_compensate`, `_finish`, `_replay`). |
+| `app/services/order_service.py` | Lectures, recherche et création de client, changement manuel de statut avec journal d'audit. |
+| `app/clients/service_clients.py` | Les trois `ResilientClient` et le `ServiceTokenProvider` du compte `svc-orders`. |
+| `app/repositories/order_repository.py` | Requêtes SQL des commandes ; écritures outbox. `customer_repository.py` : table `customers`. |
+| `app/models/order_status.py` | Machine à états manuelle `MANUAL_TRANSITIONS`, `check_transition`. |
+| `app/core/config.py` | `Settings` (pydantic-settings). `database.py` : pool asyncpg. |
+| `app/schemas/contract_models.py` | **Généré** (`datamodel-codegen`, voir section 8) : `CreateOrderRequest`, `StatusChangeRequest`, `OrderStatus`... |
+| `app/exceptions/errors.py` | `IdempotencyConflict` ; le format d'erreur commun vient de `watchstore_common.errors`. |
+
+Pas de dossier `app/security/` : le JWT et les rôles sont vérifiés par `watchstore_common.security.require_role`, sans code propre au service.
 | `tests/` | Tests unitaires, voir [tests/README.md](tests/README.md). |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -185,7 +196,7 @@ sequenceDiagram
   end
 ```
 
-Étapes et code correspondant (`app/saga.py`, `OrderSaga.run`) :
+Étapes et code correspondant (`app/services/saga.py`, `OrderSaga.run`) :
 
 | Étape | Code | Effet | En cas d'échec |
 |---|---|---|---|
@@ -216,9 +227,9 @@ C'est ce qui autorise `ResilientClient` à **réessayer** tous les appels de la 
 ### 4.4 Retries, timeouts, disjoncteurs, bulkhead
 
 Un `ResilientClient` par service appelé (`catalog`, `inventory`, `payments`), créé dans le `lifespan` de
-`main.py` (`libs/python/watchstore_common/src/watchstore_common/resilience.py`) :
+`clients/service_clients.py` (`libs/python/watchstore_common/src/watchstore_common/resilience.py`) :
 
-| Mécanisme | Réglage (`app/config.py`) | Détail |
+| Mécanisme | Réglage (`app/core/config.py`) | Détail |
 |---|---|---|
 | Timeout | `connect_timeout_s=0.5`, `read_timeout_s=2.0` | `httpx.Timeout(2.0, connect=0.5)` |
 | Retry | `max_retries=2` (3 tentatives) | seulement si l'appel est déclaré idempotent ; sur erreur réseau ou 5xx uniquement ; attente `min(2^n × 0,1 s, 2 s) × (0,5 à 1,5)` (exponentielle + gigue). Un 4xx (402, 409) est rendu tel quel. |
@@ -287,7 +298,7 @@ flowchart LR
 ```
 
 `pending`, `paid` et `payment_failed` ne sont posés que par la Saga ou la réconciliation.
-`MANUAL_TRANSITIONS` (`repository.py`) régit le `PATCH` : transition interdite → 409
+`MANUAL_TRANSITIONS` (`models/order_status.py`) régit le `PATCH` : transition interdite → 409
 `INVALID_STATUS_TRANSITION` (et log d'audit `order_status_change_refused`). Une annulation après paiement
 produit `refund_required: true` dans l'événement `order_cancelled` : il n'existe **pas d'API de
 remboursement**, le traitement est manuel.
@@ -428,25 +439,25 @@ SELECT event_type, created_at FROM orders.outbox ORDER BY created_at DESC LIMIT 
 
 | Pour... | Ouvrir |
 |---|---|
-| comprendre l'enchaînement de la Saga | `app/saga.py` (`run`) |
-| une requête SQL ou un événement outbox | `app/repository.py` |
-| un rôle ou un scope de route | `app/main.py` (`require_role`) |
-| un réglage de timeout, retry, disjoncteur | `app/config.py` puis `libs/python/.../resilience.py` |
+| comprendre l'enchaînement de la Saga | `app/services/saga.py` (`run`) |
+| une requête SQL ou un événement outbox | `app/repositories/order_repository.py` |
+| un rôle ou un scope de route | `app/routers/` (`require_role`) |
+| un réglage de timeout, retry, disjoncteur | `app/core/config.py` puis `libs/python/.../resilience.py` |
 | le format d'une requête / réponse | `contracts/openapi/orders.v1.yaml` |
 
 ## 8. Guide de navigation et de maintenance
 
 - **Ajouter une route** : contrat d'abord (`contracts/openapi/orders.v1.yaml`), régénérer
-  `app/contract_models.py`, puis route dans `main.py` et SQL dans `repository.py`. Nouveau préfixe d'URL :
+  `app/schemas/contract_models.py`, puis route dans `routers/`, logique dans `services/` et SQL dans `repositories/`. Nouveau préfixe d'URL :
   ajouter le `PathPrefix` dans le label Traefik de `compose.yaml`.
 - **Régénérer les modèles** (même commande que la CI, `.github/workflows/ci.yml`) :
-  `datamodel-codegen --input contracts/openapi/orders.v1.yaml --input-file-type openapi --output app/contract_models.py --output-model-type pydantic_v2.BaseModel --target-python-version 3.12 --use-annotated --custom-file-header "# Généré depuis contracts/openapi/orders.v1.yaml par 'make gen'. Ne pas modifier à la main."`
-- **Ajouter une étape à la Saga** : `saga.py` ; chaque appel distant doit être idempotent (clé dérivée de
+  `datamodel-codegen --input contracts/openapi/orders.v1.yaml --input-file-type openapi --output app/schemas/contract_models.py --output-model-type pydantic_v2.BaseModel --target-python-version 3.12 --use-annotated --custom-file-header "# Généré depuis contracts/openapi/orders.v1.yaml par 'make gen'. Ne pas modifier à la main."`
+- **Ajouter une étape à la Saga** : `services/saga.py` ; chaque appel distant doit être idempotent (clé dérivée de
   `order_id`) et avoir sa compensation ; finaliser uniquement via `_finish` (garde `only_from=("pending",)`)
   ; rejouer l'étape dans `reconcile`.
 - **Nouvel événement** : `repository._outbox` (même transaction) ; nouveau topic : `aggregate_type` +
   ligne dans `data/kafka/topics/topics.txt`.
-- **Changer la machine à états manuelle** : `MANUAL_TRANSITIONS` (`repository.py`), enum `ToStatus` du
+- **Changer la machine à états manuelle** : `MANUAL_TRANSITIONS` (`models/order_status.py`), enum `ToStatus` du
   contrat, et les tests paramétrés de `tests/test_saga.py`.
 - **Logs** : `make logs s=orders` ou `docker compose logs orders` ; Grafana (Loki)
   `{service="orders"} | json | msg="saga_step"`. Événements utiles : `saga_step`, `confirm_deferred`,

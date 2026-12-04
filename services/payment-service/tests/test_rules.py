@@ -1,4 +1,4 @@
-"""Règles pures du paiement (app.main.decide et app.main.stripe_outcome), testées sans base ni HTTP.
+"""Règles pures du paiement (app.services.payment_rules.decide et stripe_outcome), testées sans base ni HTTP.
 
 Entrées : montant en centimes et 4 derniers chiffres de la carte (simulation) ; code HTTP et corps JSON d'une
 réponse Stripe (PaymentIntent ou erreur), construits à la main : aucun appel réseau.
@@ -10,7 +10,7 @@ majuscules (INSUFFICIENT_FUNDS) ; requires_action (3-D Secure) -> AUTHENTICATION
 import os
 
 os.environ.setdefault("JWT_PUBLIC_KEY_PATH", __file__)  # le contenu n'est pas utilisé par ce test
-from app.main import decide  # noqa: E402
+from app.services.payment_rules import decide  # noqa: E402
 
 
 def test_carte_de_test_refusee():
@@ -26,17 +26,17 @@ def test_paiement_accepte():
 
 
 def test_stripe_accepte_avec_empreinte():
-    from app.main import stripe_outcome
+    from app.services.payment_rules import stripe_outcome
     body = {"id": "pi_1", "status": "succeeded", "latest_charge": {"payment_method_details": {"card": {"fingerprint": "fp_abc"}}}}
     assert stripe_outcome(200, body) == (None, "pi_1", "fp_abc")
 
 
 def test_stripe_carte_refusee():
-    from app.main import stripe_outcome
+    from app.services.payment_rules import stripe_outcome
     body = {"error": {"code": "card_declined", "decline_code": "insufficient_funds", "payment_intent": {"id": "pi_2"}}}
     assert stripe_outcome(402, body) == ("INSUFFICIENT_FUNDS", "pi_2", None)
 
 
 def test_stripe_3ds_refuse_proprement():
-    from app.main import stripe_outcome
+    from app.services.payment_rules import stripe_outcome
     assert stripe_outcome(200, {"id": "pi_3", "status": "requires_action"})[0] == "AUTHENTICATION_REQUIRED"

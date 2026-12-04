@@ -10,9 +10,9 @@ avec le format PHP et que la limitation des tentatives fonctionne.
 
 ```mermaid
 flowchart LR
-  T["test_auth_unit.py"] --> TOK["app/tokens.py"]
-  T --> PWD["app/passwords.py"]
-  T --> RL["app/ratelimit.py"]
+  T["test_auth_unit.py"] --> TOK["app/security/tokens.py"]
+  T --> PWD["app/security/passwords.py"]
+  T --> RL["app/security/ratelimit.py"]
   T --> SEC["watchstore_common.security<br/>(JwtVerifier)"]
   CI["make test / CI (job python)"] --> T
 ```

@@ -3,7 +3,7 @@
  * Entrée : GET /tools.json, servi par le Nginx du front (ui/console/nginx.conf) à partir des ports du .env :
  * la page suit les changements de ports sans rebuild. Ce n'est pas une route /v1 (aucun jeton envoyé).
  * Disponibilité : requête fetch « no-cors » vers chaque console (délai 4 s), relancée toutes les 15 s.
- * Consoles : Swagger, Traefik, pgAdmin, Mongo Express, MinIO (socle), Flink (profil stream), Grafana et Jaeger (profil obs).
+ * Consoles : Swagger, Traefik, pgAdmin, Mongo Express, MinIO (socle), Spark Streaming (profil stream), Grafana et Jaeger (profil obs).
  * Les identifiants affichés sont des NOMS de variables du .env, jamais leurs valeurs.
  */
 import { createResource, For, onCleanup, onMount, Show } from "solid-js";
@@ -18,8 +18,8 @@ const TOOLS: Tool[] = [
   { key: "traefik", name: "Traefik", what: "La gateway : routes déclarées, services derrière, middlewares (limite de débit, vérification du jeton).", profile: "socle", path: "/dashboard/" },
   { key: "pgadmin", name: "pgAdmin", what: "La base PostgreSQL : un schéma par service (orders, inventory, payments, auth, logs) et analytics.", profile: "socle", login: "PGADMIN_EMAIL / PGADMIN_PASSWORD du .env" },
   { key: "mongo_express", name: "Mongo Express", what: "Le catalogue dans MongoDB (base catalog, collection products).", profile: "socle", login: "MONGO_EXPRESS_USER / MONGO_EXPRESS_PASSWORD du .env" },
-  { key: "minio", name: "MinIO (Silo)", what: "Le stockage objet : images produits, data lake Delta (raw → consumption), checkpoints Flink, sauvegardes.", profile: "socle", login: "MINIO_ROOT_USER / MINIO_ROOT_PASSWORD du .env" },
-  { key: "flink", name: "Flink", what: "Les 7 jobs temps réel (KPI, alertes, pic de commandes, fraude) : état, débit, checkpoints, retard des watermarks.", profile: "stream" },
+  { key: "minio", name: "MinIO (Silo)", what: "Le stockage objet : images produits, data lake Delta (raw → consumption), checkpoints Spark, sauvegardes.", profile: "socle", login: "MINIO_ROOT_USER / MINIO_ROOT_PASSWORD du .env" },
+  { key: "spark", name: "Spark Streaming", what: "Interface du driver Spark des 7 jobs temps réel (KPI, alertes, pic de commandes, fraude) : onglet Structured Streaming, débit, durée des micro-lots, watermarks.", profile: "stream" },
   { key: "grafana", name: "Grafana", what: "Tableaux de bord techniques : métriques Prometheus, logs Loki, traces.", profile: "obs" },
   { key: "jaeger", name: "Jaeger", what: "Les traces de bout en bout : une requête suivie à travers la gateway et chaque service.", profile: "obs" },
 ];

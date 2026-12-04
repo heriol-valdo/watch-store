@@ -61,14 +61,14 @@ services/auth-service/
 ├── requirements.txt        dépendances installées dans l'image
 ├── app/                    code du service (voir app/README.md)
 │   ├── __init__.py
-│   ├── main.py             point d'entrée FastAPI, toutes les routes
-│   ├── config.py           variables d'environnement
-│   ├── store.py            accès SQL au schéma auth
-│   ├── tokens.py           émission des JWT RS256
-│   ├── passwords.py        bcrypt et empreintes SHA-256
-│   ├── ratelimit.py        limitation des tentatives (Redis)
-│   ├── seed.py             données de démonstration (conteneur seed-auth)
-│   └── contract_models.py  GÉNÉRÉ depuis contracts/openapi/auth.v1.yaml
+│   ├── main.py             point d'entrée : application FastAPI, lifespan, inclusion des routers
+│   ├── seed.py             données de démonstration (conteneur seed-auth, python -m app.seed)
+│   ├── routers/            routes /v1/auth/* (auth.py) et /v1/admin/* (admin.py)
+│   ├── services/           règles métier : connexion et jetons, administration des comptes
+│   ├── repositories/       user_repository.py : accès SQL au schéma auth
+│   ├── security/           tokens.py (JWT RS256), passwords.py (bcrypt, SHA-256), ratelimit.py (Redis)
+│   ├── core/               config.py : variables d'environnement
+│   └── schemas/            contract_models.py GÉNÉRÉ depuis contracts/openapi/auth.v1.yaml
 └── tests/
     └── test_auth_unit.py   tests unitaires (voir tests/README.md)
 ```
@@ -79,8 +79,10 @@ services/auth-service/
 | `pyproject.toml` | **Config** de développement : dépendances, `watchstore-common` en éditable, pytest `asyncio_mode = "auto"`. Non utilisé par l'image. |
 | `requirements.txt` | Dépendances propres (uvicorn, bcrypt, redis), installées par l'image après `libs/python`. |
 | `app/` | Code applicatif ; **point d'entrée** `app/main.py` (`uvicorn app.main:app`). |
-| `app/contract_models.py` | **Généré** par datamodel-codegen depuis le contrat ; comparé octet par octet en CI. Ne pas modifier. |
+| `app/schemas/contract_models.py` | **Généré** par datamodel-codegen depuis le contrat ; comparé octet par octet en CI. Ne pas modifier. |
 | `tests/` | Tests unitaires sans base ni Redis. |
+
+Dossiers non créés : `clients/` (Auth n'appelle aucun autre service ; Redis ne sert qu'à la limite de tentatives, dans `security/ratelimit.py`), `models/` (tables décrites en SQL dans `data/databases/postgres/sql/04_auth.sql`, lignes asyncpg converties en dictionnaires), `exceptions/` (seul le format commun `ApiError` de `watchstore_common.errors` est utilisé).
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -102,11 +104,11 @@ services/auth-service/
 
 Mécanismes :
 
-- **JWT RS256** (`tokens.py`) : claims `iss=watchstore-auth`, `aud=["watchstore"]`, `sub`, `roles`, `scopes`, `iat`, `exp`, `jti`,
+- **JWT RS256** (`security/tokens.py`) : claims `iss=watchstore-auth`, `aud=["watchstore"]`, `sub`, `roles`, `scopes`, `iat`, `exp`, `jti`,
   en-tête `kid=watchstore-key-1`, durée `JWT_ACCESS_TTL_SECONDS` (900 s). Aucune donnée personnelle dans le jeton.
 - **Vérification** : la bibliothèque commune (`watchstore_common.security`) sert à la fois au ForwardAuth (`/verify`) et aux
   routes d'administration (`require_role("admin")`).
-- **Secrets hachés** (`passwords.py`) : bcrypt coût 12 pour les mots de passe et les clés d'API ; `$2y$` (PHP) accepté.
+- **Secrets hachés** (`security/passwords.py`) : bcrypt coût 12 pour les mots de passe et les clés d'API ; `$2y$` (PHP) accepté.
   Les refresh tokens ne sont stockés que sous forme d'empreinte SHA-256.
 - **Garde-fou `SELF_LOCKOUT`** (409) : un admin ne peut ni retirer son propre rôle admin, ni désactiver ni supprimer son compte.
 - **Événements d'audit** émis (`log(..., category="audit")`) : `login_succeeded`, `login_failed`, `login_rate_limited`,
@@ -169,7 +171,7 @@ JWT_PUBLIC_KEY_PATH=/dev/null pytest -q
 | `JWT_PRIVATE_KEY_PATH` | Clé de signature | `/run/secrets/jwt_private.pem` |
 | `JWT_PUBLIC_KEY_PATH` | Clé de vérification | `/run/secrets/jwt_public.pem` |
 | `JWT_ACCESS_TTL_SECONDS` | Durée du jeton d'accès | `900` |
-| `JWT_KEY_ID`, `REFRESH_TTL_SECONDS`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_SECONDS` | Réglages (code, `config.py`) | `watchstore-key-1`, `86400`, `5`, `60` |
+| `JWT_KEY_ID`, `REFRESH_TTL_SECONDS`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_SECONDS` | Réglages (code, `core/config.py`) | `watchstore-key-1`, `86400`, `5`, `60` |
 | `DEMO_PASSWORD` | Mot de passe des comptes de démonstration (seed) | `CHANGE_ME` |
 | `SVC_ORDERS_API_KEY`, `SVC_CATALOG_API_KEY`, `SVC_WEB_API_KEY` | Clés des comptes techniques (seed) | `CHANGE_ME` |
 | `HOST_UID` | uid du processus (lecture de la clé privée) | `1000` |
@@ -206,18 +208,19 @@ JOIN auth.roles r USING (role_id) GROUP BY u.email;
 
 | Pour… | Ouvrir |
 |---|---|
-| Changer une règle de connexion ou une route | `app/main.py` |
-| Changer le contenu du jeton | `app/tokens.py` (et `libs/python/.../security.py`, `libs/php/.../JwtVerifier.php` si un claim devient obligatoire) |
-| Changer une requête SQL | `app/store.py` (tables dans `data/databases/postgres/sql/04_auth.sql`) |
+| Changer une règle de connexion | `app/services/auth_service.py` (administration : `app/services/admin_service.py`) |
+| Ajouter ou modifier une route | `app/routers/auth.py` ou `app/routers/admin.py` |
+| Changer le contenu du jeton | `app/security/tokens.py` (et `libs/python/.../security.py`, `libs/php/.../JwtVerifier.php` si un claim devient obligatoire) |
+| Changer une requête SQL | `app/repositories/user_repository.py` (tables dans `data/databases/postgres/sql/04_auth.sql`) |
 | Ajouter un compte technique ou un scope | `app/seed.py` + variable dans `.env.example` + `compose.yaml` et `tools/compose.yaml` |
 
 ## 8. Guide de navigation et de maintenance
 
-- **Nouvelle route** : la décrire d'abord dans `contracts/openapi/auth.v1.yaml`, régénérer `app/contract_models.py`
-  (commande datamodel-codegen de `.github/workflows/ci.yml`), puis coder dans `app/main.py`. Sous `/v1/admin`, Traefik
+- **Nouvelle route** : la décrire d'abord dans `contracts/openapi/auth.v1.yaml`, régénérer `app/schemas/contract_models.py`
+  (commande datamodel-codegen de `.github/workflows/ci.yml`), puis coder la route dans `app/routers/` et la règle dans `app/services/`. Sous `/v1/admin`, Traefik
   applique déjà `api-chain` ; sous `/v1/auth`, seule la limitation de débit s'applique : protéger la route avec
   `current_principal` ou `require_role`.
-- **Nouveau rôle** : contrainte `CHECK` de `auth.roles` (SQL), ensemble `ROLES` de `main.py`, matrice
+- **Nouveau rôle** : contrainte `CHECK` de `auth.roles` (SQL), ensemble `ROLES` de `services/admin_service.py`, matrice
   `docs/security/rbac_matrix.md`, et les `require_role` des services concernés.
 - **Logs** : `make logs s=auth` ou `docker compose logs -f auth` ; dans Grafana/Loki `{service="auth"}` ; journal d'audit
   via `GET /v1/audit` (service Logs).

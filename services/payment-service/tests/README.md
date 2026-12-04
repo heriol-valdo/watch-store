@@ -11,8 +11,8 @@ Tests pytest du service payments, **sans base ni réseau** : règles pures `deci
 ```mermaid
 flowchart LR
   PY["pytest"] --> TR["test_rules.py"] & TA["test_read_api.py"] & TC["test_charge_api.py"]
-  TC -->|"TestClient + connexion factice"| CH["app.main.charge"]
-  TR -->|"appel direct"| DEC["app.main.decide<br/>app.main.stripe_outcome"]
+  TC -->|"TestClient + connexion factice"| CH["routers/payments.py<br/>services/payment_service.charge"]
+  TR -->|"appel direct"| DEC["app.services.payment_rules<br/>decide, stripe_outcome"]
   TA -->|"TestClient + Pool factice<br/>dependency_overrides"| MAIN["app.main (routes GET)"]
   CI["CI, make test"] --> PY
 ```

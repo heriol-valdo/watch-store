@@ -79,7 +79,7 @@ contracts/
 | `openapi/` | Un contrat OpenAPI 3.1 par service REST. Voir [openapi/README.md](openapi/README.md). |
 
 Aucun fichier de ce dossier n'est généré. En revanche, des fichiers **générés à partir** de ces contrats existent ailleurs :
-`services/<svc>/app/contract_models.py` (Pydantic), `ui/console/src/api/generated/<svc>.ts` (TypeScript, à la construction du
+`<dossier du service>/app/schemas/contract_models.py` (Pydantic), `ui/console/src/api/generated/<svc>.ts` (TypeScript, à la construction du
 front), `/usr/share/nginx/html/all/watchstore.v1.json` dans l'image Swagger (fusion).
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -104,7 +104,7 @@ front), `/usr/share/nginx/html/all/watchstore.v1.json` dans l'image Swagger (fus
 ```mermaid
 flowchart TD
   E["Éditer contracts/openapi/orders.v1.yaml"] --> V["make test<br/>validate_contracts.py"]
-  V --> G["datamodel-codegen<br/>services/orders-service/app/contract_models.py"]
+  V --> G["datamodel-codegen<br/>services/orders-service/app/schemas/contract_models.py"]
   V --> T["npm run build (frontend)<br/>src/api/generated/orders.ts"]
   V --> S["make up : image swagger reconstruite<br/>merge_contracts.py"]
   G --> CODE["Adapter services/orders-service/app/*.py"]
@@ -143,7 +143,7 @@ python ci/validate_contracts.py
 
 # Régénérer les modèles Pydantic d'un service (mêmes options que la CI ; pas de cible make pour cela)
 datamodel-codegen --input contracts/openapi/orders.v1.yaml --input-file-type openapi \
-  --output services/orders-service/app/contract_models.py --output-model-type pydantic_v2.BaseModel \
+  --output services/orders-service/app/schemas/contract_models.py --output-model-type pydantic_v2.BaseModel \
   --target-python-version 3.12 --use-annotated \
   --custom-file-header "# Généré depuis contracts/openapi/orders.v1.yaml par 'make gen'. Ne pas modifier à la main."
 

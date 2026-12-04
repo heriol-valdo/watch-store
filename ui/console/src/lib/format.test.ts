@@ -3,7 +3,7 @@
  * Environnement « node » fixé dans vite.config.ts (test.environment) : aucun DOM nécessaire.
  * Vérifie : euros() et int() (« - » si absent, séparateurs fr-FR), count() (« 100+ » pour une liste plafonnée),
  * ago() aux bornes (à l'instant, s, min, h) et la présence d'un libellé ALERT_TYPE pour chaque type d'alerte émis
- * par les jobs Flink (CHECK de analytics.alerts, data/databases/postgres/sql/05_analytics.sql).
+ * par les jobs Spark (CHECK de analytics.alerts, data/databases/postgres/sql/05_analytics.sql).
  */
 import { describe, expect, it } from "vitest";
 import { ago, ALERT_TYPE, count, euros, int } from "./format";
@@ -35,7 +35,7 @@ describe("format", () => {
     expect(ago(before(7200), now)).toBe("il y a 2 h");
   });
 
-  it("ALERT_TYPE : un libellé pour chaque type d'alerte Flink", () => {
+  it("ALERT_TYPE : un libellé pour chaque type d'alerte Spark", () => {
     const types = ["low_stock", "payment_failure_spike", "order_peak", "abandoned_cart", "warehouse_saturation",
       "fraud_repeated_refusals", "fraud_multiple_cards", "fraud_order_burst", "fraud_abnormal_amount"];
     for (const t of types) expect(ALERT_TYPE[t], t).toBeTruthy();

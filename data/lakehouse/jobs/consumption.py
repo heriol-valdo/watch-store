@@ -7,7 +7,7 @@ Entrées : curated/fact_stock_snapshots (dernier instantané par entrepôt et pr
 curated/fact_orders (commandes du jour au statut « paid »), filtrés sur process_date = --date.
 Sorties : consumption/warehouse_fill_rate (units, capacity, fill_pct, status) et consumption/daily_sales
 (orders, revenue_cents), Delta partitionné par day, réécriture de la journée (replaceWhere) : idempotent.
-Seuil saturation_proche : THRESHOLD_PCT = 90 (même règle que WarehouseFillJob côté Flink). Cron 01:40.
+Seuil saturation_proche : THRESHOLD_PCT = 90 (même règle que le job temps réel warehouse_fill). Cron 01:40.
 """
 import argparse
 from datetime import date

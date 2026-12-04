@@ -3,7 +3,7 @@
  * Son : critique = double bip aigu, attention = un bip, info = silencieux (les paniers abandonnés sont trop fréquents) ;
  * au plus un son toutes les 3 s, sauf playAlert(..., true) (bouton « Tester le son »).
  * Entrées : historique GET /v1/dashboard/alerts (sans son) puis le direct de subscribeAlerts() (lib/sse.ts) ; les alertes
- * sont produites par les jobs Flink et lues par le service Dashboard dans la table alerts du schéma analytics.
+ * sont produites par les jobs Spark et lues par le service Dashboard dans la table alerts du schéma analytics.
  * Sortie : liveAlerts() = { alerts (50 max, dédoublonnées sur alert_id), latest (toast 8 s), dismiss, muted, toggleMute, stop }.
  * Réglage du son gardé dans localStorage (clé watchstore.sound). Singleton créé par createRoot ; resetAlerts() à la déconnexion.
  */

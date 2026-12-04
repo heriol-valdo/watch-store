@@ -15,7 +15,7 @@ from common import CHECKPOINTS, ZONES, spark
 from pyspark.sql import functions as F
 
 TOPICS = ["orders", "payments", "inventory", "shipments", "clickstream", "catalog", "audit",   # audit : conservation longue
-          "alerts"]   # alertes Flink : lues par personne d'autre, archivées ici
+          "alerts"]   # alertes Spark Streaming : lues par personne d'autre, archivées ici
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP") or "kafka:9092"   # passée au conteneur lake-ingest (lake.yaml)
 
 

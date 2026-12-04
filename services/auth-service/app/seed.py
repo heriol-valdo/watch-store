@@ -13,7 +13,7 @@ import os
 
 import asyncpg
 
-from .passwords import hash_secret
+from .security.passwords import hash_secret
 
 SERVICE_CLIENTS = {   # scopes : docs/security/rbac_matrix.md
     "svc-orders": ("SVC_ORDERS_API_KEY", ["catalog:read", "inventory:reserve", "payments:charge"]),

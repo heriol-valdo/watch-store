@@ -1,11 +1,11 @@
 # Intégration continue du monorepo : chaque langage n'est testé que si son dossier (ou un contrat) change.
 # Les contrats sont validés en premier : ils sont la source de vérité commune aux trois langages.
 # Déclencheurs : push sur main et develop, toute pull request. Détail de chaque job : .github/workflows/README.md.
-#   changes               dorny/paths-filter : quels langages ont changé (sorties python, php, java, lake, front)
+#   changes               dorny/paths-filter : quels langages ont changé (sorties python, php, streaming, lake, front)
 #   contracts-and-secrets gitleaks, ci/validate_contracts.py, diff GraphQL incompatible (PR seulement)
 #   python / php          lint, modèles générés à jour (make gen), PHPStan niveau 6, tests unitaires (matrice par service)
 #   log-pipeline          fluent-bit --dry-run et docker compose config, tous profils dont backup (toujours exécuté)
-#   java / lake / front   mvn verify ; ruff + pytest du lake ; npm ci + build (types générés depuis contracts/)
+#   streaming / lake / front   ruff + pytest de Spark Streaming et du lake (PySpark, Java 17) ; npm ci + build (types générés depuis contracts/)
 #   e2e                   push uniquement : make up puis make test-e2e sur la pile réelle
 # Équivalent local rapide : .pre-commit-config.yaml (make hooks) ; tests locaux : make test.
 name: ci
@@ -24,7 +24,7 @@ jobs:
     outputs:
       python: ${{ steps.f.outputs.python }}
       php: ${{ steps.f.outputs.php }}
-      java: ${{ steps.f.outputs.java }}
+      streaming: ${{ steps.f.outputs.streaming }}
       lake: ${{ steps.f.outputs.lake }}
       front: ${{ steps.f.outputs.front }}
     steps:
@@ -36,7 +36,7 @@ jobs:
             contracts: &contracts ['contracts/**']
             python: [*contracts, 'services/orders-service/**', 'services/stock-service/**', 'services/payment-service/**', 'data/dashboard-api/**', 'services/auth-service/**', 'services/logs-service/**', 'services/shop-service/**', 'libs/python/**']
             php: [*contracts, 'services/catalog-service/**', 'libs/php/**', 'data/databases/mongo/seed/**']
-            java: ['streaming/**', 'contracts/events/**']
+            streaming: ['data/spark-streaming/**', 'contracts/events/**']
             lake: ['data/lakehouse/**', 'contracts/events/**']
             front: [*contracts, 'ui/console/**']
 
@@ -61,27 +61,37 @@ jobs:
     needs: [changes, contracts-and-secrets]
     if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
-    strategy: { matrix: { service: [orders, inventory, payments, dashboard, auth, logs, shop] } }   # = PY_SERVICES du Makefile
+    strategy:   # = PY_SERVICES du Makefile : nom du contrat (contracts/openapi/<contract>.v1.yaml) et dossier du service
+      matrix:
+        include:
+          - { contract: orders, dir: services/orders-service }
+          - { contract: inventory, dir: services/stock-service }
+          - { contract: payments, dir: services/payment-service }
+          - { contract: dashboard, dir: data/dashboard-api }
+          - { contract: auth, dir: services/auth-service }
+          - { contract: logs, dir: services/logs-service }
+          - { contract: shop, dir: services/shop-service }
+    name: python (${{ matrix.contract }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e libs/python/watchstore_common pytest pytest-asyncio ruff datamodel-code-generator && pip install -r services/${{ matrix.service }}/requirements.txt
+      - run: pip install -e libs/python/watchstore_common pytest pytest-asyncio ruff datamodel-code-generator && pip install -r ${{ matrix.dir }}/requirements.txt
       - name: Les modèles générés sont à jour avec le contrat
         run: |
-          [ -f contracts/openapi/${{ matrix.service }}.v1.yaml ] || exit 0
-          datamodel-codegen --input contracts/openapi/${{ matrix.service }}.v1.yaml --input-file-type openapi --output /tmp/m.py \
+          [ -f contracts/openapi/${{ matrix.contract }}.v1.yaml ] || exit 0
+          datamodel-codegen --input contracts/openapi/${{ matrix.contract }}.v1.yaml --input-file-type openapi --output /tmp/m.py \
             --output-model-type pydantic_v2.BaseModel --target-python-version 3.12 --use-annotated \
-            --custom-file-header "# Généré depuis contracts/openapi/${{ matrix.service }}.v1.yaml par 'make gen'. Ne pas modifier à la main." || exit 0
-          diff -q /tmp/m.py services/${{ matrix.service }}/app/contract_models.py
-      - run: ruff check services/${{ matrix.service }} libs/python
-      - run: cd services/${{ matrix.service }} && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q || [ $? -eq 5 ]   # 5 = aucun test
+            --custom-file-header "# Généré depuis contracts/openapi/${{ matrix.contract }}.v1.yaml par 'make gen'. Ne pas modifier à la main." || exit 0
+          diff -q /tmp/m.py ${{ matrix.dir }}/app/schemas/contract_models.py
+      - run: ruff check ${{ matrix.dir }} libs/python
+      - run: cd ${{ matrix.dir }} && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q || [ $? -eq 5 ]   # 5 = aucun test
 
   php:
     needs: [changes, contracts-and-secrets]
     if: needs.changes.outputs.php == 'true'
     runs-on: ubuntu-latest
-    strategy: { matrix: { service: [catalog] } }
+    strategy: { matrix: { service: [catalog-service] } }
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -94,19 +104,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v $PWD/infra/fluent-bit:/fluent-bit/etc fluent/fluent-bit:3.1.9 /fluent-bit/bin/fluent-bit -c /fluent-bit/etc/fluent-bit.conf --dry-run
+      - run: docker run --rm -v $PWD/observability/fluent-bit:/fluent-bit/etc fluent/fluent-bit:3.1.9 /fluent-bit/bin/fluent-bit -c /fluent-bit/etc/fluent-bit.conf --dry-run
       - name: Configuration Docker Compose valide
         run: bash scripts/init-env.sh && docker compose --profile stream --profile lake --profile obs --profile demo --profile backup config --quiet
 
-  java:
+  streaming:   # Spark Structured Streaming (PySpark) : KPI et alertes temps réel
     needs: [changes]
-    if: needs.changes.outputs.java == 'true'
+    if: needs.changes.outputs.streaming == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17", cache: maven }
-      - run: cd streaming && mvn -B verify
+        with: { distribution: temurin, java-version: "17" }
+      - run: pip install pyspark==3.5.2 prometheus-client pyyaml pytest ruff
+      - run: ruff check data/spark-streaming && cd data/spark-streaming && pytest -q
 
   lake:
     needs: [changes]
@@ -119,7 +132,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - run: pip install pyspark==3.5.2 delta-spark==3.2.0 pyyaml prometheus-client pytest ruff
-      - run: ruff check lake && cd lake && pytest -q
+      - run: ruff check data/lakehouse && cd data/lakehouse && pytest -q
 
   front:
     needs: [changes, contracts-and-secrets]
@@ -129,10 +142,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: npm, cache-dependency-path: ui/console/package-lock.json }
-      - run: cd frontend && npm ci && npm run build      # génère les types depuis les contrats puis vérifie avec tsc
+      - run: cd ui/console && npm ci && npm run build      # génère les types depuis les contrats puis vérifie avec tsc
 
   e2e:   # à chaque push sur main et develop
-    needs: [contracts-and-secrets, log-pipeline, python, php, java, lake, front]
+    needs: [contracts-and-secrets, log-pipeline, python, php, streaming, lake, front]
     if: always() && github.event_name == 'push' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:

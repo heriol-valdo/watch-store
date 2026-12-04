@@ -1,4 +1,5 @@
 # Lakehouse PySpark + Delta sur MinIO. Profil « lake » (suppose le profil stream) : make up-lake
+# Image watchstore/lake:dev construite par le service spark-streaming (profil stream, data/spark-streaming/compose.yaml).
 # lake-ingest : streaming continu Kafka > zone raw (data/lakehouse/jobs/raw_ingest.py), attend kafka-init et minio-init.
 # lake-batch : conteneur au repos (sleep infinity) dans lequel cron et make lake-job lancent ./run-job.sh <job>.
 # cron : Ofelia, planning data/cron/ofelia.ini (heure locale TZ) ; par docker.sock, exécute les jobs du lake dans
@@ -14,7 +15,7 @@ x-logging: &logging
   options: { fluentd-address: "localhost:${FLUENT_BIT_PORT:-24224}", fluentd-async: "true", tag: "docker.{{.Name}}" }
 
 x-lake: &lake
-  image: watchstore/lake:dev           # construite par lake-batch seulement : un seul build pour les deux services
+  image: watchstore/lake:dev           # construite par spark-streaming (data/spark-streaming/compose.yaml) : un seul build
   logging: *logging
   environment: &lake-env
     TZ: ${TZ}            # dates « hier » du cron et partitions du lake au même fuseau (data/lakehouse/jobs/common.py)
@@ -41,10 +42,6 @@ services:
   lake-batch:          # conteneur au repos dans lequel le cron lance les jobs batch
     <<: *lake
     profiles: [lake]
-    build:
-      context: .
-      dockerfile: data/spark/Dockerfile
-      args: { SPARK_IMAGE: "${SPARK_IMAGE}" }
     restart: unless-stopped
     command: ["sleep", "infinity"]
     environment:

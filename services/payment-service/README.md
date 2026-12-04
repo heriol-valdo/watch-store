@@ -7,7 +7,7 @@ Stripe en **mode test** quand `STRIPE_SECRET_KEY` est défini et que la boutique
 |---|---|
 | Contrat | `contracts/openapi/payments.v1.yaml` |
 | Données | PostgreSQL, schéma `payments` (rôle dédié `svc_payments`, DDL `data/databases/postgres/sql/03_payments.sql`) |
-| Modèles | `app/contract_models.py`, généré depuis le contrat (ne pas modifier, la CI le compare) |
+| Modèles | `app/schemas/contract_models.py`, généré depuis le contrat (ne pas modifier, la CI le compare) |
 | Transverse | `libs/python/watchstore_common` (sécurité, logs, télémétrie, résilience, outbox) |
 | Image | `services/<service>/Dockerfile`, `watchstore/payments:dev` |
 
@@ -75,8 +75,13 @@ services/payment-service/
 ├── requirements.txt      dépendances d'exécution (uvicorn)
 ├── app/
 │   ├── __init__.py
-│   ├── contract_models.py  GÉNÉRÉ depuis contracts/openapi/payments.v1.yaml
-│   └── main.py             POINT D'ENTRÉE : règles de décision (simulation, Stripe) et routes
+│   ├── main.py             POINT D'ENTRÉE : app FastAPI, lifespan (pool, client Stripe), router
+│   ├── routers/            endpoints /v1/payments (controller)
+│   ├── schemas/            contract_models.py GÉNÉRÉ depuis contracts/openapi/payments.v1.yaml (dto)
+│   ├── services/           encaissement idempotent, lectures, règles decide() et stripe_outcome()
+│   ├── clients/            appel HTTP à Stripe
+│   ├── repositories/       SQL de la table payments + outbox
+│   └── core/               Settings, pool PostgreSQL
 └── tests/
     ├── test_charge_api.py  POST /v1/payments : validation (422), même clé en concurrence
     ├── test_read_api.py    routes de lecture et contrôle d'accès
@@ -87,9 +92,16 @@ services/payment-service/
 |---|---|
 | `compose.yaml` | **Démarrage** : image `watchstore/payments:dev`, variables (dont `PAYMENT_LIMIT_CENTS` et `STRIPE_SECRET_KEY`, vide = simulation), clé publique JWT, labels Traefik et Prometheus, logs Fluent Bit. |
 | `pyproject.toml`, `requirements.txt` | **Config** Python (voir orders, même modèle). |
-| `app/main.py` | **Point d'entrée** : `Settings`, `decide`, `stripe_outcome`, `charge_stripe`, `validate_charge`, `charge`, `payments_of_order`, `get_payment`. Voir [app/README.md](app/README.md). |
-| `app/contract_models.py` | **Généré** : `ChargeRequest` (importé par `main.py` pour valider le corps de `POST`), `Payment`, `Provider`, `Method`, `Status`, `Error`. |
+| `app/main.py` | **Point d'entrée** : application, lifespan, inclusion du router. Voir [app/README.md](app/README.md). |
+| `app/routers/payments.py` | `charge`, `payments_of_order`, `get_payment` : routes et rôles, sans logique. |
+| `app/services/` | `payment_service.py` (`validate_charge`, `charge`, lectures), `payment_rules.py` (`decide`, `stripe_outcome`). |
+| `app/clients/stripe_client.py` | `create_stripe_client`, `charge_stripe`. |
+| `app/repositories/payment_repository.py` | Requêtes SQL, `PAYMENT_COLS`, outbox. |
+| `app/core/` | `Settings` (instance `settings`) et pool asyncpg. |
+| `app/schemas/contract_models.py` | **Généré** : `ChargeRequest` (importé par `services/payment_service.py` pour valider le corps de `POST`), `Payment`, `Provider`, `Method`, `Status`, `Error`. |
 | `tests/` | Voir [tests/README.md](tests/README.md). |
+
+Dossiers non créés : `models/` (la table `payments` est décrite en SQL dans `data/databases/postgres/sql/`, le service manipule des lignes asyncpg), `security/` (JWT et rôles vérifiés par `watchstore_common.security`), `exceptions/` (seul le format commun `ApiError` de `watchstore_common.errors` est utilisé).
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -216,15 +228,15 @@ SELECT event_type, payload->'payload' FROM payments.outbox ORDER BY created_at D
 
 | Pour... | Ouvrir |
 |---|---|
-| changer la règle de refus | `app/main.py`, `decide` (+ `tests/test_rules.py`) |
-| changer l'interprétation d'une réponse Stripe | `app/main.py`, `stripe_outcome` (+ `tests/test_rules.py`) |
+| changer la règle de refus | `app/services/payment_rules.py`, `decide` (+ `tests/test_rules.py`) |
+| changer l'interprétation d'une réponse Stripe | `app/services/payment_rules.py`, `stripe_outcome` (+ `tests/test_rules.py`) |
 | activer Stripe | `STRIPE_SECRET_KEY=sk_test_...` dans `.env` puis `make restart s=payments` |
 | changer le seuil | `PAYMENT_LIMIT_CENTS` dans `.env` puis `make restart s=payments` |
 | ajouter une colonne exposée | `PAYMENT_COLS` + contrat |
 
 ## 8. Guide de navigation et de maintenance
 
-- Nouvelle route : contrat `contracts/openapi/payments.v1.yaml` → modèles régénérés → `app/main.py`.
+- Nouvelle route : contrat `contracts/openapi/payments.v1.yaml` → modèles régénérés → `app/routers/payments.py`, logique dans `app/services/`, SQL dans `app/repositories/`.
 - Ne jamais exposer `card_last4` ni `idem_key` (les tests de `test_read_api.py` le vérifient).
 - Un remboursement (`refunded`) n'est pas implémenté : les annulations après paiement sont signalées
   `refund_required` par Orders et traitées à la main.

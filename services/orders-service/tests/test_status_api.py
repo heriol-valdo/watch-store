@@ -11,6 +11,7 @@ from uuid import uuid4
 os.environ.setdefault("JWT_PUBLIC_KEY_PATH", __file__)  # le contenu n'est pas utilisé : le principal est injecté
 import pytest  # noqa: E402
 from app import main  # noqa: E402
+from app.services import order_service  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from watchstore_common.errors import ApiError  # noqa: E402
 from watchstore_common.security import Principal, current_principal  # noqa: E402
@@ -39,8 +40,8 @@ def client(monkeypatch):
                     return False
             return Ctx()
 
-    monkeypatch.setattr(main.repo, "change_status", fake_change)
-    monkeypatch.setattr(main.repo, "load_order", fake_load)
+    monkeypatch.setattr(order_service.repo, "change_status", fake_change)
+    monkeypatch.setattr(order_service.repo, "load_order", fake_load)
     main.app.state.pool = Pool()
     role = {"value": "logistics"}
     main.app.dependency_overrides[current_principal] = lambda: Principal("u-1", frozenset({role["value"]}), frozenset())

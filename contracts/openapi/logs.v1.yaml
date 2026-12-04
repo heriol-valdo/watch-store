@@ -2,7 +2,7 @@
 # Routes : /logs/search, /logs/trace/{trace_id}, /logs/stats, /logs/services (requêtes LogQL construites par le
 #          service vers Loki, jamais saisies par l'utilisateur), /audit et /audit/verify (journal d'audit chaîné
 #          par hachage, schéma PostgreSQL audit, alimenté par le topic Kafka watchstore.audit.v1).
-# Consommé par : services/logs-service/app/contract_models.py (modèles Pydantic générés, comparés en CI),
+# Consommé par : services/logs-service/app/schemas/contract_models.py (modèles Pydantic générés, comparés en CI),
 #   ui/console/scripts/gen-api.mjs (types src/api/generated/logs.ts), Swagger UI, ci/validate_contracts.py.
 # Format des lignes de log manipulées : contracts/logs/log_record.schema.json.
 openapi: 3.1.0

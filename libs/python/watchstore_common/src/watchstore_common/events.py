@@ -1,9 +1,9 @@
 """Enveloppe commune des événements (contracts/events/event_envelope.schema.json).
 
 La colonne outbox.payload contient l'enveloppe COMPLÈTE : Debezium la publie telle quelle,
-donc Flink (Java) et PySpark lisent le même format quel que soit le producteur.
+donc les jobs PySpark (streaming et lake) lisent le même format quel que soit le producteur.
 
-envelope() : {event_id (uuid4), event_type, event_time (heure UTC ISO 8601, temps métier des fenêtres Flink), source,
+envelope() : {event_id (uuid4), event_type, event_time (heure UTC ISO 8601, temps métier des fenêtres Spark), source,
 schema_version=1, trace_id, payload}. write_outbox(conn, ...) : INSERT dans la table outbox du schéma courant (search_path
 du rôle svc_<nom>), à appeler DANS la transaction métier (pattern outbox, ADR-018). aggregate_id devient la clé du
 message Kafka ; aggregate_type choisit le topic watchstore.<aggregate_type>.v1 (connecteur Debezium EventRouter).

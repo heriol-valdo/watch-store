@@ -37,7 +37,7 @@ config: init ## Vérifie toute la configuration sans rien démarrer
 up: init ## Socle : bases, outils d'admin, gateway, logs, 8 services, console, boutique, données de démo
 	$(DC) up -d
 	@$(MAKE) --no-print-directory urls
-up-stream: init ## Socle + Kafka, Debezium, Flink (alertes temps réel)
+up-stream: init ## Socle + Kafka, Debezium, Spark Structured Streaming (KPI et alertes temps réel)
 	$(DC) --profile stream up -d
 up-lake: init ## Socle + streaming + lake (ingestion continue, jobs batch) et cron
 	$(DC) $(LAKE) up -d
@@ -83,8 +83,8 @@ demo-refus: ## Paiements refusés (carte 0000) : Saga, stock rendu
 	$(DC) --profile stream --profile demo run --rm traffic-generator python generate.py --rate 1 --declined
 chaos-stock: ## Service Stock arrêté 60 s : circuit breaker ouvert, statut dégradé dans Grafana
 	bash tools/chaos/stop_service.sh inventory 60
-chaos-flink: ## Arrêt brutal du TaskManager Flink : reprise depuis le checkpoint
-	bash tools/chaos/kill_flink_taskmanager.sh
+chaos-spark: ## Arrêt brutal (kill -9) du driver Spark Streaming : reprise depuis les checkpoints
+	bash tools/chaos/kill_spark_streaming.sh
 check-counts: ## Comptages Kafka et PostgreSQL après une reprise (exactly-once)
 	$(DC) --profile stream --profile demo run --rm traffic-generator python compare_counts.py
 lake-job: ## Lance un job du lake : make lake-job j="staging.py orders --date 2026-11-02"
@@ -128,4 +128,4 @@ urls: ## Adresses utiles
 	@echo "Traefik            http://localhost:$(TRAEFIK_DASHBOARD_PORT)"
 	@echo "Grafana     (obs)  http://localhost:$(GRAFANA_PORT)"
 	@echo "Jaeger      (obs)  http://localhost:$(JAEGER_PORT)"
-	@echo "Flink    (stream)  http://localhost:$(FLINK_UI_PORT)"
+	@echo "Spark UI (stream)  http://localhost:$(or $(SPARK_UI_PORT),4040)"

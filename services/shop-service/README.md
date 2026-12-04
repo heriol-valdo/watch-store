@@ -7,7 +7,7 @@ appelle les API internes de la plateforme avec le compte technique `svc-web`, do
 
 | | |
 |---|---|
-| Contrat | [`contracts/openapi/shop.v1.yaml`](../../contracts/openapi/shop.v1.yaml) (serveur `http://localhost:8090/api`, modèles générés `app/contract_models.py`) |
+| Contrat | [`contracts/openapi/shop.v1.yaml`](../../contracts/openapi/shop.v1.yaml) (serveur `http://localhost:8090/api`, modèles générés `app/schemas/contract_models.py`) |
 | Données | PostgreSQL, schéma `shop` (rôle `svc_shop`) : tables `accounts`, `sessions` |
 | Exposition | `/api/...` relayé par `storefront` (port `STOREFRONT_PORT`, 8090) ; **pas de route Traefik** |
 | Compte technique | `svc-web` (scopes `orders:create`, `fraud:read`), clé `SVC_WEB_API_KEY` |
@@ -73,8 +73,14 @@ services/shop-service/
 ├── requirements.txt
 ├── app/
 │   ├── __init__.py
-│   ├── contract_models.py   généré par make gen depuis contracts/openapi/shop.v1.yaml (non importé)
-│   └── main.py              point d'entrée : configuration, toutes les routes
+│   ├── main.py              point d'entrée : application FastAPI, lifespan, inclusion des routers
+│   ├── routers/             routes /api : catalog.py, account.py, checkout.py
+│   ├── schemas/             entrées Pydantic (account.py, checkout.py) et contract_models.py GÉNÉRÉ (non importé)
+│   ├── services/            règles métier : catalogue, comptes clients, commande et suivi
+│   ├── clients/             Catalog (GraphQL), Inventory, Orders, Dashboard (ResilientClient, compte svc-web)
+│   ├── repositories/        account_repository.py : SQL des tables shop.accounts et shop.sessions
+│   ├── security/            passwords.py (scrypt, empreinte de session), rate_limit.py (limite de débit)
+│   └── core/                config.py : variables d'environnement
 └── tests/
     └── test_shop.py         règles métier avec des doubles des services internes
 ```
@@ -85,8 +91,10 @@ services/shop-service/
 | `pyproject.toml` | **Config** de développement et pytest (non utilisé par l'image). |
 | `requirements.txt` | Dépendances du modèle Python + `email-validator` (type `EmailStr`). |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py`. |
-| `app/contract_models.py` | **Généré** (`make gen`), comparé en CI, non importé. Ne pas modifier. |
+| `app/schemas/contract_models.py` | **Généré** (`make gen`), comparé en CI, non importé. Ne pas modifier. |
 | `tests/` | Tests unitaires (voir [tests/README.md](tests/README.md)), lancés par `make test` et la CI. |
+
+Dossiers non créés : `models/` (tables décrites en SQL dans `data/databases/postgres/sql/11_shop.sql`, lignes asyncpg manipulées telles quelles), `exceptions/` (seul le format commun `ApiError` de `watchstore_common.errors` est utilisé).
 
 Tables (créées par `data/databases/postgres/sql/11_shop.sql` sur une base neuve, ou par la migration
 `data/databases/postgres/migrations/2026-11-03_shop_fraude.sql`) :
@@ -231,9 +239,9 @@ LEFT JOIN shop.sessions s ON s.account_id = a.account_id AND s.expires_at > now(
 
 | Pour… | Ouvrir |
 |---|---|
-| Ajouter un champ produit à la boutique | `app/main.py` (`PRODUCT_FIELDS`), puis `ui/storefront/src/api.ts` et `format.ts` |
-| Changer un message d'erreur de paiement | `app/main.py` (`checkout`) |
-| Changer les plafonds anti-rafale | `app/main.py` (`Settings`) ou variables d'environnement dans `compose.yaml` |
+| Ajouter un champ produit à la boutique | `app/clients/catalog_client.py` (`PRODUCT_FIELDS`), puis `ui/storefront/src/api.ts` et `format.ts` |
+| Changer un message d'erreur de paiement | `app/services/checkout_service.py` (`checkout`) |
+| Changer les plafonds anti-rafale | `app/core/config.py` (`Settings`) ou variables d'environnement dans `compose.yaml` |
 | Changer la règle de blocage | `streaming/alert_rules.yaml`, `FraudDetectionJob` et `data/dashboard-api/app/main.py` (`fraud_status`) |
 | Changer le relais `/api` | `ui/storefront/default.conf.template` |
 

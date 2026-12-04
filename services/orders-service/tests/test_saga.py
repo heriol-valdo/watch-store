@@ -1,7 +1,7 @@
 """Tests unitaires de la Saga avec des doubles : paiement refusé => stock rendu ; idempotence ; réconciliation.
 
 Aucun réseau ni base : FakeClient remplace les ResilientClient (catalog, inventory, payments), FakePool le pool asyncpg
-(verrou consultatif simulé) et la fixture env remplace les fonctions de app.repository (transitions, réponses figées
+(verrou consultatif simulé) et la fixture env remplace les fonctions de app.repositories.order_repository (transitions, réponses figées
 et identifiants mémorisés sont enregistrés en mémoire pour les assertions).
 Couvre aussi les 4xx inattendus d'Inventory ou de Payments (502 UNEXPECTED_RESPONSE, compensation) et la machine à
 états des changements manuels (repository.check_transition).
@@ -12,9 +12,9 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from app import repository
-from app import saga as saga_mod
-from app.contract_models import CreateOrderRequest
+from app.repositories import order_repository as repository
+from app.schemas.contract_models import CreateOrderRequest
+from app.services import saga as saga_mod
 from watchstore_common.errors import ApiError
 
 

@@ -20,7 +20,8 @@ include:
   - { path: data/databases/compose.yaml,          project_directory: ., env_file: .env }   # PostgreSQL, MongoDB, Redis, MinIO
   - { path: gateway/compose.yaml,       project_directory: ., env_file: .env }   # Traefik, Swagger UI
   - { path: observability/logging.compose.yaml,       project_directory: ., env_file: .env }   # Fluent Bit, Loki
-  - { path: data/kafka/compose.yaml,     project_directory: ., env_file: .env }   # Kafka, Debezium, Flink   (profil stream)
+  - { path: data/kafka/compose.yaml,     project_directory: ., env_file: .env }   # Kafka, Debezium          (profil stream)
+  - { path: data/spark-streaming/compose.yaml, project_directory: ., env_file: .env }   # Spark Structured Streaming (profil stream)
   - { path: data/lakehouse/compose.yaml,          project_directory: ., env_file: .env }   # PySpark, cron            (profil lake)
   - { path: observability/compose.yaml, project_directory: ., env_file: .env }   # Prometheus, Grafana...  (profil obs)
   - { path: tools/compose.yaml,         project_directory: ., env_file: .env }   # données de démo, générateur (profil demo)

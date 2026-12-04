@@ -6,7 +6,7 @@ Entrepôts, quantités, réservations tout ou rien, compensation (release) et co
 |---|---|
 | Contrat | `contracts/openapi/inventory.v1.yaml` |
 | Données | PostgreSQL, schéma `inventory` (rôle dédié `svc_inventory`, DDL `data/databases/postgres/sql/02_inventory.sql`, données `07_seed_reference.sql`) |
-| Modèles | `app/contract_models.py`, généré depuis le contrat (ne pas modifier, la CI le compare) |
+| Modèles | `app/schemas/contract_models.py`, généré depuis le contrat (ne pas modifier, la CI le compare) |
 | Transverse | `libs/python/watchstore_common` (sécurité, logs, télémétrie, résilience, outbox, tâches périodiques) |
 | Décisions | ADR-012 (Saga, expiration des réservations), ADR-018 (outbox + CDC) |
 | Image | `services/<service>/Dockerfile`, `watchstore/inventory:dev` |
@@ -69,8 +69,12 @@ services/stock-service/
 ├── requirements.txt      dépendances d'exécution (uvicorn)
 ├── app/
 │   ├── __init__.py
-│   ├── contract_models.py  GÉNÉRÉ depuis contracts/openapi/inventory.v1.yaml
-│   └── main.py             POINT D'ENTRÉE : routes, réservations, tâche d'expiration
+│   ├── main.py             POINT D'ENTRÉE : app FastAPI, lifespan (pool, tâche d'expiration), routers
+│   ├── routers/            endpoints /v1/reservations, /v1/warehouses, /v1/inventory (controller)
+│   ├── schemas/            contract_models.py GÉNÉRÉ depuis contracts/openapi/inventory.v1.yaml (dto)
+│   ├── services/           réservations, release, confirm, expiration ; niveaux et entrepôts
+│   ├── repositories/       SQL du schéma inventory + outbox
+│   └── core/               Settings, pool PostgreSQL
 └── tests/
     ├── test_expiry.py        tâche de fond d'expiration
     └── test_reservations.py  POST /v1/reservations, même clé en concurrence
@@ -81,9 +85,15 @@ services/stock-service/
 | `compose.yaml` | **Démarrage** : image `watchstore/inventory:dev`, variables, clé publique JWT, labels Traefik et Prometheus, logs Fluent Bit. |
 | `pyproject.toml` | **Config** : dépendance editable vers `watchstore_common`, extras dev, réglages pytest. |
 | `requirements.txt` | **Config** : `uvicorn[standard]`. |
-| `app/main.py` | **Point d'entrée** : toutes les routes, `outbox()`, `_close()`, `expire_reservations()`. Voir [app/README.md](app/README.md). |
-| `app/contract_models.py` | **Généré** : `Warehouse`, `StockLevel`, `Reservation`, `ReservationState`... (seul `Warehouse` est importé). |
+| `app/main.py` | **Point d'entrée** : application, lifespan, `expire_reservations()` (passage de la tâche de fond), inclusion des routers. Voir [app/README.md](app/README.md). |
+| `app/routers/` | Routes et contrôle des rôles, sans logique métier. |
+| `app/services/` | `reservation_service.py` (`reserve`, `close_reservation`, `expire_reservations`), `stock_service.py` (entrepôts, niveaux). |
+| `app/repositories/stock_repository.py` | Toutes les requêtes SQL, `outbox()`, `IDEM_CONSTRAINT`. |
+| `app/core/` | `Settings` et pool asyncpg. |
+| `app/schemas/contract_models.py` | **Généré** : `Warehouse`, `StockLevel`, `Reservation`, `ReservationState`... (seul `Warehouse` est importé). |
 | `tests/` | Voir [tests/README.md](tests/README.md). |
+
+Dossiers non créés : `clients/` (le Stock n'appelle aucun autre service), `models/` (tables décrites en SQL dans `data/databases/postgres/sql/02_inventory.sql`, lignes asyncpg manipulées telles quelles), `security/` (JWT et rôles vérifiés par `watchstore_common.security`), `exceptions/` (seul le format commun `ApiError` de `watchstore_common.errors` est utilisé).
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -110,7 +120,7 @@ services/stock-service/
 - **Idempotence** : `reservations.idem_key` UNIQUE (`resa-<order_id>` côté Orders) ; deux requêtes simultanées
   avec la même clé : l'`INSERT` de la seconde attend le commit de la première puis viole la contrainte
   `reservations_idem_key_key`, sa transaction est annulée (rien n'est réservé deux fois) et elle renvoie la
-  réservation enregistrée (200) ; `_close` relit le
+  réservation enregistrée (200) ; `close_reservation` relit le
   statut **sous `FOR UPDATE`** et renvoie l'état tel quel s'il n'est plus `active` (release, confirm et
   expiration rejouables sans double effet).
 - **Expiration** (`expire_reservations`, tâche `reservations_expire`) : toutes les
@@ -217,13 +227,13 @@ arrêté 60 s → disjoncteur d'Orders ouvert).
 
 | Pour... | Ouvrir |
 |---|---|
-| la règle de choix d'entrepôt | `app/main.py`, `reserve` (requête `ORDER BY available DESC`) |
+| la règle de choix d'entrepôt | `app/repositories/stock_repository.py`, `best_warehouse` (requête `ORDER BY available DESC`) |
 | la garde « stock suffisant » | `data/databases/postgres/sql/02_inventory.sql`, `reserve_line()` |
 | la durée de vie d'une réservation | `02_inventory.sql`, `expires_at DEFAULT now() + interval '15 minutes'` |
 
 ## 8. Guide de navigation et de maintenance
 
-- Nouvelle route : contrat `contracts/openapi/inventory.v1.yaml` → modèles régénérés → `app/main.py` ;
+- Nouvelle route : contrat `contracts/openapi/inventory.v1.yaml` → modèles régénérés → `app/routers/`, `app/services/`, `app/repositories/` ;
   nouveau préfixe : label Traefik de `compose.yaml`.
 - Nouvel événement : passer par `outbox()` pour garder l'état complet dans le `payload` (Flink en dépend).
 - Changer le TTL des réservations : `02_inventory.sql` (+ migration) ; garder

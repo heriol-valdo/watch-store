@@ -1,7 +1,7 @@
 /*
  * Onglet « Vue d'ensemble » (route / ; admin, catalog_manager, analyst, logistics) : le tableau de bord du jour.
  * KPI : GET /v1/dashboard/summary (CA, commandes payées, panier moyen, refus, taux de rupture, fraîcheur, `previous`
- * = hier à la même heure) ; courbes : GET /v1/dashboard/orders-hourly?day_offset=0 et 1 (fenêtres Flink, schéma analytics).
+ * = hier à la même heure) ; courbes : GET /v1/dashboard/orders-hourly?day_offset=0 et 1 (fenêtres Spark, schéma analytics).
  * Stock critique : GET /v1/inventory/low-stock ; noms des produits : GraphQL products(first: 100).
  * Selon le rôle : dernières commandes (GET /v1/orders, limit 7) et entrepôts (fill-rate) pour admin, analyst, logistics ;
  * santé des services (GET /v1/platform/health) pour admin.
@@ -81,7 +81,7 @@ function Kpi(props: { label: string; help: string; loading?: boolean; value: str
   );
 }
 
-/** Onglet 1 : chiffres du jour (Flink) comparés à hier, activité horaire, files « À traiter », alertes, stocks, entrepôts, santé. */
+/** Onglet 1 : chiffres du jour (Spark) comparés à hier, activité horaire, files « À traiter », alertes, stocks, entrepôts, santé. */
 export default function Overview() {
   const ops = hasRole("admin", "analyst", "logistics");
   const { counts, refetch: refetchTodo } = todo();
@@ -159,7 +159,7 @@ export default function Overview() {
           <h2>Vue d'ensemble</h2>
           <p>Ce qui se passe dans la boutique aujourd'hui : les ventes, ce qui demande une action, et l'état de chaque module.</p>
           <span class="updated">Mis à jour à {updated().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · <Freshness seconds={summary()?.data_freshness_seconds} />
-            <Hint text="Les indicateurs sont calculés par Flink à la minute, avec environ 10 minutes de retard (tolérance accordée aux événements tardifs)." below /></span>
+            <Hint text="Les indicateurs sont calculés par Spark Structured Streaming à la minute, mis à jour toutes les 10 s et corrigés pendant 10 minutes (tolérance accordée aux événements tardifs)." below /></span>
         </div>
         <div class="pageactions">
           <span class="period" data-tip="Chaque chiffre est comparé à hier, à la même heure de la journée">Aujourd'hui <small>vs hier à la même heure</small></span>
@@ -237,7 +237,7 @@ export default function Overview() {
 
       <h3 class="section-title">Alertes temps réel</h3>
       <article class="card" id="journal">
-        <h3>Journal des alertes <Hint text="Détectées par Flink : rupture de stock, pic de refus de paiement, pic de commandes, panier abandonné, entrepôt saturé et fraude par client (refus répétés, cartes multiples, rafale, montant anormal). Les critiques sont sonores." /></h3>
+        <h3>Journal des alertes <Hint text="Détectées par Spark : rupture de stock, pic de refus de paiement, pic de commandes, panier abandonné, entrepôt saturé et fraude par client (refus répétés, cartes multiples, rafale, montant anormal). Les critiques sont sonores." /></h3>
         <div class="chips small" role="group" aria-label="Filtrer par gravité">
           <button aria-pressed={!level()} onClick={() => setLevel("")}>Toutes</button>
           <For each={LEVELS}>{(l) => <button aria-pressed={level() === l} class={l} onClick={() => setLevel(l)}><span class="dot" />{SEVERITY[l]}</button>}</For>
@@ -281,7 +281,7 @@ export default function Overview() {
 
         <RoleGuard roles={["admin", "analyst", "logistics"]}>
           <article class="card">
-            <h3>Entrepôts <Hint text="Taux de remplissage calculé par Flink. Au-delà de 90 %, l'entrepôt est signalé « saturation proche »." /><A class="label" href="/logistique">détail</A></h3>
+            <h3>Entrepôts <Hint text="Taux de remplissage calculé par Spark. Au-delà de 90 %, l'entrepôt est signalé « saturation proche »." /><A class="label" href="/logistique">détail</A></h3>
             <ul class="fill">
               <For each={fill() ?? []} fallback={<Empty as="li" loading={pending(fill)}>Pas encore de mesure de remplissage.</Empty>}>{(w) =>
                 <li class={w.status}>

@@ -131,7 +131,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Durée du dernier checkpoint Flink (ms)",
+      "title": "Durée du dernier micro-lot Spark Streaming, checkpoint compris (s)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -145,15 +145,15 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "flink_jobmanager_job_lastCheckpointDuration",
-          "legendFormat": "{{job_name}}"
+          "expr": "watchstore_streaming_batch_duration_seconds",
+          "legendFormat": "{{query}}"
         }
       ],
       "id": 7
     },
     {
       "type": "timeseries",
-      "title": "Échecs de paiement par minute (calculés par Flink)",
+      "title": "Échecs de paiement par minute (calculés par Spark Streaming)",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "pg-analytics"

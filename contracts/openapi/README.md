@@ -112,7 +112,7 @@ make gen
 
 # Équivalent pour un seul service (Paiement)
 datamodel-codegen --input contracts/openapi/payments.v1.yaml --input-file-type openapi \
-  --output services/payment-service/app/contract_models.py --output-model-type pydantic_v2.BaseModel \
+  --output services/payment-service/app/schemas/contract_models.py --output-model-type pydantic_v2.BaseModel \
   --target-python-version 3.12 --use-annotated \
   --custom-file-header "# Généré depuis contracts/openapi/payments.v1.yaml par 'make gen'. Ne pas modifier à la main."
 

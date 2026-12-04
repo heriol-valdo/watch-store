@@ -12,7 +12,7 @@
 -- du schéma shop (à accorder à la main si besoin).
 -- =====================================================================
 
--- Paiements : ce que la détection de fraude (Flink) lit dans l'événement, et le prestataire utilisé.
+-- Paiements : ce que la détection de fraude (job temps réel) lit dans l'événement, et le prestataire utilisé.
 --   customer_id      : client payeur (clé des règles « par client »)
 --   card_fingerprint : empreinte de la carte (SHA-256 calculé dans le navigateur, ou empreinte Stripe) ;
 --                      permet de compter les cartes différentes sans jamais stocker le numéro
@@ -26,7 +26,7 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_ref text;
 CREATE INDEX IF NOT EXISTS idx_payments_customer ON payments (customer_id, created_at);
 RESET ROLE;
 
--- Alertes : les quatre règles de fraude du job Flink FraudDetectionJob
+-- Alertes : les quatre règles de fraude du job temps réel de fraude (data/spark-streaming/jobs/fraud_detection.py)
 SET ROLE svc_analytics;
 SET search_path = analytics;
 ALTER TABLE alerts DROP CONSTRAINT IF EXISTS alerts_alert_type_check;

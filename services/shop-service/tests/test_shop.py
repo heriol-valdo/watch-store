@@ -1,6 +1,6 @@
 """Règles métier de la boutique (services/shop-service), sans base ni services internes.
 
-Entrées : TestClient FastAPI sur app.main (lifespan non lancé) ; app.state.orders, catalog, inventory et dashboard
+Entrées : TestClient FastAPI sur app.main (lifespan non lancé, limite de débit lue dans app.security.rate_limit) ; app.state.orders, catalog, inventory et dashboard
 remplacés par des doubles de ResilientClient qui renvoient des httpx.Response choisies par le test ; app.state.pool
 remplacé par un double (sessions et comptes).
 Vérifie : client bloqué par la fraude > 403 PAYMENT_BLOCKED sans appel à la Saga ; commande payée avec la clé
@@ -17,6 +17,9 @@ os.environ.setdefault("JWT_PUBLIC_KEY_PATH", __file__)  # le contenu n'est pas u
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from app import main  # noqa: E402
+from app.core.config import settings  # noqa: E402
+from app.security import rate_limit  # noqa: E402
+from app.security.passwords import check_password, hash_password  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from watchstore_common.errors import ApiError  # noqa: E402
 from watchstore_common.service_token import ServiceTokenProvider  # noqa: E402
@@ -53,7 +56,7 @@ def _body(**extra):
 
 @pytest.fixture
 def client():
-    main._hits.clear()
+    rate_limit._hits.clear()
     main.app.state.dashboard = Fake(lambda m, u, kw: (200, {"blocked": False}))
     return TestClient(main.app)
 
@@ -94,17 +97,17 @@ def test_limite_par_email_429(client):
     main.app.state.orders = _orders(lambda m, u, kw: (402, {}))
     body = _body()
     codes = [client.post("/api/checkout", json={**body, "checkout_id": str(uuid4())}).status_code
-             for _ in range(main.settings.checkout_per_email_per_10min + 1)]
-    assert codes[:-1] == [402] * main.settings.checkout_per_email_per_10min and codes[-1] == 429
+             for _ in range(settings.checkout_per_email_per_10min + 1)]
+    assert codes[:-1] == [402] * settings.checkout_per_email_per_10min and codes[-1] == 429
 
 
 def test_purge_des_cles_inactives(monkeypatch):
-    main._hits.clear()
-    main._hits["login:ip:1.2.3.4"].append(0.0)              # dernière tentative il y a longtemps
-    main._hits["login:ip:5.6.7.8"].append(10_000.0)          # tentative récente
-    monkeypatch.setattr(main, "_last_purge", 0.0)
-    main._purge(10_100.0)
-    assert list(main._hits) == ["login:ip:5.6.7.8"]
+    rate_limit._hits.clear()
+    rate_limit._hits["login:ip:1.2.3.4"].append(0.0)              # dernière tentative il y a longtemps
+    rate_limit._hits["login:ip:5.6.7.8"].append(10_000.0)          # tentative récente
+    monkeypatch.setattr(rate_limit, "_last_purge", 0.0)
+    rate_limit._purge(10_100.0)
+    assert list(rate_limit._hits) == ["login:ip:5.6.7.8"]
 
 
 def _paged(total: int, ref_at: int):
@@ -168,10 +171,10 @@ def test_produit_inactif_404_et_disponibilite(client):
 
 
 def test_mots_de_passe_scrypt():
-    h = main.hash_password("un-mot-de-passe-long")
+    h = hash_password("un-mot-de-passe-long")
     assert h.startswith("scrypt$") and "un-mot-de-passe" not in h
-    assert main.check_password("un-mot-de-passe-long", h) and not main.check_password("faux", h)
-    assert not main.check_password("x", "format-inconnu")
+    assert check_password("un-mot-de-passe-long", h) and not check_password("faux", h)
+    assert not check_password("x", "format-inconnu")
 
 
 async def test_jeton_de_service_auth_arretee_503():

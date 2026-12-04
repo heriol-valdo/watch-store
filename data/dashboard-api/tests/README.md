@@ -9,7 +9,8 @@ Tests de la route interne `GET /v1/fraud/customers/{customer_id}`, seule règle 
 
 ```mermaid
 flowchart LR
-  T["test_fraud.py"] --> MAIN["app/main.py<br/>fraud_status"]
+  T["test_fraud.py"] --> MAIN["app/main.py > routers/fraud.py<br/>services/fraud_service.py"]
+  TP["test_pipeline.py"] --> PS["services/platform_service.py<br/>pipeline (httpx.MockTransport)"]
   CI["make test / CI (job python)"] --> T
 ```
 
@@ -19,12 +20,14 @@ Entrant : `make test`, la CI (`.github/workflows/ci.yml`, job `python`). Sortant
 
 ```
 tests/
-└── test_fraud.py
+├── test_fraud.py
+└── test_pipeline.py
 ```
 
 | Fichier | Rôle |
 |---|---|
 | `test_fraud.py` | 4 tests : client sans alerte non bloqué (et `FRAUD_BLOCK_MINUTES` passé à la requête SQL) ; alerte `critical` > `blocked` et `blocked_until` = dernière critique + `FRAUD_BLOCK_MINUTES` ; alerte `warning` seule sans blocage ; 403 sans le scope `fraud:read` ou pour le rôle `analyst`. |
+| `test_pipeline.py` | 3 tests : requêtes Spark Streaming (`/status`) renvoyées dans `streaming`, triées ; Prometheus et Kafka Connect injoignables listés dans `unavailable` ; driver Spark injoignable ; planning Ofelia traduit. |
 
 ## 4. Fonctionnement technique et fonctionnel
 

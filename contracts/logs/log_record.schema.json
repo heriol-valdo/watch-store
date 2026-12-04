@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Format commun d'une ligne de log WatchStore (ADR-020)",
-  "description": "Chaque service écrit une ligne JSON par événement sur la sortie standard, quel que soit son langage. Le collecteur Fluent Bit normalise aussi les logs que l'on ne contrôle pas (PostgreSQL, Kafka, Flink) vers ce format.",
+  "description": "Chaque service écrit une ligne JSON par événement sur la sortie standard, quel que soit son langage. Le collecteur Fluent Bit normalise aussi les logs que l'on ne contrôle pas (PostgreSQL, Kafka, Spark) vers ce format.",
   "type": "object",
   "required": ["ts", "level", "service", "language", "category", "msg"],
   "properties": {
     "ts":        { "type": "string", "format": "date-time" },
     "level":     { "enum": ["debug", "info", "warning", "error", "critical"] },
-    "service":   { "type": "string", "examples": ["orders", "catalog", "flink-taskmanager"] },
+    "service":   { "type": "string", "examples": ["orders", "catalog", "spark-streaming"] },
     "language":  { "enum": ["python", "php", "java", "typescript", "infra"] },
     "category":  { "enum": ["app", "access", "audit", "security"],
                    "description": "audit = action ou refus à conserver dans le journal d'audit infalsifiable" },

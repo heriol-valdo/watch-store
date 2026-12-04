@@ -10,9 +10,9 @@ injections, masquage des données sensibles et détection d'une falsification du
 
 ```mermaid
 flowchart LR
-  T["test_logs_unit.py"] --> LQ["app/logql.py"]
-  T --> MSK["app/masking.py"]
-  T --> AC["app/audit_chain.py"]
+  T["test_logs_unit.py"] --> LQ["app/services/logql.py"]
+  T --> MSK["app/security/masking.py"]
+  T --> AC["app/services/audit_chain.py"]
   TR["test_loki_routes.py"] --> MAIN["app/main.py<br/>(Loki simulé)"]
   CI["make test / CI (job python)"] --> T
 ```
@@ -63,8 +63,8 @@ pytest -q -k chaine           # falsification de l'audit détectée
 
 ## 8. Guide de navigation et de maintenance
 
-- Tout nouveau filtre de `logql.py` doit avoir un cas accepté et un cas refusé ici.
-- Tout nouveau motif de `masking.py` doit avoir une assertion dans `test_masquage`.
+- Tout nouveau filtre de `app/services/logql.py` doit avoir un cas accepté et un cas refusé ici.
+- Tout nouveau motif de `app/security/masking.py` doit avoir une assertion dans `test_masquage`.
 - Les routes `/v1/logs/*` sont testées avec un Loki simulé ; `/v1/audit*` (base réelle) et le consommateur Kafka ne le
   sont pas : utiliser la pile lancée et `tests/e2e`.
 

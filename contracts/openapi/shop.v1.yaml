@@ -6,7 +6,7 @@
 #          « Toutes les API » de Swagger (gateway/swagger/merge_contracts.py, serveur global 8080/v1) appelle bien 8090/api.
 # Erreurs métier au format commun {code, message, trace_id} (libs/python errors.py) ; 422 de validation au format
 # FastAPI {detail: [...]}.
-# Consommé par : services/shop-service/app/contract_models.py (modèles générés par `make gen`, comparés en CI, non importés),
+# Consommé par : services/shop-service/app/schemas/contract_models.py (modèles générés par `make gen`, comparés en CI, non importés),
 #   Swagger UI, ci/validate_contracts.py. Les types du storefront sont écrits à la main (ui/storefront/src/api.ts).
 # Changement incompatible : créer shop.v2.yaml plutôt que modifier ce fichier.
 openapi: 3.1.0

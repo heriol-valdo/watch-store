@@ -6,9 +6,9 @@ des comptes @watchstore.local ; détection d'une entrée d'audit falsifiée (aud
 Lancement : cd services/logs-service && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q.
 """
 import pytest
-from app import logql
-from app.audit_chain import GENESIS, entry_hash, from_log_record, verify
-from app.masking import mask
+from app.security.masking import mask
+from app.services import logql
+from app.services.audit_chain import GENESIS, entry_hash, from_log_record, verify
 
 
 def test_requete_logql_construite_depuis_des_filtres_valides():
