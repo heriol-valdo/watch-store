@@ -15,7 +15,11 @@ x-logging: &logging
 
 services:
   postgres:
-    image: postgres:${POSTGRES_VERSION}
+    # Image officielle + pgvector (recherche vectorielle de l'assistant), voir data/databases/postgres/Dockerfile
+    build:
+      context: data/databases/postgres
+      args: { POSTGRES_VERSION: "${POSTGRES_VERSION}" }
+    image: watchstore/postgres:${POSTGRES_VERSION}-pgvector
     restart: unless-stopped
     logging: *logging
     # wal_level=logical : nécessaire à Debezium (lecture des tables outbox)
@@ -33,6 +37,7 @@ services:
       ANALYTICS_DB_PWD: ${ANALYTICS_DB_PWD}
       LOGS_DB_PWD: ${LOGS_DB_PWD}
       SHOP_DB_PWD: ${SHOP_DB_PWD}
+      ASSISTANT_DB_PWD: ${ASSISTANT_DB_PWD}
       # new-service-pg-env: un <NOM>_DB_PWD par nom de PG_SERVICE_SCHEMAS (lu par l'init) ; scripts/new-service.sh insère au-dessus
       BACKUP_DB_PWD: ${BACKUP_DB_PWD}
       CDC_DB_PWD: ${CDC_DB_PWD}

@@ -17,6 +17,7 @@ flowchart LR
   APP --> CONF["Confirmation /confirmation/:ref"]
   APP --> ACC["Account /compte"]
   APP --> TRK["Track /suivi"]
+  APP --> AST["AssistantPage /assistant"]
   HOME & LIST & PROD -->|"GET /api/products[/id]"| API["api.ts -> shop"]
   CO -->|"GET /api/config, POST /api/checkout, POST /api/account/register"| API
   ACC -->|"/api/account/*"| API
@@ -36,7 +37,8 @@ pages/
 ├── Checkout.tsx
 ├── Confirmation.tsx
 ├── Account.tsx
-└── Track.tsx
+├── Track.tsx
+└── AssistantPage.tsx
 ```
 
 | Fichier | Route | Rôle | Appels API |
@@ -48,6 +50,7 @@ pages/
 | `Confirmation.tsx` | `/confirmation/:ref?email=` | Remerciement, référence, lien de suivi, invitation à créer un compte | aucun |
 | `Account.tsx` | `/compte` | Connexion / création (`Auth`) ou historique des commandes (`Dashboard`), déconnexion ; `?retour=commande` | `POST /api/account/login`, `/register`, `/logout`, `GET /api/account/orders` |
 | `Track.tsx` | `/suivi?email=&ref=` | Suivi sans compte : statut, frise des étapes, lignes, total | `GET /api/orders/lookup` |
+| `AssistantPage.tsx` | `/assistant` | Assistante en plein écran (même conversation que la bulle) : ce qu'elle sait faire, `ChatPanel` | `GET /api/assistant/status`, `POST /api/assistant/chat` |
 
 Tous les fichiers exportent leur composant par défaut (`export default`), condition du chargement `lazy`.
 
