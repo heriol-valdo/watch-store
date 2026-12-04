@@ -186,6 +186,8 @@ function Bell() {
 }
 
 function Shell(props: { children: JSX.Element }) {
+  // La disparition de la session démonte Shell ; arrêter aussi les singletons globaux (polling et flux SSE).
+  onCleanup(() => { resetTodo(); resetAlerts(); });
   const location = useLocation();
   const { counts } = todo();
   const { latest, dismiss, muted, toggleMute } = liveAlerts();
@@ -203,7 +205,7 @@ function Shell(props: { children: JSX.Element }) {
   const toggleGroup = (title: string) =>
     setClosedGroups(closedGroups().includes(title) ? closedGroups().filter((t) => t !== title) : [...closedGroups(), title]);
   const name = () => me()?.display_name ?? ROLE_LABELS[session()!.roles[0]!] ?? "Compte";
-  const signOut = () => { resetTodo(); resetAlerts(); logout(); };
+  const signOut = () => logout();
   onMount(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }

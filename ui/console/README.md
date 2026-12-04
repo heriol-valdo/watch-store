@@ -35,7 +35,7 @@ Principes :
   attributs.
 - **Une seule origine** : le front et l'API sont servis par la même gateway (`http://localhost:8080`), les
   appels partent vers `/v1/...` en chemin relatif : pas de CORS, pas d'URL d'API à configurer.
-- **Sécurité** : le jeton est gardé en mémoire et renouvelé avant expiration. Les onglets sont filtrés selon le
+- **Sécurité** : la session est gardée dans `sessionStorage` (effacée à la fermeture de l'onglet) et les jetons sont renouvelés avant expiration. Les onglets sont filtrés selon le
   rôle par confort ; les API contrôlent toujours les droits (403).
 - **Interface auto-explicative** : chaque KPI, carte et colonne porte une aide « i » (`Hint`, `data-tip`) ; tout
   élément sans explication reçoit au moins un `title` automatique (`src/lib/autotitle.ts`). Les listes affichent
@@ -198,7 +198,7 @@ du catalogue (`contracts/graphql/catalog.v1.graphql`) n'est **pas** généré : 
 - `login()` : `POST /v1/auth/login {email, password}` → `access_token` (JWT RS256, 15 min), `refresh_token`,
   `expires_in`. `sub` et `roles` sont lus dans le payload du JWT (décodage base64url, **sans** vérification :
   Traefik — ForwardAuth vers `auth` — puis chaque service vérifient la signature).
-- Session dans un **signal en mémoire**, jamais dans `localStorage` : recharger la page redemande la connexion.
+- Session restaurée depuis `sessionStorage` : recharger la page dans le même onglet conserve la connexion ; fermer l'onglet efface la session. Le mot de passe n'est jamais stocké.
 - `accessToken()` est appelé avant chaque requête (middleware `bearer` de `client.ts`, `gql()`, SSE) : si le jeton
   expire dans moins d'une minute, `POST /v1/auth/refresh {refresh_token}` (refresh à usage unique côté auth) ; un
   refus déconnecte.
@@ -388,7 +388,7 @@ Quel fichier ouvrir pour… :
   - `Cannot find module './generated/…'` à `tsc` → lancer `npm run gen:api` (le dossier n'est pas versionné).
   - Console vide, pastilles à 0, aucune alerte → profil `stream` non lancé (`make up-stream`).
   - Pages Flux / Observabilité vides → profils `stream` / `obs` arrêtés (`unavailable` affiché en haut de Flux).
-  - Déconnexion après rechargement : normal, le jeton est en mémoire.
+  - Session perdue après fermeture de l'onglet : normal, les jetons sont conservés dans `sessionStorage`.
   - `npm run dev` : erreurs réseau sur `/v1` → la gateway n'écoute pas sur `localhost:8080`.
   - Modification non visible après `make up` : l'image n'est pas reconstruite, utiliser `make restart s=frontend`.
 - **Changer le logo** : modifier le dessin à la fois dans `Logo` (`Brand.tsx`) et dans `public/favicon.svg`.

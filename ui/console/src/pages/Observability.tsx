@@ -51,6 +51,7 @@ export default function Observability() {
           <p>Santé des services (Prometheus), recherche dans les logs de tout le système (Loki) et journal d'audit chaîné. Consoles : onglet Outils.</p>
         </div>
       </header>
+      <div class="obs-table">
       <DataTable
         rows={health()}
         loading={health.loading}
@@ -69,6 +70,7 @@ export default function Observability() {
           { key: "job", label: "Collecte", help: "Nom du job Prometheus qui collecte les métriques de ce service.", csv: (h) => h.job, render: (h) => <span class="mono">{h.job}</span> },
         ]}
       />
+      </div>
 
       <h3>Logs de tout le système <Hint text="Recherche dans Loki : filtrez par service, niveau, texte ou trace_id pour suivre une requête." /></h3>
       <form class="card logfilters" onSubmit={(e) => {
@@ -94,6 +96,7 @@ export default function Observability() {
         </div>}</For></div>
 
       <h3>Journal d'audit <Hint text="Événements de sécurité chaînés par empreinte : toute modification après coup casse la chaîne." /><button onClick={checkChain} title="Recalcule la chaîne d'empreintes pour vérifier qu'aucune ligne n'a été modifiée">Vérifier l'intégrité</button> <Show when={integrity()}><span class="badge">{integrity()}</span></Show></h3>
+      <div class="obs-table">
       <DataTable
         rows={audit()}
         loading={audit.loading}
@@ -114,6 +117,7 @@ export default function Observability() {
         ]}
         actions={(a) => <Show when={a.path}><IconAction icon={ICON.view} label="Voir les logs de ce service" onClick={() => setFilters({ service: a.service })} /></Show>}
       />
+      </div>
     </section>
   );
 }

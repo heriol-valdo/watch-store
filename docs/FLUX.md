@@ -734,8 +734,9 @@ les appels `/v1` vont aux services par la gateway.
   `contracts/openapi/*.v1.yaml` (`openapi-typescript`) ; les clients `openapi-fetch` de
   `src/api/client.ts` sont typés par ces contrats. Un contrat modifié casse la compilation du front si le
   code ne suit pas. Le catalogue est appelé en GraphQL (`gql()`, `POST /v1/catalog/graphql`).
-- **Session** (`src/lib/auth.ts`) : le jeton est gardé **en mémoire** (pas de `localStorage`) ; recharger la
-  page redemande la connexion. Il est renouvelé par `/v1/auth/refresh` une minute avant son expiration.
+- **Session** (`src/lib/auth.ts`) : les jetons sont gardés dans `sessionStorage` ; recharger la page dans le même
+  onglet conserve la connexion, tandis que fermer l'onglet efface la session. Le jeton est renouvelé par
+  `/v1/auth/refresh` une minute avant son expiration.
 - **Mise en page** (`src/App.tsx`) : barre latérale à sections (Pilotage, Ventes, Opérations, Plateforme) avec une
   pastille quand il y a quelque chose à traiter ; en-tête avec fil d'Ariane, palette « Aller à… » (**Ctrl/⌘ + K**),
   indicateur LIVE, horloge, bouton son et **menu de compte** (nom, e-mail, rôles, dates, son, déconnexion).
