@@ -45,7 +45,7 @@ lib/
 
 | Fichier | Rôle |
 |---|---|
-| `auth.ts` | Signal `session` (jeton en mémoire), `login()`, `logout()`, `accessToken()` (refresh 1 min avant expiration), `hasRole()`, type `Role`. |
+| `auth.ts` | Signal `session` restauré depuis `sessionStorage` (persiste après rechargement dans l'onglet courant), `login()`, `logout()`, `accessToken()` (refresh 1 min avant expiration), `hasRole()`, type `Role`. |
 | `sse.ts` | `subscribeAlerts(onAlert)` : SSE par `fetch` en flux avec `Authorization`, reconnexion 2 s ; type `LiveAlert`. |
 | `alerts.ts` | `liveAlerts()` (singleton : historique + direct, 50 dernières, `latest` en toast 8 s, son), `playAlert()`, `resetAlerts()`. |
 | `todo.ts` | `todo()` (singleton : compteurs rafraîchis toutes les 20 s), `resetTodo()`. |
@@ -57,9 +57,9 @@ lib/
 ## 4. Fonctionnement technique et fonctionnel
 
 - **JWT** : `login()` reçoit `access_token` (RS256, 15 min), `refresh_token`, `expires_in`, lit `sub` et `roles`
-  dans le payload (sans vérifier la signature : c'est le rôle de Traefik et des services). Pas de `localStorage`
-  pour le jeton : recharger = se reconnecter. `accessToken()` renouvelle via `POST /v1/auth/refresh` (refresh à
-  usage unique) ; un échec déconnecte.
+  dans le payload (sans vérifier la signature : c'est le rôle de Traefik et des services). Les jetons sont dans
+  `sessionStorage` : la session reste ouverte après rechargement dans le même onglet et s'efface à sa fermeture.
+  `accessToken()` renouvelle via `POST /v1/auth/refresh` (refresh à usage unique) ; un échec déconnecte.
 - **SSE** : `EventSource` ne permet pas d'en-tête `Authorization`, d'où `fetch` + `TextDecoderStream`. Les
   événements sont séparés par une ligne vide ; seule la ligne `data: ` est décodée en JSON. Le serveur envoie un
   `: keep-alive` chaque seconde.
