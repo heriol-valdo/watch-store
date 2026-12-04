@@ -10,7 +10,7 @@
  *   statut si le service n'en donne pas, erreurs 422 par champ, retryable pour un bouton Réessayer).
  */
 import createClient, { type Middleware } from "openapi-fetch";
-import { accessToken } from "../lib/auth";
+import { accessToken, logout, session } from "../lib/auth";
 import type { paths as OrdersPaths } from "./generated/orders";
 import type { paths as InventoryPaths } from "./generated/inventory";
 import type { paths as DashboardPaths } from "./generated/dashboard";
@@ -22,6 +22,11 @@ const bearer: Middleware = {
     const t = await accessToken();
     if (t) request.headers.set("Authorization", `Bearer ${t}`);
     return request;
+  },
+  onResponse({ response }) {
+    // Un jeton refusé par la gateway (expiré/révoqué) doit quitter l'espace privé immédiatement.
+    if (response.status === 401 && session()) logout();
+    return response;
   },
 };
 
@@ -82,6 +87,7 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
     headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) },
     body: JSON.stringify({ query, variables }),
   });
+  if (r.status === 401 && session()) logout();
   const body = await r.json();
   if (body.errors?.length) throw new Error(body.errors.map((e: { message: string }) => e.message).join(" ; "));
   return body.data as T;

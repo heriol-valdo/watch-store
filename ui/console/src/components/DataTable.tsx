@@ -83,7 +83,7 @@ export function DataTable<T>(props: Props<T>) {
   };
 
   return (
-    <div class={`dt card ${props.loading ? "busy" : ""}`} aria-busy={!!props.loading}>
+    <div class={`dt card ${props.loading ? "busy" : ""} ${props.filters ? "filtered" : ""}`} aria-busy={!!props.loading}>
       <Show when={props.filters || props.searchText || props.exportName}>
         <div class="dt-filters">
           {props.filters}
@@ -123,7 +123,7 @@ export function DataTable<T>(props: Props<T>) {
                     <Show when={c.help}><span class="hint-i tip-below" tabindex="0" role="img" aria-label={c.help} data-tip={c.help}>i</span></Show>
                   </span>
                 </th>}</For>
-              <Show when={props.actions}><th class="num"><span class="sr-only">Actions</span></th></Show>
+              <Show when={props.actions}><th class="num dt-action-col"><span class="sr-only">Actions</span></th></Show>
             </tr>
           </thead>
           <tbody>
@@ -133,12 +133,12 @@ export function DataTable<T>(props: Props<T>) {
                 <For each={[0, 1, 2, 3, 4]}>{() =>
                   <tr class="dt-skeleton" aria-hidden="true">
                     <For each={props.columns}>{() => <td><span class="skeleton" /></td>}</For>
-                    <Show when={props.actions}><td /></Show>
+                    <Show when={props.actions}><td class="dt-action-col" /></Show>
                   </tr>}</For>
               </Show>}>{(r) =>
               <tr class={props.rowClass?.(r) ?? ""}>
                 <For each={props.columns}>{(c) => <td class={c.align === "right" ? "num" : ""}>{c.render(r)}</td>}</For>
-                <Show when={props.actions}><td class="num"><div class="dt-actions">{props.actions!(r)}</div></td></Show>
+                <Show when={props.actions}><td class="num dt-action-col"><div class="dt-actions">{props.actions!(r)}</div></td></Show>
               </tr>}</For>
           </tbody>
         </table>

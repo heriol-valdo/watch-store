@@ -62,41 +62,51 @@ export default function Flow() {
       <div class="pipeline">
         <div class="stage">
           <span class="stagehead" title="Requêtes par seconde reçues par chaque API, et taux d'erreur">1 · API</span>
+          <div class="stage-scroll">
           <For each={api()} fallback={<Empty loading={pending(p)}>Aucune donnée.</Empty>}>{(s) =>
             <div class={`node ${s.up ? "" : "down"}`}><b>{s.service}</b><small>{s.rps.toFixed(1)} req/s{s.error_ratio > 0.01 ? ` · ${(100 * s.error_ratio).toFixed(1)} % err.` : ""}</small></div>}</For>
+          </div>
         </div>
         <div class={`pipe ${apiRps() > 0 ? "on" : ""}`} aria-hidden="true"><span>outbox</span></div>
         <div class="stage">
           <span class="stagehead" title="Debezium lit le WAL PostgreSQL (tables outbox) et le change stream MongoDB, puis publie dans Kafka">2 · Capture (Debezium)</span>
+          <div class="stage-scroll">
           <For each={p()?.connectors ?? []} fallback={<Empty loading={pending(p)}>Kafka Connect injoignable.</Empty>}>{(c) =>
             <div class={`node ${c.state === "RUNNING" && c.tasks.every((t) => t === "RUNNING") ? "" : "down"}`}>
               <b>{c.name.replace(/^watchstore-/, "")}</b><small>{c.state.toLowerCase()} · {c.tasks.length} tâche{c.tasks.length > 1 ? "s" : ""}</small></div>}</For>
           <div class="node ghost"><b>générateur</b><small>clickstream direct</small></div>
+          </div>
         </div>
         <div class={`pipe ${busRate() > 0 ? "on" : ""}`} aria-hidden="true"><span>publie</span></div>
         <div class="stage wide">
           <span class="stagehead" title="Débit de chaque topic Kafka (messages par seconde) et nombre total de messages">3 · Kafka</span>
+          <div class="stage-scroll">
           <For each={topics()} fallback={<Empty loading={pending(p)}>Aucun topic (exporteur Kafka arrêté ?).</Empty>}>{(t) =>
             <div class="topic">
               <div><b>{short(t.topic)}</b><small>{t.per_second.toFixed(1)}/s · {int(t.messages)}</small></div>
               <div class="gauge"><div style={{ width: `${Math.max(2, (100 * t.per_second) / maxRate())}%` }} /></div>
             </div>}</For>
           <Show when={dlq().length}><p class="dlq">DLQ : <For each={dlq()}>{(d) => <span>{short(d.topic)} {int(d.messages)}</span>}</For></p></Show>
+          </div>
         </div>
         <div class={`pipe ${busRate() > 0 ? "on" : ""}`} aria-hidden="true"><span>consomme</span></div>
         <div class="stage">
           <span class="stagehead" title="Requêtes Spark Structured Streaming (KPI, alertes, fraude, DLQ) et ingestion Spark dans le lake">4 · Traitement</span>
+          <div class="stage-scroll">
           <For each={p()?.streaming ?? []} fallback={<Empty loading={pending(p)}>Spark Streaming injoignable.</Empty>}>{(j) =>
             <div class={`node ${j.state === "RUNNING" ? "" : "down"}`}>
               <b>{j.name}</b><small>{j.topic ? `lit ${short(j.topic)} · ` : ""}{j.state === "RUNNING" ? `${int(j.batches)} micro-lots · ${j.input_rows_per_second.toFixed(1)}/s` : j.state.toLowerCase()}</small></div>}</For>
           <div class="node"><b>lake-ingest (Spark)</b><small>Kafka → zone raw, chaque minute</small></div>
+          </div>
         </div>
         <div class={`pipe ${streamOk() > 0 ? "on" : ""}`} aria-hidden="true"><span>écrit</span></div>
         <div class="stage">
           <span class="stagehead" title="Où les résultats sont lus : schéma analytics, service Dashboard, lake Delta">5 · Lecture</span>
+          <div class="stage-scroll">
           <div class="node"><b>analytics</b><small>KPI · alertes · entrepôts</small></div>
           <div class="node"><b>dashboard</b><small>REST + SSE → console</small></div>
           <div class="node"><b>lake Delta</b><small>raw → staging → curated → consumption</small></div>
+          </div>
         </div>
       </div>
 
