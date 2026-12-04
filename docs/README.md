@@ -100,7 +100,7 @@ La page `docs/lake/out/catalog.html` n'existe qu'après le job `catalog_refresh`
 |---|---|
 | Pourquoi Flink et pas Spark pour le temps réel ? | `adr/adr-008.md` |
 | Quel rôle peut appeler `PATCH /v1/orders/{id}/status` ? | `security/rbac_matrix.md` |
-| Pourquoi les KPI arrivent avec 10 minutes de retard ? | `FLUX.md`, section 9 ; `streaming/jobs.md` |
+| À quel rythme les KPI sont-ils mis à jour ? | `FLUX.md`, section 9 ; `streaming/README.md` |
 | À quelle heure tourne le job `curated` ? | `lake/zones.md` (et `infra/cron/ofelia.ini`) |
 | Comment suivre une requête dans les logs ? | `logging.md` |
 | Les KPI restent à zéro | `FLUX.md`, section 15 « Dépannage » |

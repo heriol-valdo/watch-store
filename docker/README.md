@@ -88,7 +88,7 @@ Points d'entrée : `compose.yaml` (racine) et le `Makefile`. Aucun fichier gén�
 | `make up-lake` | Socle + streaming + lake et cron |
 | `make up-obs` | Socle + Prometheus, Grafana, traces |
 | `make up-all` | Tout (sauf le générateur `demo` et la sauvegarde `backup`, lancés à la demande) |
-| `make down` / `make reset` | Arrête / arrête et efface les données |
+| `make stop` / `make down` / `make reset` | Arrête sans supprimer (pause) / supprime les conteneurs (données gardées) / supprime aussi les données |
 
 Les 8 services contiennent leur vrai code (shop, créé par `make new-service`, a ensuite été écrit à la main et sa
 route Traefik retirée : la boutique l'atteint par son propre Nginx). Un service créé par `make new-service` démarre avec un code
@@ -150,8 +150,9 @@ sequenceDiagram
 ## 6. Démarrage et exécution
 
 Docker avec Compose v2.20 ou plus récent (pour `include`) ; `make` et `openssl`.
-Sous Windows : WSL 2 ou Git Bash. Compter 16 Go de RAM pour `make up-all` (environ 10 Go alloués à la VM
-Docker Desktop) ; `make up` seul est bien plus léger.
+Sous Windows : WSL 2 ou Git Bash. Mémoire mesurée : environ 1,2 Go pour `make up`, 4,6 Go pour `make up-all`
+(6 à 8 Go alloués à la VM Docker Desktop suffisent). `make up*` ne reconstruit que les images absentes :
+après un `git pull`, `make build`.
 
 | Variable | Rôle | Défaut (`.env.example`) |
 |---|---|---|

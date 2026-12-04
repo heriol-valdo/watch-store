@@ -669,21 +669,25 @@ Remarques honnêtes :
   Le panier moyen (`avg_basket_cents`) est calculé par le Dashboard, pas par Flink.
 - Un événement plus en retard que la tolérance est ignoré par les fenêtres (pas de sortie latérale).
 
-### Pourquoi les KPI apparaissent avec environ 10 minutes de retard
+### À quel rythme les KPI sont mis à jour
 
-C'est voulu, et c'est la conséquence directe de la tolérance de retard de `KpiRealtimeJob` :
+`KpiRealtimeJob` découpe les paiements en minutes (heure métier) avec une tolérance de **10 minutes** aux
+événements tardifs : le watermark vaut « plus grande heure métier vue » moins 10 minutes, et la fenêtre
+`[14:00, 14:01[` n'est close que quand Flink a lu un paiement daté d'au moins 14:11.
 
-1. Le watermark vaut « plus grande heure métier vue » moins **10 minutes**.
-2. La fenêtre `[14:00, 14:01[` n'est calculée que quand le watermark dépasse 14:01, c'est-à-dire quand
-   Flink a lu un paiement daté d'au moins **14:11**.
-3. Avec un trafic continu, les chiffres d'une minute arrivent donc environ 11 minutes plus tard, et le total
-   « aujourd'hui » du Dashboard ignore les 10 dernières minutes.
-4. Si le trafic **s'arrête**, le watermark ne bouge plus : les dernières minutes restent en attente jusqu'à
-   l'arrivée de nouveaux paiements.
+Pour ne pas attendre cette clôture, la fenêtre a un déclencheur `EarlyUpdates` :
 
-Contrepartie : un événement arrivé en retard (redémarrage de Debezium, rattrapage d'un lag) est encore
-compté s'il a moins de 10 minutes de retard. Pour un affichage plus réactif, il faut baisser
-`Duration.ofMinutes(10)` dans `KpiRealtimeJob.java`, en acceptant de perdre plus d'événements tardifs.
+1. **Pendant la minute** : au plus tard 10 secondes (heure machine) après un paiement, le total de la minute
+   depuis son début est écrit dans `analytics.kpi_windows`. Le CA s'affiche donc presque en direct, y compris
+   quand le trafic s'arrête.
+2. **À la clôture** : le total définitif est écrit une dernière fois. Il inclut un paiement arrivé en retard
+   (redémarrage de Debezium, rattrapage d'un lag) s'il a moins de 10 minutes de retard.
+
+Chaque écriture est un upsert sur `(window_start, metric)` : la dernière valeur remplace la précédente, rien
+n'est compté deux fois. Testé par `EarlyUpdatesTest` (streaming/jobs/src/test).
+
+Avant ce déclencheur (novembre 2026), une minute n'était écrite qu'à sa clôture : le CA arrivait avec environ
+11 minutes de retard, et restait vide si le trafic s'arrêtait.
 
 Ordres de grandeur pour les autres jobs : l'alerte de rupture est quasi immédiate (aucune fenêtre) ; le pic
 d'échecs de paiement arrive environ 2 minutes après la fin de la fenêtre ; le taux de remplissage environ
@@ -954,10 +958,23 @@ Le `Makefile` détecte ce builder (`docker buildx inspect watchstore-dns`) et ex
 
 ### Conteneurs tués, machine qui rame (mémoire)
 
-La pile complète (`make up-all`) demande environ **10 Go** de mémoire dans la VM Docker Desktop :
-Settings > Resources > Memory. MongoDB a déjà un cache plafonné (`--wiredTigerCacheSizeGB 0.25` dans
-`docker/compose/data.yaml`), sans quoi il prendrait la moitié de la RAM de la VM. En cas de mémoire limitée,
-démarrez par couches (`make up`, puis `make up-stream`...).
+La pile complète (`make up-all`) consomme environ **4,6 Go** dans la VM Docker (mesure avec `docker stats`),
+le socle seul environ 1,2 Go : allouez 6 à 8 Go à la VM Docker Desktop (Settings > Resources > Memory).
+Chaque gros consommateur a une taille fixée, sans quoi il prendrait une part de la RAM de la VM :
+
+| Composant | Réglage | Où |
+|---|---|---|
+| MongoDB | `--wiredTigerCacheSizeGB 0.25` | `docker/compose/data.yaml` |
+| Kafka | `KAFKA_HEAP_OPTS=-Xms256m -Xmx512m` | `docker/compose/streaming.yaml` |
+| Kafka Connect (Debezium) | `HEAP_OPTS=-Xms128m -Xmx512m` | `docker/compose/streaming.yaml` |
+| Flink | `jobmanager.memory.process.size: 768m`, `taskmanager.memory.process.size: 1280m` | `FLINK_PROPERTIES` |
+| Client `flink-submit` | `JVM_ARGS=-Xmx256m` | `docker/compose/streaming.yaml` |
+| Spark | `SPARK_DRIVER_MEMORY` : 512m (`lake-ingest`), 1g (`lake-batch`) | `docker/compose/lake.yaml` |
+| Jaeger | `MEMORY_MAX_TRACES=10000` | `docker/compose/observability.yaml` |
+
+Un nouveau composant doit suivre la même règle (taille explicite), puis être mesuré avec `docker stats` après
+`make up-all`. Si un conteneur est tué (`docker inspect -f '{{.State.OOMKilled}}' <conteneur>`), augmentez son
+réglage plutôt que la VM. En cas de mémoire limitée, démarrez par couches (`make up`, puis `make up-stream`...).
 
 ### « port is already allocated » (3000, 27017, 5432...)
 
@@ -978,8 +995,10 @@ Dans l'ordre :
    [section 8](#8-kafka--les-topics)). Un message de la forme `"{\"event_id\"...` signale l'absence de
    `transforms.outbox.table.expand.json.payload=true` dans le connecteur (corrigé dans le dépôt ; relancer
    `docker compose --profile stream up connect-init` pour réappliquer la configuration).
-4. Y a-t-il du trafic **continu** ? Les KPI n'apparaissent qu'après la tolérance de 10 minutes, et seulement
-   si de nouveaux paiements continuent d'arriver (voir [section 9](#pourquoi-les-kpi-apparaissent-avec-environ-10-minutes-de-retard)).
+4. Le job `watchstore-kpi-realtime` est-il `RUNNING` avec le jar à jour ? Les KPI d'une minute sont écrits au
+   plus tard 10 s après un paiement (voir [section 9](#à-quel-rythme-les-kpi-sont-mis-à-jour)). Après une
+   modification de `streaming/`, reconstruire l'image Flink et redémarrer `flink-jobmanager`, `flink-taskmanager`
+   et `flink-submit` : un job déjà lancé garde l'ancien jar.
 5. Vérification directe :
    `docker compose exec postgres psql -U postgres -d watchstore -c "SELECT metric, max(window_start), sum(value) FROM analytics.kpi_windows GROUP BY 1"`.
 

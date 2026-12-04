@@ -66,6 +66,8 @@ services:
     image: jaegertracing/all-in-one:${JAEGER_VERSION}
     restart: unless-stopped
     logging: *logging
+    # Stockage en mémoire : sans plafond, il grossit tant que la pile tourne (les plus anciennes sont oubliées)
+    environment: { MEMORY_MAX_TRACES: "10000" }
     ports: ["${BIND_ADDRESS}:${JAEGER_PORT}:16686"]
 
 volumes:

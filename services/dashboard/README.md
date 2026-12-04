@@ -177,8 +177,9 @@ WHERE window_start >= date_trunc('day', now()) GROUP BY metric;
 ## 8. Guide de navigation et de maintenance
 
 - **Logs** : `make logs s=dashboard` ; Loki `{service="dashboard"}`.
-- **KPI à zéro** : profil `stream` absent, ou retard normal d'environ 10 minutes (tolérance aux événements tardifs de
-  Flink, voir `docs/FLUX.md` section 9) ; `data_freshness_seconds` indique l'âge du dernier calcul.
+- **KPI à zéro** : profil `stream` absent, ou job `watchstore-kpi-realtime` arrêté (les KPI d'une minute sont écrits
+  au plus tard 10 s après un paiement, voir `docs/FLUX.md` section 9) ; `data_freshness_seconds` indique l'âge du
+  dernier calcul.
 - **`/v1/platform/health` en 503** : profil `obs` arrêté.
 - **`unavailable` non vide** dans `/v1/platform/pipeline` : la source citée n'est pas lancée (profil `obs` ou `stream`).
 - Chaque client SSE ouvert garde une boucle qui interroge PostgreSQL chaque seconde (pool de 5 connexions au plus).

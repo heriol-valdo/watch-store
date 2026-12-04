@@ -15,6 +15,8 @@ Entrées : GATEWAY_URL (http://traefik:8080), SVC_WEB_API_KEY (compte technique 
 ANALYTICS_DSN (rôle backup_ro, lecture de orders.customers), KAFKA_BOOTSTRAP (kafka:9092 par défaut).
 Sorties : événements product_view / add_to_cart / checkout_started dans watchstore.clickstream.v1 (enveloppe commune,
 clé = session_id) ; POST /v1/customers et POST /v1/orders (Idempotency-Key gen-<session>) via Traefik.
+Limite de débit de Traefik (infra/traefik/dynamic.yml, 50/s, pointe 100) : un 429 est attendu puis rejoué (post()),
+par exemple pendant la création des 160 clients au premier lancement ; une réponse non JSON n'arrête pas la démo.
 """
 import argparse
 import asyncio
@@ -37,8 +39,31 @@ CATALOG = "query { products(filter: { status: ACTIVE }, first: 100) { edges { no
 producer = Producer({"bootstrap.servers": KAFKA_BOOTSTRAP, "enable.idempotence": True})
 
 
+def post(client, url: str, **kwargs) -> httpx.Response:
+    """POST via la gateway ; sur 429 (limite de débit de Traefik), attend Retry-After (1 s par défaut) et rejoue.
+    Sans risque pour les commandes : l'Idempotency-Key fait d'un rejeu la même commande."""
+    for _ in range(30):
+        r = client.post(url, **kwargs)
+        if r.status_code != 429:
+            return r
+        try:
+            time.sleep(max(float(r.headers.get("Retry-After", 1)), 0.2))
+        except ValueError:
+            time.sleep(1)
+    return r
+
+
+def body(r: httpx.Response) -> dict:
+    """Corps JSON, ou {} si la réponse n'en est pas (page d'erreur de la gateway, 429 en texte...)."""
+    try:
+        data = r.json()
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def token() -> str:
-    r = httpx.post(f"{GATEWAY}/v1/auth/token", json={"client_id": "svc-web", "api_key": os.environ["SVC_WEB_API_KEY"]})
+    r = post(httpx, f"{GATEWAY}/v1/auth/token", json={"client_id": "svc-web", "api_key": os.environ["SVC_WEB_API_KEY"]})
     r.raise_for_status()
     return r.json()["access_token"]
 
@@ -50,7 +75,8 @@ def click(session: str, event_type: str, **payload) -> None:
 
 
 def catalog(client: httpx.Client, headers: dict) -> list[dict]:
-    r = client.post(f"{GATEWAY}/v1/catalog/graphql", headers=headers, json={"query": CATALOG})
+    r = post(client, f"{GATEWAY}/v1/catalog/graphql", headers=headers, json={"query": CATALOG})
+    r.raise_for_status()
     items = [e["node"] for e in r.json()["data"]["products"]["edges"]]
     for p in items:   # popularité : inverse de la racine du prix (une G-Shock part plus souvent qu'une Tudor)
         p["weight"] = 1 / math.sqrt(max(p["currentPrice"]["cents"], 1000) / 100)
@@ -76,9 +102,11 @@ def customer_pool(client: httpx.Client, headers: dict) -> list[str]:
         if c["email"] in known:
             ids.append(known[c["email"]])
             continue
-        r = client.post(f"{GATEWAY}/v1/customers", headers=headers, json=c)
+        r = post(client, f"{GATEWAY}/v1/customers", headers=headers, json=c)
         if r.status_code == 201:
             ids.append(r.json()["customer_id"])
+        else:
+            print("client non créé", c["email"], r.status_code, flush=True)
     print(f"{len(ids)} clients prêts", flush=True)
     return ids
 
@@ -120,12 +148,13 @@ def main() -> None:
                 click(session, "checkout_started", product_id=pick["productId"])
                 buyer = random.choice(regulars) if regulars and random.random() < 0.4 else random.choice(pool)
                 try:
-                    r = client.post(f"{GATEWAY}/v1/orders", headers={**headers, "Idempotency-Key": f"gen-{session}"},
-                                    json={"customer_id": buyer, "lines": lines, "payment": payment(a.declined)})
+                    r = post(client, f"{GATEWAY}/v1/orders", headers={**headers, "Idempotency-Key": f"gen-{session}"},
+                                json={"customer_id": buyer, "lines": lines, "payment": payment(a.declined)})
                 except httpx.HTTPError as exc:   # une commande perdue ne doit pas arrêter la démo
                     print("erreur", type(exc).__name__, flush=True)
                 else:
-                    print(r.status_code, r.json().get("order_ref", r.json().get("code")), flush=True)
+                    b = body(r)
+                    print(r.status_code, b.get("order_ref") or b.get("code") or r.text[:80], flush=True)
                     if r.status_code == 401:
                         headers = {"Authorization": f"Bearer {token()}"}
             producer.poll(0)

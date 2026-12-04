@@ -117,8 +117,9 @@ secrets/              clés générées (ignorées par git)
    (`watchstore.<domaine>.v1`).
 4. **Flink** (7 jobs Java) calcule les KPI à la minute et détecte rupture de stock, pic de refus de paiement,
    panier abandonné, saturation d'entrepôt, pic de commandes et fraude par client ; il écrit dans le schéma PostgreSQL `analytics`
-   (écriture idempotente, checkpoints dans MinIO). Les KPI arrivent avec environ 10 minutes de retard : c'est la
-   tolérance accordée aux événements tardifs.
+   (écriture idempotente, checkpoints dans MinIO). Les KPI de la minute en cours sont publiés au plus tard
+   10 secondes après chaque paiement, puis corrigés jusqu'à la clôture de la minute (tolérance de 10 minutes aux
+   événements tardifs).
 5. Le service **Dashboard** lit `analytics` et pousse les nouvelles alertes au front en Server-Sent Events.
 6. En parallèle, **PySpark** recopie les topics en continu dans la zone raw du lake (Delta sur MinIO) ; des
    jobs nocturnes planifiés par Ofelia alimentent staging, curated et consumption.
@@ -185,13 +186,18 @@ Restitution : écran du front (onglets par rôle), Grafana (« Santé », « Ind
 ## 6. Démarrage et exécution
 
 Prérequis : Docker avec **Compose v2.20 ou plus récent**, `make`, `openssl`.
-Windows : WSL 2 ou Git Bash. Mémoire : environ 4 Go pour `make up`, 16 Go conseillés pour `make up-all`
-(sous Docker Desktop, allouer environ 10 Go à la VM Docker : Settings > Resources > Memory).
+Windows : WSL 2 ou Git Bash. Mémoire mesurée dans Docker : environ 1,2 Go pour `make up`, environ 4,6 Go pour
+`make up-all` (les JVM Kafka, Flink et Spark ont une taille fixée). Sous Docker Desktop, 6 à 8 Go pour la VM
+suffisent (Settings > Resources > Memory) ; une machine de 12 Go est confortable.
+
+Le premier lancement construit les images (environ 5 min) ; les suivants les réutilisent et démarrent en moins
+d'une minute. Après un `git pull` ou une modification du code : `make build` (ou `make restart s=<service>`).
 
 ```bash
 make init       # crée .env avec des secrets aléatoires + clés JWT (une seule fois)
 make up         # socle : bases, outils d'admin, gateway, logs, 8 services, console, boutique, données de démo
 make urls       # adresses utiles
+make build      # reconstruit les images après un git pull (make up ne reconstruit plus à chaque fois)
 ```
 
 Puis, couche par couche :

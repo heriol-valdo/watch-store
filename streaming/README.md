@@ -85,7 +85,7 @@ streaming/
     │   ├── KpiRealtimeJob.java  LowStockAlertJob.java  PaymentFailureSpikeJob.java  OrderPeakJob.java
     │   └── AbandonedCartJob.java  WarehouseFillJob.java  FraudDetectionJob.java
     └── src/test/java/com/watchstore/streaming/jobs/
-        └── FraudDetectionTest.java  LowStockDetectorTest.java  OrderPeakDetectorTest.java  StockoutTrackerTest.java
+        └── EarlyUpdatesTest.java  FraudDetectionTest.java  LowStockDetectorTest.java  OrderPeakDetectorTest.java  StockoutTrackerTest.java
 ```
 
 | Fichier / dossier | Rôle |
@@ -136,9 +136,9 @@ la boutique refuse alors le paiement sans lancer la Saga.
 - Tous les jobs travaillent en **temps métier** (`event_time` de l'enveloppe), jamais en heure d'arrivée.
 - Watermark = plus grande heure métier vue − retard toléré (`forBoundedOutOfOrderness`), avec
   `withIdleness(1 min)` pour qu'une partition muette ne bloque pas les autres.
-- Conséquence : les KPI arrivent avec **environ 11 minutes de retard** (10 min de tolérance + la minute de la
-  fenêtre) ; si le trafic s'arrête, le watermark se fige et les dernières minutes attendent de nouveaux
-  paiements. Un événement plus en retard que la tolérance est ignoré par les fenêtres (pas de sortie latérale).
+- Les KPI (`KpiRealtimeJob`) n'attendent pas la clôture : le déclencheur `EarlyUpdates` écrit le total de la
+  minute au plus tard 10 s après chaque paiement, puis le total définitif à la clôture (10 min de tolérance),
+  par upsert. Un événement plus en retard que la tolérance est ignoré par les fenêtres (pas de sortie latérale).
 - Ordres de grandeur : rupture quasi immédiate (pas de fenêtre) ; pic de refus ≈ 2 min après la fin de fenêtre ;
   remplissage ≈ 3 min après la minute mesurée ; panier abandonné ≈ 35 min après le dernier clic.
 
