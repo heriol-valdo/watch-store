@@ -49,12 +49,14 @@ src/
 | Fichier | Rôle |
 |---|---|
 | `index.tsx` | **Point d'entrée** : importe `styles.css`, `render(<App />)`. |
-| `App.tsx` | `Router` (routes `/`, `/montres/:category?`, `/montre/:id`, `/commande`, `/confirmation/:ref`, `/compte`, `/suivi`, sinon redirection vers `/`) ; `Layout` (bandeau, navigation par catégorie, recherche → `/montres?q=`, compte, panier avec compteur, pied de page) ; `CartDrawer` (quantités 1 à 10, sous-total, « Commander »). Pages chargées à la demande sauf l'accueil. |
+| `App.tsx` | `Router` (routes `/`, `/montres/:category?`, `/montre/:id`, `/commande`, `/confirmation/:ref`, `/compte`, `/suivi`, `/assistant`, sinon redirection vers `/`) ; `Layout` (bandeau, navigation par catégorie, recherche → `/montres?q=`, compte, panier avec compteur, pied de page, bulle de l'assistante) ; `CartDrawer` (quantités 1 à 10, sous-total, « Commander »). Pages chargées à la demande sauf l'accueil. |
 | `api.ts` | `call()` : préfixe `/api`, JSON, `credentials: same-origin` ; erreurs converties en `ApiError(status, code, message)` (0 `NETWORK` si le réseau échoue). Objet `api` : `config`, `products`, `product`, `checkout`, `lookup`, `me`, `register`, `login`, `logout`, `myOrders`. |
 | `store.ts` | `createRoot` unique : `cart` (clé `watchstore.cart`), `add` (10 exemplaires, 20 lignes au plus, ouvre le panier), `setQty`, `remove`, `clear`, `count`, `total` ; `account` (ressource `api.me()`), `setAccount` ; `drawer` ; `notify` (3,2 s). |
 | `payment.ts` | `luhn`, `expiryOk` (MM/AA non dépassé), `formatCard`, `formatExpiry`, `fingerprint` (SHA-256 de `watchstore:<chiffres>`), `loadStripe` (une seule insertion du script). |
 | `format.ts` | `euros`, `date` (fr-FR) ; `CATEGORIES` (id d'URL ↔ valeur API `AUTOMATIQUE`, `QUARTZ`, `CONNECTEE`, `BRACELET`) ; `ORDER_STATUS` (libellés des statuts d'Orders) ; `ATTR_LABELS`, `attrList` (caractéristiques GraphQL). |
-| `icons.tsx` | `Icon`, tracés `I` (search, user, bag, close, menu, truck, shield, back, plus, minus), `Logo`. |
+| `icons.tsx` | `Icon`, tracés `I` (search, user, bag, close, menu, truck, shield, back, plus, minus ; chat, send, stop, spark, expand, trash pour l'assistante), `Logo`. |
+| `chat.ts` | État partagé de l'assistante (bulle et page) : conversation dans `sessionStorage` (`watchstore.assistant`), `status` (`GET /api/assistant/status`, « off » si le profil `assistant` ne tourne pas), `ask` (`POST /api/assistant/chat`, Server-Sent Events lus au fil de l'eau), `stop`, `clear`. |
+| `Assistant.tsx` | `ChatPanel` (conversation, suggestions, saisie, sources cliquables, texte rendu sans `innerHTML`) et `AssistantBubble` (bulle flottante, fenêtre de discussion, plein écran sur mobile). |
 | `ProductCard.tsx` | `ProductCard` (lien vers la fiche, prix barré et remise en promotion) ; `CardSkeletons`. |
 | `WatchArt.tsx` | `WatchVisual` : image `MAIN` / `DIAL` du catalogue, ou illustration `Classic`, `Smart` ou `Strap` dont les couleurs dérivent de la référence (hachage de `productId`). |
 | `styles.css` | Variables `:root`, polices Cormorant Garamond / DM Sans, mise en page responsive, `prefers-reduced-motion`. |

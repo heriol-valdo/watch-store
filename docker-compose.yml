@@ -36,4 +36,5 @@ include:
   - { path: ui/console/compose.yaml,           project_directory: ., env_file: .env }
   - { path: ui/storefront/compose.yaml,         project_directory: ., env_file: .env }
   - { path: services/shop-service/compose.yaml, project_directory: ., env_file: .env }
+  - { path: services/assistant-service/compose.yaml, project_directory: ., env_file: .env }
   # new-service: insérer ici (ne pas supprimer ce repère, il est utilisé par scripts/new-service.sh)

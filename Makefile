@@ -1,11 +1,12 @@
 # WatchStore : point d'entrée unique. `make help` liste les commandes.
 # Prérequis : Docker avec Compose v2.20+ (pour `include`), make, openssl. Windows : WSL 2 ou Git Bash.
-# Sections : installation (init, config) · démarrage par couches (up, up-stream, up-lake, up-obs, up-all, down, reset)
+# Sections : installation (init, config) · démarrage par couches (up, up-stream, up-lake, up-obs, up-all, up-assistant,
+#   stop, down, reset)
 #   · exploitation (ps, logs, build, restart, shell, seed, backup-check) · ajout d'un service (new-service,
 #   db-add-schema) · démonstrations (demo*, chaos-*, check-counts, lake-job, restore-lake) · tests (test, gen, hooks,
 #   test-e2e).
 # Appelle : scripts/*.sh, data/databases/postgres/add-schema.sh, tools/chaos/*.sh, docker compose (compose.yaml + profils
-#   stream, lake, obs, demo, backup). Variables lues dans .env (ports pour make urls, clés pour make test-e2e).
+#   stream, lake, obs, demo, backup, assistant). Variables lues dans .env (ports pour make urls, clés pour make test-e2e).
 SHELL := /bin/bash
 # Lu par make pour ses propres $(VAR) ; pas d'export global : Compose lit .env lui-même, et un export
 # transmettrait les guillemets littéraux (ex. PG_SERVICE_SCHEMAS) qui priment sur .env.
@@ -16,7 +17,7 @@ ifneq ($(shell docker buildx inspect watchstore-dns >/dev/null 2>&1 && echo yes)
 export BUILDX_BUILDER := watchstore-dns
 endif
 DC := docker compose
-ALL := --profile stream --profile lake --profile obs --profile demo --profile backup
+ALL := --profile stream --profile lake --profile obs --profile demo --profile backup --profile assistant
 # Le profil lake suppose stream (lake-ingest attend kafka-init) : toujours les deux ensemble.
 LAKE := --profile stream --profile lake
 
@@ -46,6 +47,10 @@ up-obs: init ## Socle + Prometheus, Grafana, traces
 up-all: init ## TOUT : socle, streaming, lake, observabilité
 	$(DC) --profile stream --profile lake --profile obs up -d
 	@$(MAKE) --no-print-directory urls
+up-assistant: init ## Ajoute l'assistant de la boutique (chatbot RAG : Ollama + pgvector, ~0,9 Go de RAM en plus)
+	$(DC) --profile assistant up -d
+	@echo "Assistant : bulle en bas à droite de http://localhost:$(or $(STOREFRONT_PORT),8090) et page /assistant."
+	@echo "Premier démarrage : téléchargement des modèles (~1,3 Go), suivi avec make logs s=assistant."
 stop: ## Met en pause : arrête les conteneurs sans les supprimer (make up-... les redémarre tels quels)
 	$(DC) $(ALL) stop
 down: ## Arrête et SUPPRIME les conteneurs et le réseau (les données, dans les volumes, sont conservées)
@@ -95,7 +100,8 @@ restore-lake: ## Retour à une version Delta : make restore-lake VERSION=12
 # ---------------------------------------------------------------- tests (sur la machine, hors conteneurs)
 # Mêmes services que la matrice du job CI python (.github/workflows/ci.yml) : <nom du contrat>:<dossier du service>.
 PY_SERVICES := auth:services/auth-service orders:services/orders-service inventory:services/stock-service \
-  payments:services/payment-service dashboard:data/dashboard-api logs:services/logs-service shop:services/shop-service
+  payments:services/payment-service dashboard:data/dashboard-api logs:services/logs-service shop:services/shop-service \
+  assistant:services/assistant-service
 # Modèles Pydantic générés depuis contracts/openapi/<contrat>.v1.yaml, dans le dossier schemas/ de chaque service.
 MODELS := app/schemas/contract_models.py
 test: ## Tests unitaires Python (services) et contrats
@@ -129,3 +135,4 @@ urls: ## Adresses utiles
 	@echo "Grafana     (obs)  http://localhost:$(GRAFANA_PORT)"
 	@echo "Jaeger      (obs)  http://localhost:$(JAEGER_PORT)"
 	@echo "Spark UI (stream)  http://localhost:$(or $(SPARK_UI_PORT),4040)"
+	@echo "Assistant          http://localhost:$(or $(STOREFRONT_PORT),8090)/assistant   (profil assistant : make up-assistant)"

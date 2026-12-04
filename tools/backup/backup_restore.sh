@@ -46,12 +46,25 @@ $MC cp --recursive "$OUT/" "minio/watchstore-backups/$STAMP/"   # contenu de $OU
 # 3. Test de restauration PostgreSQL dans une base jetable, puis comparaison des comptages
 PGPASSWORD=$POSTGRES_PASSWORD dropdb -h postgres -U "$PGUSER_" --if-exists restore_check   # reste d'un essai interrompu
 PGPASSWORD=$POSTGRES_PASSWORD createdb -h postgres -U "$PGUSER_" restore_check
+# pg_dump -n n'emporte pas les extensions installées DANS un schéma sauvegardé (vector dans assistant) : elles sont
+# recréées d'abord dans la base jetable, et l'entrée SCHEMA du dump est alors sautée (schéma déjà créé).
+IN_LIST=$(printf "'%s'," $SCHEMAS); IN_LIST=${IN_LIST%,}
+EXTS=$(psql_su -d "$PGDB" -c "SELECT n.nspname || ' ' || e.extname FROM pg_extension e
+  JOIN pg_namespace n ON n.oid = e.extnamespace WHERE n.nspname IN ($IN_LIST)")
+while read -r s e; do
+  [ -n "$s" ] || continue
+  psql_su -d restore_check -c "CREATE SCHEMA IF NOT EXISTS \"$s\"" -c "CREATE EXTENSION IF NOT EXISTS \"$e\" SCHEMA \"$s\"" >/dev/null
+done <<< "$EXTS"
 for s in $SCHEMAS; do
-  PGPASSWORD=$POSTGRES_PASSWORD pg_restore -h postgres -U "$PGUSER_" -d restore_check --no-owner "$OUT/$s.dump"
+  if grep -q "^$s " <<< "$EXTS"; then
+    PGPASSWORD=$POSTGRES_PASSWORD pg_restore -l "$OUT/$s.dump" | grep -v " SCHEMA - $s " > "$OUT/$s.list"
+    PGPASSWORD=$POSTGRES_PASSWORD pg_restore -h postgres -U "$PGUSER_" -d restore_check --no-owner -L "$OUT/$s.list" "$OUT/$s.dump"
+  else
+    PGPASSWORD=$POSTGRES_PASSWORD pg_restore -h postgres -U "$PGUSER_" -d restore_check --no-owner "$OUT/$s.dump"
+  fi
 done
 # Toutes les tables des schémas sauvegardés (tables partitionnées comptées par leur parent, sans les partitions) ;
 # le script échoue au premier comptage différent
-IN_LIST=$(printf "'%s'," $SCHEMAS); IN_LIST=${IN_LIST%,}
 TABLES=$(psql_su -d "$PGDB" -c "SELECT format('%I.%I', n.nspname, c.relname) FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname IN ($IN_LIST) AND c.relkind IN ('r', 'p') AND NOT c.relispartition ORDER BY 1")

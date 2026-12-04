@@ -68,7 +68,7 @@ dans `src/api.ts`, car le service shop n'a pas encore de contrat OpenAPI. Pas de
 ## 4. Fonctionnement technique et fonctionnel
 
 - **Routage côté navigateur** (`src/App.tsx`, `@solidjs/router`) : `/`, `/montres/:category?`, `/montre/:id`,
-  `/commande`, `/confirmation/:ref`, `/compte`, `/suivi`. Nginx renvoie `index.html` pour toute route inconnue.
+  `/commande`, `/confirmation/:ref`, `/compte`, `/suivi`, `/assistant`. Nginx renvoie `index.html` pour toute route inconnue.
   Les pages autres que l'accueil sont chargées à la demande (`lazy`).
 - **État** (`src/store.ts`) : panier dans `localStorage` (`watchstore.cart`), compte connecté (`GET /api/account/me`),
   tiroir du panier, notifications.
@@ -149,6 +149,7 @@ Scénarios de démonstration :
 | Paiement refusé | carte `4000 0000 0200 0000` (finit par 0000) : message « Votre paiement a été refusé » |
 | Blocage anti-fraude (profil `stream`) | trois refus en moins de 10 minutes avec le même e-mail ; une fois l'alerte `fraud_repeated_refusals` écrite par Spark Structured Streaming (fenêtre glissante d'une minute, retard toléré de 2 min : compter quelques minutes), une carte valide reçoit 403 « Paiement temporairement bloqué » pendant 30 min |
 | Suivi sans compte | `/suivi`, e-mail + référence affichée à la confirmation |
+| Assistante (profil `assistant`, `make up-assistant`) | bulle « Une question ? » en bas à droite ou page `/assistant` ; réponses de [`services/assistant-service`](../../services/assistant-service/README.md) relayées par Nginx sous `/api/assistant/` (flux SSE) ; sans le profil, la bulle n'apparaît pas |
 
 | Pour… | Ouvrir |
 |---|---|

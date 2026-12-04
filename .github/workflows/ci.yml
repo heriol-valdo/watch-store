@@ -71,6 +71,7 @@ jobs:
           - { contract: auth, dir: services/auth-service }
           - { contract: logs, dir: services/logs-service }
           - { contract: shop, dir: services/shop-service }
+          - { contract: assistant, dir: services/assistant-service }
     name: python (${{ matrix.contract }})
     steps:
       - uses: actions/checkout@v4

@@ -1,10 +1,10 @@
 /*
  * Composant racine de la boutique : routeur (@solidjs/router), mise en page commune et panier latéral.
  * Routes : / (Home, chargée d'emblée), /montres/:category? (Listing), /montre/:id (Product), /commande (Checkout),
- *   /confirmation/:ref (Confirmation), /compte (Account), /suivi (Track) ; les autres pages sont chargées à la demande
+ *   /confirmation/:ref (Confirmation), /compte (Account), /suivi (Track), /assistant (AssistantPage) ; les autres pages sont chargées à la demande
  *   (lazy) ; toute autre adresse renvoie vers /.
  * Layout : bandeau, navigation par catégorie (format.ts CATEGORIES), recherche (-> /montres?q=...), accès compte,
- *   bouton panier avec compteur, pied de page, notification (store.toast).
+ *   bouton panier avec compteur, pied de page, notification (store.toast), bulle de l'assistante (Assistant.tsx).
  * CartDrawer : lignes du panier (store.ts), quantité de 1 à 10, sous-total, accès au paiement (/commande).
  * Lit store.ts (panier, compte, tiroir) ; aucun appel réseau direct ici (les pages appellent api.ts).
  */
@@ -15,6 +15,7 @@ import { store } from "./store";
 import { I, Icon, Logo } from "./icons";
 import { WatchVisual } from "./WatchArt";
 import Home from "./pages/Home";
+import { AssistantBubble } from "./Assistant";
 
 const Listing = lazy(() => import("./pages/Listing"));
 const ProductPage = lazy(() => import("./pages/Product"));
@@ -22,6 +23,7 @@ const Checkout = lazy(() => import("./pages/Checkout"));
 const Confirmation = lazy(() => import("./pages/Confirmation"));
 const Account = lazy(() => import("./pages/Account"));
 const Track = lazy(() => import("./pages/Track"));
+const AssistantPage = lazy(() => import("./pages/AssistantPage"));
 
 function CartDrawer() {
   const navigate = useNavigate();
@@ -103,12 +105,13 @@ function Layout(props: RouteSectionProps) {
         <div class="foot-grid">
           <div><A href="/" class="logo"><Logo /><span>WatchStore</span></A><p class="muted">Horloger en ligne. Des montres choisies pour durer.</p></div>
           <div><h4>Boutique</h4><For each={CATEGORIES}>{(c) => <A href={`/montres/${c.id}`}>{c.label}</A>}</For></div>
-          <div><h4>Service client</h4><A href="/suivi" title="Suivre une commande avec votre e-mail et sa référence">Suivre ma commande</A><A href="/compte">Mon compte</A></div>
+          <div><h4>Service client</h4><A href="/suivi" title="Suivre une commande avec votre e-mail et sa référence">Suivre ma commande</A><A href="/compte">Mon compte</A><A href="/assistant" title="Posez vos questions à l'assistante">Assistante en ligne</A></div>
           <div><h4>Nos engagements</h4><span>Livraison offerte</span><span>Retours sous 30 jours</span><span>Paiement sécurisé</span></div>
         </div>
         <p class="copy">© {new Date().getFullYear()} WatchStore · Site de démonstration : aucun paiement réel n'est encaissé.</p>
       </footer>
       <CartDrawer />
+      <AssistantBubble />
       <Show when={store.toast()}><div class="toast" role="status">{store.toast()}</div></Show>
     </>
   );
@@ -124,6 +127,7 @@ export function App() {
       <Route path="/confirmation/:ref" component={Confirmation} />
       <Route path="/compte" component={Account} />
       <Route path="/suivi" component={Track} />
+      <Route path="/assistant" component={AssistantPage} />
       <Route path="*" component={() => <Navigate href="/" />} />
     </Router>
   );

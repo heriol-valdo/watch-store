@@ -1,7 +1,8 @@
 /*
  * Icônes au trait (24 px) et logo, partagés par toutes les pages.
  * Icon : un <svg> à un seul tracé (props.d), couleur héritée (currentColor), masqué aux lecteurs d'écran.
- * I : tracés disponibles (search, user, bag, close, menu, truck, shield, back, plus, minus).
+ * I : tracés disponibles (search, user, bag, close, menu, truck, shield, back, plus, minus ; pour l'assistant : chat,
+ *   send, stop, spark, expand, trash).
  * Logo : cadran stylisé (fond sombre, aiguilles émeraude) ; même dessin que public/favicon.svg, aux couleurs
  *   inversées (le favicon a un fond dégradé émeraude et des aiguilles blanches). Aucun appel réseau.
  */
@@ -18,6 +19,12 @@ export const I = {
   shield: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z",
   back: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
   plus: "M12 5v14M5 12h14", minus: "M5 12h14",
+  chat: "M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5",
+  send: "M4 12 20 4l-6 16-3-7zM11 13l9-9",
+  stop: "M7 7h10v10H7z",
+  spark: "M12 3v4M12 17v4M3 12h4M17 12h4M6.5 6.5l2.5 2.5M15 15l2.5 2.5M6.5 17.5 9 15M15 9l2.5-2.5",
+  expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
 };
 
 export const Logo = () => (

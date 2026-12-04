@@ -21,6 +21,7 @@ Sommaire : [1. Présentation](#1-présentation-et-rôle) · [2. Architecture](#2
 | Lakehouse raw > staging > curated > consumption | Python (PySpark, Delta) | `data/lakehouse/` |
 | Console d'exploitation à 8 onglets (par rôle) | TypeScript (SolidJS) | `ui/console/` |
 | Boutique en ligne publique (catalogue, panier, paiement, compte client, suivi) | TypeScript (SolidJS) | `ui/storefront/` (+ API `services/shop-service`) |
+| Assistante du service client (chatbot RAG local : Ollama + pgvector) | Python (FastAPI) | `services/assistant-service/` (profil `assistant`) |
 | Bases et stockage | | PostgreSQL, MongoDB, Redis, MinIO (Silo) : `data/databases/` |
 | Transport | | Kafka, Debezium (`data/kafka/`), Traefik (`gateway/`) |
 | Logs et observabilité | | Fluent Bit, Loki, Prometheus, Grafana, OpenTelemetry, Jaeger : `observability/` |
@@ -185,6 +186,7 @@ tableau des équivalences : [services/README.md](services/README.md).
 | `tools/compose.yaml` | `seed-auth`, `seed-catalog` (socle), `traffic-generator` (`demo`), `backup` (`backup`) | socle, `demo`, `backup` |
 | `services/*-service/compose.yaml`, `data/dashboard-api/compose.yaml` | `orders`, `inventory`, `payments`, `catalog`, `auth`, `logs`, `shop`, `dashboard` | socle |
 | `ui/console/compose.yaml`, `ui/storefront/compose.yaml` | `frontend`, `storefront` | socle |
+| `services/assistant-service/compose.yaml` | `assistant`, `ollama` | `assistant` |
 
 Chaque inclusion utilise `project_directory: .` (tous les chemins partent de la racine) et `env_file: .env` (une
 seule source de variables). Aucun réseau n'est déclaré : tous les conteneurs partagent `watchstore_default` et se
@@ -306,6 +308,7 @@ Puis, couche par couche :
 make up-stream  # + Kafka, Debezium, Spark Structured Streaming : alertes temps réel
 make up-obs     # + Prometheus, Grafana, Jaeger
 make up-all     # tout, y compris le lake PySpark et son cron
+make up-assistant  # + assistante de la boutique (Ollama + pgvector, environ 0,9 Go de plus), à part de up-all
 make demo       # trafic simulé par les vraies API (34 vraies montres, 160 clients fictifs réalistes)
 ```
 
@@ -326,13 +329,15 @@ Les comptes et le catalogue d'exemple sont créés automatiquement au démarrage
 | Prometheus | http://localhost:9090 | obs |
 | Jaeger | http://localhost:16686 | obs |
 | Spark UI (onglet Structured Streaming) | http://localhost:4040 | stream |
+| Assistante de la boutique (bulle sur toutes les pages, page plein écran) | http://localhost:8090/assistant | assistant |
 
 Tous les ports sont liés à `127.0.0.1` : rien n'est exposé sur le réseau. Ce sont les valeurs par défaut de
 `.env.example` : si un port est déjà pris sur votre machine, changez la variable `*_PORT` correspondante dans
 `.env` (par exemple `GRAFANA_PORT=3001`), puis relancez ; `make urls` affiche les adresses réelles.
 
 Profils Docker Compose : socle (aucun profil), `stream`, `lake` (exige `stream`), `obs`, `demo` (exige `stream`)
-et `backup` (conteneur ponctuel de `make backup-check`). Fichiers et conteneurs de chaque profil : section 3,
+`backup` (conteneur ponctuel de `make backup-check`) et `assistant` (chatbot de la boutique, hors de `make up-all`
+pour garder la RAM basse : `make up-assistant`). Fichiers et conteneurs de chaque profil : section 3,
 « Fichiers Compose inclus ». Détail par couche : [data/README.md](data/README.md),
 [gateway/README.md](gateway/README.md), [observability/README.md](observability/README.md).
 
@@ -484,6 +489,7 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 | `services/auth-service/` | [README](services/auth-service/README.md) | Connexion, JWT RS256, comptes, rôles, ForwardAuth |
 | `services/logs-service/` | [README](services/logs-service/README.md) | Recherche dans Loki, journal d'audit chaîné |
 | `services/shop-service/` | [README](services/shop-service/README.md) | API de la boutique : catalogue, comptes clients, commande, anti-fraude |
+| `services/assistant-service/` | [README](services/assistant-service/README.md) | Assistante de la boutique : RAG local (Ollama, pgvector), stock et commandes en direct |
 | `data/` | [data/README.md](data/README.md) | Couche données : [kafka](data/kafka/README.md), [spark](data/spark/README.md), [spark-streaming](data/spark-streaming/README.md), [lakehouse](data/lakehouse/README.md), [dashboard-api](data/dashboard-api/README.md), [databases](data/databases/README.md), [cron](data/cron/README.md) |
 | `data/databases/` | [data/databases/README.md](data/databases/README.md) | [postgres](data/databases/postgres/README.md) · [mongo](data/databases/mongo/README.md) · [minio](data/databases/minio/README.md) · [pgadmin](data/databases/pgadmin/README.md) |
 | `data/kafka/` | [data/kafka/README.md](data/kafka/README.md) | [topics](data/kafka/topics/README.md) · [connect](data/kafka/connect/README.md) |
