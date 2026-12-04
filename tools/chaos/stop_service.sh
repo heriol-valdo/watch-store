@@ -4,7 +4,7 @@
 # Lancé par : make chaos-stock (= stop_service.sh inventory 60). Usage : stop_service.sh <service> [secondes, 60 par défaut].
 # Agit sur  : le conteneur du service nommé (docker compose stop, puis start), depuis la racine du dépôt.
 # À observer : réponses 503 DEPENDENCY_UNAVAILABLE de POST /v1/orders, métrique circuit_breaker_state{target="inventory"},
-#              GET /v1/platform/health (profil obs) ; disjoncteur réglé dans services/orders/app/config.py.
+#              GET /v1/platform/health (profil obs) ; disjoncteur réglé dans services/orders-service/app/config.py.
 set -euo pipefail
 svc=${1:?service}; secs=${2:-60}
 echo ">> arrêt de $svc pour $secs s"; docker compose stop "$svc"

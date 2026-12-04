@@ -2,7 +2,7 @@
  * Pipelines.java : briques communes de tous les jobs Flink WatchStore (exactly-once de bout en bout, ADR-009).
  * - environment(ms) : checkpoints EXACTLY_ONCE à l'intervalle donné (pause minimale = moitié). Backend RocksDB,
  *   stockage s3://watchstore-checkpoints/flink (MinIO) et rétention à l'annulation : FLINK_PROPERTIES de
- *   docker/compose/streaming.yaml.
+ *   data/kafka/compose.yaml.
  * - events(...) : source Kafka (KAFKA_BOOTSTRAP, défaut kafka:9092) en read_committed, offsets validés du groupe
  *   (ou earliest), ParseOrDeadLetter + DLQ <topic>.dlq, watermarks forBoundedOutOfOrderness(retard toléré) sur
  *   event_time, idleness d'une minute.

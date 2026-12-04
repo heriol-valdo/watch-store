@@ -16,7 +16,7 @@ flowchart LR
   subgraph libs/python
     WC["watchstore_common"]
   end
-  IMG["docker/images/python/Dockerfile<br/>pip install chaque */pyproject.toml"] --> WC
+  IMG["services/<service>/Dockerfile<br/>pip install chaque */pyproject.toml"] --> WC
   WC --> S["services Python<br/>orders, inventory, payments,<br/>auth, dashboard, logs, shop"]
   DEV["pyproject.toml des services<br/>[tool.uv.sources] éditable"] --> WC
   CI["CI : pip install -e, ruff check libs/python"] --> WC
@@ -54,7 +54,7 @@ libs/python/
 
 ## 4. Fonctionnement technique et fonctionnel
 
-Installation dans l'image (`docker/images/python/Dockerfile`, étape 1) :
+Installation dans l'image (`services/<service>/Dockerfile`, étape 1) :
 
 ```dockerfile
 COPY libs/python /libs/python

@@ -31,8 +31,8 @@ flowchart LR
 
 | Sens | Qui / quoi | Comment |
 |---|---|---|
-| Entrant | Images `docker/images/python` (installe chaque `libs/python/*/pyproject.toml`) et `docker/images/php` (dépôt Composer `path`) | Construction d'image |
-| Entrant | `services/catalog/composer.json` (`"watchstore/common": "*@dev"`, dépôt `../../libs/php/watchstore-common`) | Composer |
+| Entrant | Images `docker/images/python` (installe chaque `libs/python/*/pyproject.toml`) et `services/catalog-service` (dépôt Composer `path`) | Construction d'image |
+| Entrant | `services/catalog-service/composer.json` (`"watchstore/common": "*@dev"`, dépôt `../../libs/php/watchstore-common`) | Composer |
 | Sortant | Formats de `contracts/logs/log_record.schema.json`, `contracts/events/event_envelope.schema.json`, erreurs de `contracts/openapi` | Conventions |
 
 ## 3. Structure détaillée
@@ -79,7 +79,7 @@ Correspondance des briques entre les deux langages :
 | Refus 401/403 | `errors.ApiError` + log `access_denied` (audit) | `AccessDenied` + log (audit) |
 | Logs JSON | `logs.JsonFormatter`, `log()` | `JsonLogFormatter` |
 | Client résilient | `resilience.ResilientClient` (état en mémoire) | `ResilientClient` (état dans Redis) |
-| Jeton de compte technique | `service_token.ServiceTokenProvider` | dans le service : `services/catalog/src/Infra/ServiceToken.php` |
+| Jeton de compte technique | `service_token.ServiceTokenProvider` | dans le service : `services/catalog-service/src/Infra/ServiceToken.php` |
 | Outbox, tâches périodiques, création d'app, télémétrie | `events`, `periodic`, `app_factory`, `telemetry` | sans équivalent (le catalogue n'a pas d'outbox : Debezium lit MongoDB) |
 
 ## 5. Flux de données et interactions
@@ -94,7 +94,7 @@ Les bibliothèques ne se lancent pas seules ; elles sont installées dans les im
 ```bash
 pip install -e libs/python/watchstore_common          # développement / tests d'un service Python
 ruff check libs/python                                  # lint (règles de ruff.toml)
-cd services/catalog && composer install                 # installe libs/php/watchstore-common (dépôt path)
+cd services/catalog-service && composer install                 # installe libs/php/watchstore-common (dépôt path)
 vendor/bin/phpstan analyse src --level=6                # analyse du catalogue (et de la bibliothèque utilisée)
 ```
 
@@ -117,8 +117,8 @@ async def exemple(): ...
 | Pour… | Ouvrir |
 |---|---|
 | Changer une règle de vérification du jeton | `python/.../security.py` **et** `php/watchstore-common/src/JwtVerifier.php` |
-| Changer le format de log | `contracts/logs/`, `python/.../logs.py`, `php/.../JsonLogFormatter.php`, `infra/fluent-bit/` |
-| Régler un disjoncteur | configuration du service appelant (ex. `services/orders/app/config.py`) |
+| Changer le format de log | `contracts/logs/`, `python/.../logs.py`, `php/.../JsonLogFormatter.php`, `observability/fluent-bit/` |
+| Régler un disjoncteur | configuration du service appelant (ex. `services/orders-service/app/config.py`) |
 
 ## 8. Guide de navigation et de maintenance
 

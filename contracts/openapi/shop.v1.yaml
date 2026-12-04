@@ -1,13 +1,13 @@
-# Contrat OpenAPI 3.1 du service Shop (services/shop, Python FastAPI) : API publique de la boutique en ligne.
-# Appelée par le navigateur (storefront/src/api.ts) sous /api, relayée par le Nginx du conteneur storefront
+# Contrat OpenAPI 3.1 du service Shop (services/shop-service, Python FastAPI) : API publique de la boutique en ligne.
+# Appelée par le navigateur (ui/storefront/src/api.ts) sous /api, relayée par le Nginx du conteneur storefront
 # (STOREFRONT_PORT, 8090) ; PAS de route Traefik, PAS de JWT : comptes clients facultatifs en cookie ws_session.
 # Routes : /config, /products, /products/{product_id}, /account/register|login|logout|me|orders, /checkout,
 #          /orders/lookup. Chaque chemin redéclare son serveur (servers au niveau du chemin) pour que la vue fusionnée
-#          « Toutes les API » de Swagger (infra/swagger/merge_contracts.py, serveur global 8080/v1) appelle bien 8090/api.
+#          « Toutes les API » de Swagger (gateway/swagger/merge_contracts.py, serveur global 8080/v1) appelle bien 8090/api.
 # Erreurs métier au format commun {code, message, trace_id} (libs/python errors.py) ; 422 de validation au format
 # FastAPI {detail: [...]}.
-# Consommé par : services/shop/app/contract_models.py (modèles générés par `make gen`, comparés en CI, non importés),
-#   Swagger UI, tools/ci/validate_contracts.py. Les types du storefront sont écrits à la main (storefront/src/api.ts).
+# Consommé par : services/shop-service/app/contract_models.py (modèles générés par `make gen`, comparés en CI, non importés),
+#   Swagger UI, ci/validate_contracts.py. Les types du storefront sont écrits à la main (ui/storefront/src/api.ts).
 # Changement incompatible : créer shop.v2.yaml plutôt que modifier ce fichier.
 openapi: 3.1.0
 info:

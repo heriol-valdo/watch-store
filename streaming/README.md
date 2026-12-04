@@ -30,11 +30,11 @@ que le service Dashboard expose au front.
 | `FraudDetectionJob` | alertes de fraude **par client** (`fraud_repeated_refusals`, `fraud_multiple_cards`, `fraud_order_burst`, `fraud_abnormal_amount`) ; une alerte critique bloque le client à la caisse de la boutique | Vue d'ensemble (alertes) ; boutique (blocage) |
 
 > Il y a **7 jobs** depuis l'ajout de `OrderPeakJob` puis de `FraudDetectionJob` (voir `FLINK_JOBS` dans
-> `docker/compose/streaming.yaml`), dont **six jobs d'alerte** (tous sauf `KpiRealtimeJob`). Les ADR et le planning,
+> `data/kafka/compose.yaml`), dont **six jobs d'alerte** (tous sauf `KpiRealtimeJob`). Les ADR et le planning,
 > documents historiques, citent encore 5 ou 6 jobs.
 
 Le dossier ne contient aucune configuration d'infrastructure : le cluster (JobManager, TaskManager, soumission)
-est décrit dans `docker/compose/streaming.yaml` et l'image dans `docker/images/flink/`.
+est décrit dans `data/kafka/compose.yaml` et l'image dans `docker/images/flink/`.
 
 ## 2. Positionnement dans l'architecture
 
@@ -52,20 +52,20 @@ flowchart LR
   F -->|"transactionnel"| AL[["Kafka<br/>watchstore.alerts.v1"]]
   F -->|"messages illisibles"| DLQ[["Kafka<br/>&lt;topic&gt;.dlq"]]
   F <-->|"checkpoints S3"| M[("MinIO<br/>watchstore-checkpoints/flink")]
-  A -->|"SQL"| D["services/dashboard"]
+  A -->|"SQL"| D["data/dashboard-api"]
   D -->|"REST + SSE"| FR["frontend"]
-  D -->|"GET /v1/fraud/customers/{id}"| SH["services/shop<br/>(blocage à la caisse)"]
-  AL -->|"raw_ingest.py"| L[("lake/ zone raw")]
+  D -->|"GET /v1/fraud/customers/{id}"| SH["services/shop-service<br/>(blocage à la caisse)"]
+  AL -->|"raw_ingest.py"| L[("data/lakehouse/ zone raw")]
 ```
 
 | Sens | Avec qui | Protocole | Détail |
 |---|---|---|---|
 | Entrant | Kafka | Kafka (`read_committed`) | `watchstore.payments.v1`, `watchstore.inventory.v1`, `watchstore.clickstream.v1` |
-| Sortant | PostgreSQL `analytics` | JDBC (rôle `svc_analytics`) | `kpi_windows`, `alerts`, `warehouse_fill` (schéma : `infra/postgres/sql/05_analytics.sql`) |
+| Sortant | PostgreSQL `analytics` | JDBC (rôle `svc_analytics`) | `kpi_windows`, `alerts`, `warehouse_fill` (schéma : `data/databases/postgres/sql/05_analytics.sql`) |
 | Sortant | Kafka | producteur transactionnel | `watchstore.alerts.v1`, `watchstore.<topic>.dlq` |
 | Sortant | MinIO | S3 (plugin `s3-fs-presto`) | checkpoints `s3://watchstore-checkpoints/flink`, savepoints `.../flink-savepoints` |
-| Lu par | `services/dashboard` | SQL | `/v1/dashboard/summary`, `/orders-hourly`, `/alerts`, `/alerts/stream` (SSE), `/v1/logistics/warehouses/fill-rate`, `/v1/fraud/customers/{id}` (alertes `fraud_*`, lue par la boutique) |
-| Lu par | `lake/jobs/raw_ingest.py` | Kafka | archive `watchstore.alerts.v1` dans la zone raw |
+| Lu par | `data/dashboard-api` | SQL | `/v1/dashboard/summary`, `/orders-hourly`, `/alerts`, `/alerts/stream` (SSE), `/v1/logistics/warehouses/fill-rate`, `/v1/fraud/customers/{id}` (alertes `fraud_*`, lue par la boutique) |
+| Lu par | `data/lakehouse/jobs/raw_ingest.py` | Kafka | archive `watchstore.alerts.v1` dans la zone raw |
 | Lu par | `tools/traffic-generator/compare_counts.py` | SQL | preuve exactly-once (`make check-counts`) |
 | Supervisé par | Prometheus | HTTP `:9249` | reporter Prometheus de Flink (label `prometheus.scrape`) |
 
@@ -147,7 +147,7 @@ la boutique refuse alors le paiement sans lancer la Saga.
 1. **Source** : offsets Kafka stockés dans le checkpoint, lecture `read_committed`.
 2. **Checkpoints** `EXACTLY_ONCE` toutes les 5 à 30 s selon le job, backend **RocksDB**, stockés dans **MinIO**
    (`s3://watchstore-checkpoints/flink`), **conservés à l'annulation** (`RETAIN_ON_CANCELLATION`), redémarrage
-   `exponential-delay` (tout cela dans `FLINK_PROPERTIES`, `docker/compose/streaming.yaml`).
+   `exponential-delay` (tout cela dans `FLINK_PROPERTIES`, `data/kafka/compose.yaml`).
 3. **Sink PostgreSQL** : le `JdbcSink` est « au moins une fois », mais chaque écriture est **idempotente** :
    `ON CONFLICT (window_start, metric) DO UPDATE` (KPI), `ON CONFLICT (warehouse_id, window_start) DO UPDATE`
    (remplissage), `ON CONFLICT (alert_id) DO NOTHING` (alertes, identifiant SHA-1 déterministe).
@@ -205,14 +205,14 @@ Prérequis : Docker Compose v2.20+, `make`, `.env` créé par `make init`. Pour 
 | `KAFKA_BOOTSTRAP` | brokers Kafka (sources et sinks) | `kafka:9092` (`.env.example` et code) |
 | `ANALYTICS_JDBC_URL` | URL JDBC du schéma `analytics` | compose : `jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=analytics` ; code : base `watchstore` |
 | `ANALYTICS_DB_PWD` | mot de passe du rôle `svc_analytics` (utilisateur codé en dur) | `CHANGE_ME` (`.env.example`), généré par `make init` |
-| `FLINK_JOBS` | classes à soumettre (séparées par des espaces) | les 7 classes, `docker/compose/streaming.yaml` |
-| `FLINK_PROPERTIES` | configuration du cluster : 8 slots, RocksDB, checkpoints S3, MinIO, reporter Prometheus `:9249` | `docker/compose/streaming.yaml` |
+| `FLINK_JOBS` | classes à soumettre (séparées par des espaces) | les 7 classes, `data/kafka/compose.yaml` |
+| `FLINK_PROPERTIES` | configuration du cluster : 8 slots, RocksDB, checkpoints S3, MinIO, reporter Prometheus `:9249` | `data/kafka/compose.yaml` |
 | `FLINK_VERSION` | image de base Flink | `1.19.1-java17` |
 | `FLINK_UI_PORT` | port local de l'interface Flink | `8084` |
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | identifiants S3 des checkpoints | `watchstore` / `CHANGE_ME` |
 | `ALERT_*` | seuils des alertes (voir section 4) | déclarées dans `.env.example` (valeurs = défauts du code), passées par `x-flink-env` ; vide ou absente = défaut du code |
 
-Dépendances : `kafka-init` (topics de `infra/kafka/topics.txt`) et `minio-init` (bucket `watchstore-checkpoints`)
+Dépendances : `kafka-init` (topics de `data/kafka/topics/topics.txt`) et `minio-init` (bucket `watchstore-checkpoints`)
 doivent avoir réussi ; PostgreSQL doit avoir créé le schéma `analytics` ; Debezium (`kafka-connect`) alimente les topics.
 
 ## 7. Exemples pratiques
@@ -251,9 +251,9 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/dashboard/sum
 |---|---|
 | changer une tolérance de retard, un checkpoint, un topic | le `main` du job dans `jobs/src/main/java/.../jobs/` |
 | changer la source Kafka, la DLQ, le sink JDBC ou Kafka | `common/src/main/java/.../common/Pipelines.java` |
-| changer le backend d'état, le stockage des checkpoints, les slots | `FLINK_PROPERTIES` dans `docker/compose/streaming.yaml` |
-| ajouter un job à la soumission | `FLINK_JOBS` dans `docker/compose/streaming.yaml` |
-| modifier les tables écrites | `infra/postgres/sql/05_analytics.sql` (et les `CHECK` sur `metric`, `alert_type`) |
+| changer le backend d'état, le stockage des checkpoints, les slots | `FLINK_PROPERTIES` dans `data/kafka/compose.yaml` |
+| ajouter un job à la soumission | `FLINK_JOBS` dans `data/kafka/compose.yaml` |
+| modifier les tables écrites | `data/databases/postgres/sql/05_analytics.sql` (et les `CHECK` sur `metric`, `alert_type`) |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -262,7 +262,7 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/dashboard/sum
   `submit-jobs.sh` le resoumet en boucle), l'ajouter à `FLINK_JOBS`, ajouter le type d'alerte au `CHECK` de
   `analytics.alerts`, documenter le seuil dans `alert_rules.yaml` et `docs/streaming/jobs.md`. Prévoir un slot
   (8 slots pour 7 jobs aujourd'hui).
-- **Ajouter un topic lu** : le déclarer dans `infra/kafka/topics.txt` (et son `.dlq`, sinon la DLQ échoue :
+- **Ajouter un topic lu** : le déclarer dans `data/kafka/topics/topics.txt` (et son `.dlq`, sinon la DLQ échoue :
   `KAFKA_AUTO_CREATE_TOPICS_ENABLE=false`).
 - **Logs** : `docker compose logs -f flink-jobmanager flink-taskmanager flink-submit`, ou Grafana / Loki
   (`{service="flink-taskmanager"}`). Interface Flink : http://localhost:8084 (exceptions, checkpoints, backpressure).

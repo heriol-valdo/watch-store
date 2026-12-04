@@ -5,7 +5,7 @@
 | `adr/` | 20 Architecture Decision Records |
 | `diagrams/` | sources Graphviz (.dot) et images : architecture, monorepo, PostgreSQL, Saga, lake |
 | `security/rbac_matrix.md` | matrice des droits et scopes des comptes techniques |
-| `lake/zones.md` | zones du lakehouse et règles de passage |
+| `data/lakehouse/zones.md` | zones du lakehouse et règles de passage |
 | `streaming/jobs.md` | jobs Flink, fenêtres, garanties |
 | `logging.md` | chaîne des logs : format, collecte, stockage, recherche, audit |
 
@@ -24,7 +24,7 @@ dossier ; `docs/` renvoie vers le code et le code fait foi en cas d'écart.
 
 ```mermaid
 flowchart LR
-  D["docs/"] -->|"décrit"| CODE["services/, streaming/, lake/,<br/>infra/, frontend/"]
+  D["docs/"] -->|"décrit"| CODE["services/, streaming/, data/lakehouse/,<br/>infra/, ui/console/"]
   D -->|"s'appuie sur"| C["contracts/"]
   R["README.md racine"] -->|"renvoie vers"| D
   LB["conteneur lake-batch"] -->|"écrit docs/lake/out/catalog.html<br/>(volume monté, non versionné)"| D
@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 - **Entrant** : lu par l'équipe et les relecteurs ; le conteneur `lake-batch` monte `./docs/lake/out` sur
-  `/opt/lake/out` (`docker/compose/lake.yaml`) pour y écrire la page HTML du catalogue de données.
+  `/opt/lake/out` (`data/lakehouse/compose.yaml`) pour y écrire la page HTML du catalogue de données.
 - **Sortant** : aucune dépendance d'exécution. Les images `.png` sont produites par Graphviz.
 
 ## 3. Structure détaillée
@@ -44,7 +44,7 @@ docs/
 ├── logging.md             chaîne des logs (ADR-020)
 ├── adr/                   adr-001.md … adr-020.md + index
 ├── diagrams/              *.dot (sources) et *.png (images générées)
-├── lake/                  zones.md (+ out/ créé à l'exécution, non versionné)
+├── data/lakehouse/                  zones.md (+ out/ créé à l'exécution, non versionné)
 ├── planning/              PLANNING.md + WatchStore_Planning_2_personnes.xlsx
 ├── security/              rbac_matrix.md
 └── streaming/             jobs.md
@@ -56,7 +56,7 @@ docs/
 | `logging.md` | Format, collecte, stockage, recherche et audit des logs | Avant d'ajouter des logs ou de chercher un incident |
 | [`adr/`](adr/README.md) | Décisions d'architecture (contexte, options, décision, conséquences) | Pour savoir **pourquoi** un choix a été fait |
 | [`diagrams/`](diagrams/README.md) | Schémas Graphviz : architecture, monorepo, PostgreSQL, Saga, lake, logs | Pour une vue d'ensemble visuelle (soutenance, dossier) |
-| [`lake/`](lake/README.md) | Zones du lakehouse et planning des jobs batch | Avant de toucher `lake/` |
+| [`data/lakehouse/`](data/lakehouse/README.md) | Zones du lakehouse et planning des jobs batch | Avant de toucher `data/lakehouse/` |
 | [`planning/`](planning/README.md) | Planning sur 4 semaines à 2 personnes | Pour savoir qui fait quoi et quand |
 | [`security/`](security/README.md) | Matrice des droits (rôles × routes) et scopes | Avant d'ajouter une route ou un rôle |
 | [`streaming/`](streaming/README.md) | Jobs Flink, fenêtres, seuils, garanties | Avant de toucher `streaming/` |
@@ -81,7 +81,7 @@ flowchart LR
   B --> C["diagrams/architecture.png"]
   C --> D["FLUX.md sections 5 à 14"]
   D --> E["adr/ (pourquoi)"]
-  D --> F["security/, streaming/, lake/, logging.md<br/>(détail par domaine)"]
+  D --> F["security/, streaming/, data/lakehouse/, logging.md<br/>(détail par domaine)"]
 ```
 
 ## 6. Démarrage et exécution
@@ -92,7 +92,7 @@ Rien à exécuter pour lire. Pour régénérer les images (Graphviz installé, e
 for f in docs/diagrams/*.dot; do dot -Tpng -Gdpi=200 "$f" -o "${f%.dot}.png"; done
 ```
 
-La page `docs/lake/out/catalog.html` n'existe qu'après le job `catalog_refresh` (profil `lake`, voir `lake/README.md`).
+La page `docs/lake/out/catalog.html` n'existe qu'après le job `catalog_refresh` (profil `lake`, voir `data/lakehouse/README.md`).
 
 ## 7. Exemples pratiques
 
@@ -101,7 +101,7 @@ La page `docs/lake/out/catalog.html` n'existe qu'après le job `catalog_refresh`
 | Pourquoi Flink et pas Spark pour le temps réel ? | `adr/adr-008.md` |
 | Quel rôle peut appeler `PATCH /v1/orders/{id}/status` ? | `security/rbac_matrix.md` |
 | À quel rythme les KPI sont-ils mis à jour ? | `FLUX.md`, section 9 ; `streaming/README.md` |
-| À quelle heure tourne le job `curated` ? | `lake/zones.md` (et `infra/cron/ofelia.ini`) |
+| À quelle heure tourne le job `curated` ? | `data/lakehouse/zones.md` (et `data/cron/ofelia.ini`) |
 | Comment suivre une requête dans les logs ? | `logging.md` |
 | Les KPI restent à zéro | `FLUX.md`, section 15 « Dépannage » |
 
@@ -114,11 +114,11 @@ grep -rn "outbox" docs/*.md docs/*/*.md | head     # retrouver où un mécanisme
 - **Nouvelle décision** : copier une fiche de `adr/`, numéro suivant, statut « Proposée », ajouter la ligne dans
   `adr/README.md`.
 - **Comportement du code modifié** : mettre à jour la section concernée de `FLUX.md` et le document de domaine
-  (`streaming/jobs.md`, `lake/zones.md`, `security/rbac_matrix.md`, `logging.md`).
+  (`streaming/jobs.md`, `data/lakehouse/zones.md`, `security/rbac_matrix.md`, `logging.md`).
 - **Schéma modifié** : éditer le `.dot`, régénérer le `.png` et versionner les deux.
 - **Piège** : `docs/lake/out/` est créé par le conteneur `lake-batch` ; il n'est pas versionné.
 
 ---
 Liens : [README parent](../README.md) · [adr/](adr/README.md) · [diagrams/](diagrams/README.md) ·
-[lake/](lake/README.md) · [planning/](planning/README.md) · [security/](security/README.md) ·
+[data/lakehouse/](data/lakehouse/README.md) · [planning/](planning/README.md) · [security/](security/README.md) ·
 [streaming/](streaming/README.md)

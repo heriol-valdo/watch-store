@@ -13,10 +13,10 @@ Les tests **unitaires** restent à côté du code qu'ils testent (règle du mono
 |---|---|---|
 | Parcours de bout en bout | `tests/e2e/` | `make test-e2e`, job CI `e2e` |
 | Services Python | `services/{auth,orders,inventory,payments,logs}/tests/` | `make test` (auth, orders, payments, logs), job CI `python` (matrice des 6 services) |
-| Service PHP (Catalogue) | `services/catalog/tests/Unit/` | job CI `php` (`phpunit`) |
+| Service PHP (Catalogue) | `services/catalog-service/tests/Unit/` | job CI `php` (`phpunit`) |
 | Jobs Flink (Java) | `streaming/jobs/src/test/java/...` | job CI `java` (`mvn verify`) |
-| Lake (PySpark) | `lake/tests/` | job CI `lake` (`pytest`) |
-| Contrats | `tools/ci/validate_contracts.py` | `make test`, job CI `contracts-and-secrets` |
+| Lake (PySpark) | `data/lakehouse/tests/` | job CI `lake` (`pytest`) |
+| Contrats | `ci/validate_contracts.py` | `make test`, job CI `contracts-and-secrets` |
 
 ## 2. Positionnement dans l'architecture
 

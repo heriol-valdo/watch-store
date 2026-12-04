@@ -3,7 +3,7 @@
 ## 1. Présentation et rôle
 
 Ce dossier contient un sous-dossier par microservice. Chaque service possède son code, son `compose.yaml` (inclus par
-`compose.yaml` à la racine), ses dépendances et ses tests, ainsi que ses **données privées** (un schéma PostgreSQL et un
+`docker-compose.yml` à la racine), ses dépendances et ses tests, ainsi que ses **données privées** (un schéma PostgreSQL et un
 rôle `svc_<nom>`, ou une base MongoDB). Règle du monorepo : un service n'importe jamais le code d'un autre ; il appelle
 son API ou lit ses événements. Le code transverse (JWT, logs, résilience, outbox) est dans [`libs/`](../libs/README.md).
 
@@ -188,7 +188,7 @@ make urls                                            # adresses
 docker compose ps orders inventory payments catalog auth dashboard logs shop
 curl -s localhost:8080/v1/orders                     # 401 : jeton absent (ForwardAuth)
 curl -s localhost:8090/api/config                    # shop, via le Nginx de la boutique (sans jeton)
-make new-service NAME=search LANG=python ROUTE=/v1/search   # nouveau service depuis docker/templates
+make new-service NAME=search LANG=python ROUTE=/v1/search   # nouveau service depuis scripts/templates
 ```
 
 | Pour… | Ouvrir |
@@ -198,16 +198,16 @@ make new-service NAME=search LANG=python ROUTE=/v1/search   # nouveau service de
 | Changer la réservation de stock | `inventory/app/main.py` |
 | Changer le schéma GraphQL | `contracts/graphql/catalog.v1.graphql`, puis `catalog/src/` |
 | Changer le contenu du jeton | `auth/app/tokens.py` |
-| Changer le parcours d'achat de la boutique | `shop/app/main.py` (et `storefront/src/pages/Checkout.tsx`) |
+| Changer le parcours d'achat de la boutique | `shop/app/main.py` (et `ui/storefront/src/pages/Checkout.tsx`) |
 | Changer les droits du compte `svc-web` | `auth/app/seed.py` (`SERVICE_CLIENTS`) |
 
 ## 8. Guide de navigation et de maintenance
 
-- **Ajouter un service** : `make new-service` (modèles `docker/templates/<langage>`), puis contrat
+- **Ajouter un service** : `make new-service` (modèles `scripts/templates/<langage>`), puis contrat
   `contracts/openapi/<nom>.v1.yaml`, droits dans `docs/security/rbac_matrix.md`.
 - **Ajouter une route** : contrat d'abord, puis code ; régénérer `app/contract_models.py` avec la commande de la CI.
 - **Ajouter un événement** : `write_outbox(...)` dans la transaction métier ; nouveau topic = une ligne dans
-  `infra/kafka/topics.txt` (création automatique désactivée).
+  `data/kafka/topics/topics.txt` (création automatique désactivée).
 - **Logs** : `make logs s=<svc>`, Grafana/Loki `{service="<svc>"}`, ou `GET /v1/logs/search?service=<svc>` (admin).
 - **Pièges** : un service démarré sans `make init` n'a pas de clé publique ; sans le profil `stream`, aucun événement
   ne quitte les tables `outbox` et le journal d'audit reste vide (et la boutique ne bloque aucun client : pas

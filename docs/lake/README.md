@@ -7,21 +7,21 @@ Ce dossier documente l'**organisation du data lake** (Delta Lake sur MinIO, buck
 l'autre, le planning nocturne et la démonstration de time travel. Il reçoit aussi, à l'exécution, la page HTML du
 catalogue de données générée par le job `catalog_refresh.py`.
 
-Le code est dans `lake/` (jobs PySpark) ; ce dossier explique le modèle, `lake/README.md` explique le code.
+Le code est dans `data/lakehouse/` (jobs PySpark) ; ce dossier explique le modèle, `data/lakehouse/README.md` explique le code.
 
 ## 2. Positionnement dans l'architecture
 
 ```mermaid
 flowchart LR
-  Z["docs/lake/zones.md"] -->|"décrit"| LAKE["lake/jobs/*.py<br/>(PySpark + Delta)"]
+  Z["docs/lake/zones.md"] -->|"décrit"| LAKE["data/lakehouse/jobs/*.py<br/>(PySpark + Delta)"]
   LAKE -->|"lit/écrit s3a://watchstore-lake"| MINIO[("MinIO")]
-  CRON["infra/cron/ofelia.ini"] -->|"planifie"| LAKE
+  CRON["data/cron/ofelia.ini"] -->|"planifie"| LAKE
   LB["conteneur lake-batch<br/>catalog_refresh.py"] -->|"volume ./docs/lake/out<br/>→ /opt/lake/out"| OUT["docs/lake/out/catalog.html"]
 ```
 
-- **Entrant** : `lake-batch` monte `./docs/lake/out` sur `/opt/lake/out` (`docker/compose/lake.yaml`) ;
-  `lake/jobs/catalog_refresh.py` y écrit `catalog.html`.
-- **Sortant** : renvoie vers `lake/jobs/`, `infra/cron/ofelia.ini`, ADR-005 (Delta), ADR-006 (catalogue de données),
+- **Entrant** : `lake-batch` monte `./docs/lake/out` sur `/opt/lake/out` (`data/lakehouse/compose.yaml`) ;
+  `data/lakehouse/jobs/catalog_refresh.py` y écrit `catalog.html`.
+- **Sortant** : renvoie vers `data/lakehouse/jobs/`, `data/cron/ofelia.ini`, ADR-005 (Delta), ADR-006 (catalogue de données),
   ADR-014 (cron).
 
 ## 3. Structure détaillée
@@ -62,7 +62,7 @@ flowchart LR
   PG[("PostgreSQL / MongoDB")] -->|"extract_reference 00:30"| CUR
 ```
 
-Planning (heure locale, `infra/cron/ofelia.ini`) : extract_reference 00:30, staging orders 00:45, inventory 00:50,
+Planning (heure locale, `data/cron/ofelia.ini`) : extract_reference 00:30, staging orders 00:45, inventory 00:50,
 payments 00:55, shipments 01:00, curated 01:10, consumption 01:40, maintenance 03:30 (OPTIMIZE + VACUUM 168 h sur
 toutes les tables Delta des cinq zones), catalog_refresh 04:00.
 
@@ -89,10 +89,10 @@ Time travel (dans `lake-batch`) : `SELECT * FROM delta.\`s3a://watchstore-lake/c
 
 ## 8. Guide de navigation et de maintenance
 
-- **Nouvelle table ou nouvelle zone** : modifier le job dans `lake/jobs/`, l'ajouter à `TABLES` de `lake/jobs/maintenance.py`
+- **Nouvelle table ou nouvelle zone** : modifier le job dans `data/lakehouse/jobs/`, l'ajouter à `TABLES` de `data/lakehouse/jobs/maintenance.py`
   (listes `CURATED` / `CONSUMPTION` ; les topics raw et les entités staging sont repris automatiquement), puis la ligne
   correspondante de `zones.md`.
-- **Nouvel horaire** : `infra/cron/ofelia.ini`, puis le paragraphe « Planning » de `zones.md`.
+- **Nouvel horaire** : `data/cron/ofelia.ini`, puis le paragraphe « Planning » de `zones.md`.
 - **Logs** : `docker compose logs cron`, `docker compose logs lake-batch`, `docker compose logs lake-ingest` ; métriques
   des jobs dans la Pushgateway (alerte `BatchJobNotSucceeded`).
 - `docs/lake/out/` est ignoré par git (`.gitignore`) : le `catalog.html` produit par `catalog_refresh` n'apparaît pas

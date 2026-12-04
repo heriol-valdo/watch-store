@@ -4,7 +4,7 @@ Code : `streaming/jobs/src/main/java/com/watchstore/streaming/jobs/`. Un jar (`s
 une classe par job. Interface Flink : http://localhost:8084.
 
 Soumission : `docker/images/flink/submit-jobs.sh`, lancé par le conteneur `flink-submit`. Ce conteneur tourne
-**en continu** : toutes les 60 s, il resoumet chaque classe de `FLINK_JOBS` (`docker/compose/streaming.yaml`)
+**en continu** : toutes les 60 s, il resoumet chaque classe de `FLINK_JOBS` (`data/kafka/compose.yaml`)
 dont le job n'est pas en cours (nom `watchstore-<classe en kebab-case sans « Job »>`). Ajouter un job = ajouter sa
 classe à `FLINK_JOBS`.
 
@@ -51,7 +51,7 @@ l'état est donc reconstruit par relecture. Les minutes déjà écrites sont ré
 checkpoint, elle, repart des offsets du checkpoint.
 
 Limite : le dénominateur ne compte que les couples ayant émis **au moins un événement** dans la rétention Kafka.
-Le stock initial (`infra/postgres/sql/07_seed_reference.sql`) est inséré sans événement : un couple jamais
+Le stock initial (`data/databases/postgres/sql/07_seed_reference.sql`) est inséré sans événement : un couple jamais
 mouvementé n'est pas compté tant qu'il ne bouge pas.
 
 ## Alertes : `analytics.alerts` et `watchstore.alerts.v1`
@@ -60,7 +60,7 @@ Toutes les alertes passent par `Pipelines.sinkAlerts` : PostgreSQL (`ON CONFLICT
 (transactionnel). `alert_id` = SHA-1 du type, du sujet et de l'élément déclencheur : un rejeu ne crée pas de doublon.
 Seuils : variables `ALERT_*` lues par chaque job au chargement de sa classe (`Pipelines.env`, vide ou absente = défaut
 du code). Elles sont déclarées dans `.env.example` avec les défauts du code et passées aux conteneurs Flink
-(`flink-jobmanager`, `flink-taskmanager`, `flink-submit`) par `x-flink-env` de `docker/compose/streaming.yaml`.
+(`flink-jobmanager`, `flink-taskmanager`, `flink-submit`) par `x-flink-env` de `data/kafka/compose.yaml`.
 Changer un seuil : modifier `.env`, puis recréer les conteneurs Flink (`make up-stream`). `streaming/alert_rules.yaml`
 est la référence documentaire de ces défauts : il n'est pas lu par le code et doit rester identique au code.
 
@@ -107,13 +107,13 @@ avec l'empreinte de carte `card_fingerprint` fournie par la boutique) et les par
    du plafond, ou au-delà de 5 fois le panier moyen dès 3 paiements acceptés.
 
 Une alerte `fraud_*` critique de moins de `FRAUD_BLOCK_MINUTES` (30 min, service Dashboard) bloque le client : la
-boutique (`services/shop`) lit `GET /v1/fraud/customers/{id}` avant chaque paiement et refuse la commande (403).
+boutique (`services/shop-service`) lit `GET /v1/fraud/customers/{id}` avant chaque paiement et refuse la commande (403).
 Testé par `FraudDetectionTest` (`streaming/jobs/src/test`).
 
 ### Qui consomme `watchstore.alerts.v1` ?
 
 Produit par les six jobs d'alerte (sink Kafka transactionnel `EXACTLY_ONCE`, préfixe `<job>-alerts`), rétention 7 j.
-Seul consommateur : l'ingestion du lake (`lake/jobs/raw_ingest.py`, `alerts` dans `TOPICS`), qui l'**archive** dans la
+Seul consommateur : l'ingestion du lake (`data/lakehouse/jobs/raw_ingest.py`, `alerts` dans `TOPICS`), qui l'**archive** dans la
 zone raw (`raw/kafka/watchstore.alerts.v1`, jeu `raw.alerts_events` du catalogue). Le Dashboard, lui, lit les alertes
 dans PostgreSQL (`analytics.alerts`, flux SSE `/v1/dashboard/alerts/stream`, état de fraude d'un client). Le topic reste
 disponible pour des consommateurs futurs (notification, autres équipes), qui doivent lire en `read_committed`.
@@ -130,4 +130,4 @@ Après la perte du JobManager (pas de haute disponibilité), `flink-submit` reso
 checkpoint : il repart des offsets validés de son groupe avec un état vide (fenêtres en cours perdues, préchauffage
 de `OrderPeakJob`), sauf la source du taux de rupture qui relit `inventory.v1` depuis le début.
 
-Ingestion du lake : `lake/jobs/raw_ingest.py` (PySpark), consommateur indépendant des topics métier.
+Ingestion du lake : `data/lakehouse/jobs/raw_ingest.py` (PySpark), consommateur indépendant des topics métier.

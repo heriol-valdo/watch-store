@@ -14,11 +14,11 @@ Sommaire : [1. Présentation](#1-présentation-et-rôle) · [2. Architecture](#2
 | Brique | Langage | Où |
 |---|---|---|
 | Commandes (Saga), Stock, Paiement (simulé ou Stripe en mode test), Dashboard, Auth, Logs, Boutique (API `shop`) | Python (FastAPI) | `services/` |
-| Catalogue (GraphQL sur MongoDB) | PHP (Symfony, FrankenPHP) | `services/catalog` |
+| Catalogue (GraphQL sur MongoDB) | PHP (Symfony, FrankenPHP) | `services/catalog-service` |
 | Temps réel : KPI, rupture, pic de refus de paiement, panier abandonné, entrepôts, pic de commandes, fraude par client | Java (Flink) | `streaming/` |
-| Lakehouse raw > staging > curated > consumption | Python (PySpark, Delta) | `lake/` |
-| Console d'exploitation à 8 onglets (par rôle) | TypeScript (SolidJS) | `frontend/` |
-| Boutique en ligne publique (catalogue, panier, paiement, compte client, suivi) | TypeScript (SolidJS) | `storefront/` (+ API `services/shop`) |
+| Lakehouse raw > staging > curated > consumption | Python (PySpark, Delta) | `data/lakehouse/` |
+| Console d'exploitation à 8 onglets (par rôle) | TypeScript (SolidJS) | `ui/console/` |
+| Boutique en ligne publique (catalogue, panier, paiement, compte client, suivi) | TypeScript (SolidJS) | `ui/storefront/` (+ API `services/shop-service`) |
 | Bases et stockage | | PostgreSQL, MongoDB, Redis, MinIO (Silo) |
 | Transport | | Kafka, Debezium, Traefik |
 | Logs et observabilité | | Fluent Bit, Loki, Prometheus, Grafana, OpenTelemetry, Jaeger |
@@ -81,7 +81,7 @@ docker/
 contracts/            OpenAPI · GraphQL · événements · logs · gabarits du catalogue (source de vérité)
 services/<nom>/       code + compose.yaml du service (8 services, dont shop : l'API de la boutique)
 libs/                 bibliothèque commune Python et PHP (transverse, rien de métier)
-streaming/  lake/  frontend/ (console)  storefront/ (boutique en ligne)
+streaming/  data/lakehouse/  ui/console/ (console)  ui/storefront/ (boutique en ligne)
 infra/<composant>/    configuration de chaque composant (PostgreSQL, Mongo, Kafka, Traefik, Grafana...)
 tools/                générateur de trafic, scripts de panne, sauvegarde, validation des contrats
 tests/e2e/            parcours complets
@@ -134,15 +134,15 @@ Mécanismes clés et où les lire :
 
 | Mécanisme | Où | Document |
 |---|---|---|
-| Saga orchestrée et compensation | `services/orders/app/saga.py` | ADR-012, `docs/FLUX.md` §6 |
+| Saga orchestrée et compensation | `services/orders-service/app/saga.py` | ADR-012, `docs/FLUX.md` §6 |
 | Idempotence à trois niveaux (Orders, Inventory, Payments) | `idempotency_keys`, colonnes `idem_key` | `docs/FLUX.md` §6 |
 | Disjoncteur, retry, bulkhead | `libs/python/.../resilience.py`, `libs/php/.../ResilientClient.php` | ADR-012 |
-| Outbox + CDC | `infra/postgres/sql/0*_*.sql`, `infra/kafka-connect/connectors/` | ADR-018 |
-| JWT RS256, RBAC, scopes | `services/auth/`, `libs/*/` | ADR-013, `docs/security/rbac_matrix.md` |
+| Outbox + CDC | `data/databases/postgres/sql/0*_*.sql`, `data/kafka/connect/connectors/` | ADR-018 |
+| JWT RS256, RBAC, scopes | `services/auth-service/`, `libs/*/` | ADR-013, `docs/security/rbac_matrix.md` |
 | Fenêtres, watermarks, exactly-once | `streaming/` | ADR-009, `docs/streaming/jobs.md` |
-| Zones du lake, pseudonymisation HMAC | `lake/jobs/` | ADR-005, `docs/lake/zones.md` |
-| Audit chaîné par hachage | `services/logs/` | ADR-020, `docs/logging.md` |
-| Boutique : rattachement par e-mail, blocage anti-fraude, limite de débit | `services/shop/app/main.py`, `storefront/` | [services/shop/README.md](services/shop/README.md) |
+| Zones du lake, pseudonymisation HMAC | `data/lakehouse/jobs/` | ADR-005, `docs/lake/zones.md` |
+| Audit chaîné par hachage | `services/logs-service/` | ADR-020, `docs/logging.md` |
+| Boutique : rattachement par e-mail, blocage anti-fraude, limite de débit | `services/shop-service/app/main.py`, `ui/storefront/` | [services/shop-service/README.md](services/shop-service/README.md) |
 
 Le détail de chaque étape (fichiers, topics, fenêtres, planning des jobs, limites connues) et le dépannage
 sont dans **[docs/FLUX.md](docs/FLUX.md)**.
@@ -325,14 +325,14 @@ Détails Docker et ajout d'un service : [docker/README.md](docker/README.md).
 |---|---|
 | comprendre un flux de bout en bout | `docs/FLUX.md` |
 | changer une route publique | `services/<nom>/compose.yaml` (labels Traefik) et `contracts/openapi/<nom>.v1.yaml` |
-| changer une règle de la Saga | `services/orders/app/saga.py` |
+| changer une règle de la Saga | `services/orders-service/app/saga.py` |
 | changer un seuil d'alerte | `streaming/alert_rules.yaml` et le job dans `streaming/jobs/` |
-| ajouter un topic Kafka | `infra/kafka/topics.txt` |
-| changer le planning nocturne | `infra/cron/ofelia.ini` |
+| ajouter un topic Kafka | `data/kafka/topics/topics.txt` |
+| changer le planning nocturne | `data/cron/ofelia.ini` |
 | ajouter une variable | `.env.example` (puis la passer dans le compose concerné) |
 | changer un droit | `docs/security/rbac_matrix.md` puis `require_role(...)` dans le service |
-| changer une page de la boutique | `storefront/src/pages/` (API : `services/shop/app/main.py`) |
-| changer une règle anti-fraude | `streaming/alert_rules.yaml`, `FraudDetectionJob`, `services/dashboard/app/main.py` (`fraud_status`) |
+| changer une page de la boutique | `ui/storefront/src/pages/` (API : `services/shop-service/app/main.py`) |
+| changer une règle anti-fraude | `streaming/alert_rules.yaml`, `FraudDetectionJob`, `data/dashboard-api/app/main.py` (`fraud_status`) |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -377,25 +377,25 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 |---|---|---|
 | Vue d'ensemble des flux | [docs/FLUX.md](docs/FLUX.md) | Chemin des données de bout en bout, ports, rôles, Saga, topics, jobs, dépannage |
 | `services/` | [services/README.md](services/README.md) | Les 8 microservices, conventions communes |
-| `services/auth/` | [services/auth/README.md](services/auth/README.md) | Connexion, JWT RS256, comptes, rôles, ForwardAuth |
-| `services/orders/` | [services/orders/README.md](services/orders/README.md) | Commandes, clients, Saga, réconciliation |
-| `services/inventory/` | [services/inventory/README.md](services/inventory/README.md) | Entrepôts, stock, réservations |
-| `services/payments/` | [services/payments/README.md](services/payments/README.md) | Paiement simulé ou Stripe (mode test) |
-| `services/catalog/` | [services/catalog/README.md](services/catalog/README.md) | Catalogue PHP, GraphQL sur MongoDB |
-| `services/dashboard/` | [services/dashboard/README.md](services/dashboard/README.md) | KPI, alertes SSE, santé de la plateforme |
-| `services/logs/` | [services/logs/README.md](services/logs/README.md) | Recherche dans Loki, journal d'audit chaîné |
-| `services/shop/` | [services/shop/README.md](services/shop/README.md) | API de la boutique : catalogue, comptes clients, commande, anti-fraude ([app](services/shop/app/README.md)) |
+| `services/auth-service/` | [services/auth-service/README.md](services/auth-service/README.md) | Connexion, JWT RS256, comptes, rôles, ForwardAuth |
+| `services/orders-service/` | [services/orders-service/README.md](services/orders-service/README.md) | Commandes, clients, Saga, réconciliation |
+| `services/stock-service/` | [services/stock-service/README.md](services/stock-service/README.md) | Entrepôts, stock, réservations |
+| `services/payment-service/` | [services/payment-service/README.md](services/payment-service/README.md) | Paiement simulé ou Stripe (mode test) |
+| `services/catalog-service/` | [services/catalog-service/README.md](services/catalog-service/README.md) | Catalogue PHP, GraphQL sur MongoDB |
+| `data/dashboard-api/` | [data/dashboard-api/README.md](data/dashboard-api/README.md) | KPI, alertes SSE, santé de la plateforme |
+| `services/logs-service/` | [services/logs-service/README.md](services/logs-service/README.md) | Recherche dans Loki, journal d'audit chaîné |
+| `services/shop-service/` | [services/shop-service/README.md](services/shop-service/README.md) | API de la boutique : catalogue, comptes clients, commande, anti-fraude ([app](services/shop-service/app/README.md)) |
 | `libs/` | [libs/README.md](libs/README.md) | Bibliothèques communes ([Python](libs/python/README.md), [PHP](libs/php/README.md)) |
 | `infra/` | [infra/README.md](infra/README.md) | Configuration de chaque composant partagé |
-| `infra/<composant>/` | [postgres](infra/postgres/README.md) · [mongo](infra/mongo/README.md) · [minio](infra/minio/README.md) · [kafka](infra/kafka/README.md) · [kafka-connect](infra/kafka-connect/README.md) · [traefik](infra/traefik/README.md) · [swagger](infra/swagger/README.md) · [fluent-bit](infra/fluent-bit/README.md) · [loki](infra/loki/README.md) · [prometheus](infra/prometheus/README.md) · [grafana](infra/grafana/README.md) · [otel](infra/otel/README.md) · [cron](infra/cron/README.md) · [pgadmin](infra/pgadmin/README.md) | Un README par composant |
+| `infra/<composant>/` | [postgres](data/databases/postgres/README.md) · [mongo](data/databases/mongo/README.md) · [minio](data/databases/minio/README.md) · [kafka](data/kafka/topics/README.md) · [kafka-connect](data/kafka/connect/README.md) · [traefik](gateway/traefik/README.md) · [swagger](gateway/swagger/README.md) · [fluent-bit](observability/fluent-bit/README.md) · [loki](observability/loki/README.md) · [prometheus](observability/prometheus/README.md) · [grafana](observability/grafana/README.md) · [otel](observability/otel/README.md) · [cron](data/cron/README.md) · [pgadmin](data/databases/pgadmin/README.md) | Un README par composant |
 | `streaming/` | [streaming/README.md](streaming/README.md) | Jobs Flink en Java ([common](streaming/common/README.md), [jobs](streaming/jobs/README.md)) |
-| `lake/` | [lake/README.md](lake/README.md) | Lakehouse PySpark + Delta ([jobs](lake/jobs/README.md), [conf](lake/conf/README.md), [tests](lake/tests/README.md)) |
-| `frontend/` | [frontend/README.md](frontend/README.md) | Console d'exploitation SolidJS ([src](frontend/src/README.md), [scripts](frontend/scripts/README.md)) |
-| `storefront/` | [storefront/README.md](storefront/README.md) | Boutique en ligne SolidJS ([public](storefront/public/README.md), [src](storefront/src/README.md), [pages](storefront/src/pages/README.md)) |
-| `docker/` | [docker/README.md](docker/README.md) | Organisation de la pile ([compose](docker/compose/README.md), [images](docker/images/README.md) dont [storefront](docker/images/storefront/README.md), [templates](docker/templates/README.md)) |
+| `data/lakehouse/` | [data/lakehouse/README.md](data/lakehouse/README.md) | Lakehouse PySpark + Delta ([jobs](data/lakehouse/jobs/README.md), [conf](data/lakehouse/conf/README.md), [tests](data/lakehouse/tests/README.md)) |
+| `ui/console/` | [ui/console/README.md](ui/console/README.md) | Console d'exploitation SolidJS ([src](ui/console/src/README.md), [scripts](ui/console/scripts/README.md)) |
+| `ui/storefront/` | [ui/storefront/README.md](ui/storefront/README.md) | Boutique en ligne SolidJS ([public](ui/storefront/public/README.md), [src](ui/storefront/src/README.md), [pages](ui/storefront/src/pages/README.md)) |
+| `docker/` | [docker/README.md](docker/README.md) | Organisation de la pile ([compose](docker/compose/README.md), [images](docker/images/README.md) dont [storefront](ui/storefront/README.md), [templates](scripts/templates/README.md)) |
 | `contracts/` | [contracts/README.md](contracts/README.md) | Contrats : [openapi](contracts/openapi/README.md), [graphql](contracts/graphql/README.md), [events](contracts/events/README.md), [logs](contracts/logs/README.md), [catalog](contracts/catalog/README.md) |
 | `docs/` | [docs/README.md](docs/README.md) | [ADR](docs/adr/README.md), [diagrammes](docs/diagrams/README.md), [lake](docs/lake/README.md), [planning](docs/planning/README.md), [sécurité](docs/security/README.md), [streaming](docs/streaming/README.md), [logs](docs/logging.md) |
-| `tools/` | [tools/README.md](tools/README.md) | [traffic-generator](tools/traffic-generator/README.md), [chaos](tools/chaos/README.md), [backup](tools/backup/README.md), [ci](tools/ci/README.md) |
+| `tools/` | [tools/README.md](tools/README.md) | [traffic-generator](tools/traffic-generator/README.md), [chaos](tools/chaos/README.md), [backup](tools/backup/README.md), [ci](ci/README.md) |
 | `tests/` | [tests/README.md](tests/README.md) | Tests transverses ([e2e](tests/e2e/README.md)) |
 | `scripts/` | [scripts/README.md](scripts/README.md) | `init-env.sh`, `new-service.sh` |
 | `secrets/` | [secrets/README.md](secrets/README.md) | Clés et secrets générés (non versionnés) |
@@ -404,8 +404,8 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 
 Par où commencer selon le besoin : démarrer la pile → section 6 puis `docker/README.md` ; comprendre une
 commande → `docs/FLUX.md` ; modifier une API → `contracts/README.md` puis le README du service ; ajouter une
-alerte → `streaming/README.md` ; modifier la boutique → `storefront/README.md` puis `services/shop/README.md` ;
-ajouter une table au lake → `lake/README.md` ; comprendre une décision → `docs/adr/README.md`.
+alerte → `streaming/README.md` ; modifier la boutique → `ui/storefront/README.md` puis `services/shop-service/README.md` ;
+ajouter une table au lake → `data/lakehouse/README.md` ; comprendre une décision → `docs/adr/README.md`.
 
 ---
-Liens : [docker/](docker/README.md) · [contracts/](contracts/README.md) · [docs/](docs/README.md) · [services/](services/README.md) · [libs/](libs/README.md) · [infra/](infra/README.md) · [streaming/](streaming/README.md) · [lake/](lake/README.md) · [frontend/](frontend/README.md) · [storefront/](storefront/README.md) · [tools/](tools/README.md) · [tests/](tests/README.md) · [scripts/](scripts/README.md) · [secrets/](secrets/README.md) · [.github/](.github/README.md)
+Liens : [docker/](docker/README.md) · [contracts/](contracts/README.md) · [docs/](docs/README.md) · [services/](services/README.md) · [libs/](libs/README.md) · [infra/](infra/README.md) · [streaming/](streaming/README.md) · [data/lakehouse/](data/lakehouse/README.md) · [ui/console/](ui/console/README.md) · [ui/storefront/](ui/storefront/README.md) · [tools/](tools/README.md) · [tests/](tests/README.md) · [scripts/](scripts/README.md) · [secrets/](secrets/README.md) · [.github/](.github/README.md)

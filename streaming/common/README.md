@@ -97,7 +97,7 @@ Pas d'exécution autonome. Compilation : `cd streaming && mvn -B verify` (compil
 | `ANALYTICS_JDBC_URL` | URL JDBC du schéma `analytics` | `jdbc:postgresql://postgres:5432/watchstore?currentSchema=analytics` |
 | `ANALYTICS_DB_PWD` | mot de passe du rôle `svc_analytics` | vide dans le code ; `CHANGE_ME` dans `.env.example` |
 
-Ces variables sont fournies aux conteneurs Flink par `x-flink-env` (`docker/compose/streaming.yaml`).
+Ces variables sont fournies aux conteneurs Flink par `x-flink-env` (`data/kafka/compose.yaml`).
 
 ## 7. Exemples pratiques
 
@@ -122,7 +122,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 - Changer la garantie de livraison, les propriétés Kafka ou la taille des lots JDBC : `Pipelines.java`.
 - Ajouter un champ à l'enveloppe : `contracts/events/event_envelope.schema.json` d'abord, puis `EventEnvelope.java`.
-- Un nouveau type d'alerte doit aussi être ajouté au `CHECK` de `analytics.alerts` (`infra/postgres/sql/05_analytics.sql`),
+- Un nouveau type d'alerte doit aussi être ajouté au `CHECK` de `analytics.alerts` (`data/databases/postgres/sql/05_analytics.sql`),
   sinon l'insertion échoue et le job redémarre.
 - Les messages Kafka d'alerte sont en camelCase (`alertId`, `alertType`…), car `Alert` n'a pas d'annotations
   `@JsonProperty` : à garder en tête pour un futur consommateur.

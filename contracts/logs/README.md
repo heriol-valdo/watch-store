@@ -16,7 +16,7 @@ flowchart LR
   S["contracts/logs/<br/>log_record.schema.json"]
   S -.-> PY["libs/python logs.py<br/>JsonFormatter"]
   S -.-> PHP["libs/php JsonLogFormatter.php<br/>(Monolog)"]
-  S -.-> LUA["infra/fluent-bit/normalize.lua"]
+  S -.-> LUA["observability/fluent-bit/normalize.lua"]
   PY -->|"stdout JSON"| D["pilote Docker fluentd"]
   PHP -->|"stdout JSON"| D
   X["Flink, PostgreSQL, Kafka,<br/>Traefik (texte)"] --> D
@@ -24,17 +24,17 @@ flowchart LR
   LUA --- FB
   FB -->|"tous"| LOKI[("Loki")]
   FB -->|"category = audit"| K[["Kafka<br/>watchstore.audit.v1"]]
-  K --> LOGS["services/logs<br/>audit_chain.from_log_record"]
+  K --> LOGS["services/logs-service<br/>audit_chain.from_log_record"]
   LOKI --> LOGS
 ```
 
 - **Producteurs** : `libs/python/watchstore_common/src/watchstore_common/logs.py` (`language="python"`),
   `libs/php/watchstore-common/src/JsonLogFormatter.php` (catalogue, configuré par
-  `services/catalog/config/packages/monolog.yaml`).
-- **Normalisation** : `infra/fluent-bit/normalize.lua` (complète `service`, `language`, `level`, `category`, `msg` et
+  `services/catalog-service/config/packages/monolog.yaml`).
+- **Normalisation** : `observability/fluent-bit/normalize.lua` (complète `service`, `language`, `level`, `category`, `msg` et
   masque e-mails, jetons, JWT et numéros de carte).
 - **Consommateurs** : Loki (étiquettes `service`, `language`, `level`), service Logs (recherche, trace, statistiques,
-  et `services/logs/app/audit_chain.py` pour l'audit), contrat `contracts/openapi/logs.v1.yaml`.
+  et `services/logs-service/app/audit_chain.py` pour l'audit), contrat `contracts/openapi/logs.v1.yaml`.
 
 ## 3. Structure détaillée
 
@@ -70,12 +70,12 @@ Champs (obligatoires : `ts`, `level`, `service`, `language`, `category`, `msg`) 
 - **Écriture** : en Python, `log(logger, niveau, "nom_stable", category="audit", user_sub=..., ...)` ;
   `setup_logging()` installe `JsonFormatter` sur le logger racine. En PHP, Monolog utilise `JsonLogFormatter`.
   Jamais d'écriture dans un fichier.
-- **Collecte** (`infra/fluent-bit/fluent-bit.conf`) : entrée `forward` (pilote Docker `fluentd`), parseurs (JSON ou
+- **Collecte** (`observability/fluent-bit/fluent-bit.conf`) : entrée `forward` (pilote Docker `fluentd`), parseurs (JSON ou
   regex Flink / PostgreSQL / Kafka), filtre Lua `normalize`, puis `rewrite_tag` qui copie les lignes
   `category = audit` vers `audit.*` ; sorties Loki (`docker.*`) et Kafka `watchstore.audit.v1` (`audit.*`).
 - **Audit** : `from_log_record()` transforme une ligne en entrée d'audit (`occurred_at` ← `ts`, `action` ← `msg`, champs
   inconnus dans `details`) ; chaque entrée est chaînée par `SHA-256(prev_hash + JSON canonique)`.
-- **Validation** : le schéma n'est pas vérifié à l'exécution ni par `tools/ci/validate_contracts.py`. La configuration
+- **Validation** : le schéma n'est pas vérifié à l'exécution ni par `ci/validate_contracts.py`. La configuration
   Fluent Bit est vérifiée en CI (job `log-pipeline`, `--dry-run`).
 
 ## 5. Flux de données et interactions
@@ -125,13 +125,13 @@ Dans Grafana (Explore, source Loki) : `{service="orders", level="error"}`.
 |---|---|
 | Le formateur Python | `libs/python/watchstore_common/src/watchstore_common/logs.py` |
 | Le formateur PHP | `libs/php/watchstore-common/src/JsonLogFormatter.php` |
-| La normalisation et le masquage | `infra/fluent-bit/normalize.lua` |
-| La transformation en audit | `services/logs/app/audit_chain.py` |
+| La normalisation et le masquage | `observability/fluent-bit/normalize.lua` |
+| La transformation en audit | `services/logs-service/app/audit_chain.py` |
 
 ## 8. Guide de navigation et de maintenance
 
 - **Nouveau champ** : l'ajouter ici (facultatif pour rester compatible), dans les deux formateurs ; s'il doit devenir
-  une étiquette Loki, modifier `Labels` dans `infra/fluent-bit/fluent-bit.conf` (attention à la cardinalité).
+  une étiquette Loki, modifier `Labels` dans `observability/fluent-bit/fluent-bit.conf` (attention à la cardinalité).
 - **Nouvelle catégorie** : enum `category` ici, puis règle `rewrite_tag` si elle doit partir dans Kafka.
 - **Erreurs fréquentes** : journal d'audit vide (profil `stream` absent) ; ligne non JSON (ex. `print`) traitée comme
   texte brut ; donnée personnelle dans `msg` (doit être un nom stable, `user_sub` pour l'identité).

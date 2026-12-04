@@ -29,7 +29,7 @@ flowchart LR
 
 Données attendues : comptes `admin@`, `analyst@watchstore.local` (seed-auth), compte technique `svc-web`, produit
 `WS-000002` (Seiko 5 Sports, 299 €, catalogue d'exemple) avec du stock à Reims et Paris
-(`infra/postgres/sql/07_seed_reference.sql`).
+(`data/databases/postgres/sql/07_seed_reference.sql`).
 
 ## 3. Structure détaillée
 
@@ -59,7 +59,7 @@ tests/e2e/
 - **Sécurité en profondeur** : les 401 viennent de Traefik (ForwardAuth vers `auth`), le 403 du service Orders qui
   revérifie le JWT et contrôle le rôle.
 - **Saga** : le paiement refusé par la règle `CARD_DECLINED_TEST` (carte finissant par `0000`,
-  `services/payments/app/main.py`) déclenche la compensation `POST /v1/reservations/{id}/release` ; le test compare
+  `services/payment-service/app/main.py`) déclenche la compensation `POST /v1/reservations/{id}/release` ; le test compare
   le JSON complet de `GET /v1/inventory/WS-000002` avant et après.
 - **Idempotence** : Orders stocke l'empreinte du corps dans `orders.idempotency_keys` ; le rejeu renvoie le code et
   le corps d'origine avec `Idempotent-Replayed: true`.
@@ -130,7 +130,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" http:
 ## 8. Guide de navigation et de maintenance
 
 - **Nouveau cas** : fonction `test_*` ; réutiliser `login(role)`, `service_token()` et `_order(...)`.
-- **Produit de test** : `WS-000002` est en dur ; s'il change dans `infra/mongo/seed/02_exemples_produits.json` ou s'il
+- **Produit de test** : `WS-000002` est en dur ; s'il change dans `data/databases/mongo/seed/02_exemples_produits.json` ou s'il
   n'a plus de stock, `test_commande_payee_201` échoue en 409.
 - **`401` partout** : `DEMO_PASSWORD` du shell différent de celui du `.env` lu par `seed-auth`, ou `make up` pas fini.
 - **`409 INSUFFICIENT_STOCK`** : stock de `WS-000002` épuisé (par exemple après `make demo`) : réapprovisionner

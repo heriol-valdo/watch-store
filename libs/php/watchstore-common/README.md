@@ -12,14 +12,14 @@ tout service PHP de WatchStore doit partager avec les services Python, **sans ri
   propagation de trace (`ResilientClient`).
 
 C'est le pendant de `libs/python/watchstore_common` (mêmes règles JWT, même format de logs, mêmes
-principes de résilience, ADR-010, ADR-012, ADR-013). Seul utilisateur aujourd'hui : `services/catalog`.
+principes de résilience, ADR-010, ADR-012, ADR-013). Seul utilisateur aujourd'hui : `services/catalog-service`.
 
 ## 2. Positionnement dans l'architecture
 
 ```mermaid
 flowchart LR
-  CAT["services/catalog<br/>(composer : dépôt path)"] -->|"require watchstore/common"| LIB["watchstore-common"]
-  IMG["docker/images/php<br/>COPY libs/php /libs/php"] --> LIB
+  CAT["services/catalog-service<br/>(composer : dépôt path)"] -->|"require watchstore/common"| LIB["watchstore-common"]
+  IMG["services/catalog-service<br/>COPY libs/php /libs/php"] --> LIB
   LIB -->|"clé publique PEM"| SEC["secrets/jwt_public.pem"]
   LIB -->|"HTTP + traceparent"| SVC["inventory, orders"]
   LIB -->|"état du disjoncteur"| REDIS[("Redis")]
@@ -87,16 +87,16 @@ Pas d'exécution autonome. Inclusion dans un service :
 "repositories": [{ "type": "path", "url": "../../libs/php/watchstore-common", "options": { "symlink": false } }]
 ```
 
-Dans l'image `docker/images/php`, la bibliothèque est copiée sous `/libs/php` et le chemin
+Dans l'image `services/catalog-service`, la bibliothèque est copiée sous `/libs/php` et le chemin
 `../../libs/php` du `composer.json` du service est réécrit en `/libs/php` avant `composer install`.
-La CI (`job php`) se déclenche aussi quand `libs/php/**` change (PHPStan niveau 6 sur `services/catalog/src` et PHPUnit du catalogue).
+La CI (`job php`) se déclenche aussi quand `libs/php/**` change (PHPStan niveau 6 sur `services/catalog-service/src` et PHPUnit du catalogue).
 
 Variables : aucune lue par la bibliothèque ; le service les fournit en arguments (clé publique lue depuis
 `JWT_PUBLIC_KEY_PATH`, URL `INVENTORY_URL` / `ORDERS_URL`, connexion `REDIS_HOST`).
 
 ## 7. Exemples pratiques
 
-Câblage dans `services/catalog/config/services.yaml` :
+Câblage dans `services/catalog-service/config/services.yaml` :
 
 ```yaml
 WatchStore\Common\JwtVerifier:
@@ -122,7 +122,7 @@ Démonstration du disjoncteur : `make chaos-stock` (Inventory arrêté 60 s) ; c
 - Ne rien ajouter de métier : seulement ce qui doit être identique dans tous les services PHP.
 - Toute règle changée ici doit l'être aussi dans `libs/python/watchstore_common` (mêmes JWT, mêmes logs).
 - Typer les tableaux en `@param` / `@return` comme dans le catalogue : la CI n'analyse avec PHPStan que
-  `services/catalog/src`, pas ce paquet.
+  `services/catalog-service/src`, pas ce paquet.
 - Après modification : reconstruire les images PHP (`make restart s=catalog`), la bibliothèque est copiée
   dans l'image.
 - Différence avec Python : le disjoncteur PHP est « au taux » (Ganesha ne gère pas la stratégie « count »

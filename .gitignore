@@ -4,7 +4,7 @@
 #   caches et dépendances Python, PHP (vendor/, var/), Node (node_modules/, dist/), Maven (target/), IDE, logs ;
 #   sorties générées à l'exécution (docs/lake/out/ : catalog.html écrit par le conteneur lake-batch) ;
 #   outils d'assistance locaux (.claude/, CLAUDE.md, CLAUDE.local.md). Les règles node_modules/ et dist/ couvrent
-#   les deux fronts (frontend/ et storefront/).
+#   les deux fronts (ui/console/ et ui/storefront/).
 .env
 .env.*
 !.env.example

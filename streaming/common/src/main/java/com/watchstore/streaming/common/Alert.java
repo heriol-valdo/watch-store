@@ -7,7 +7,7 @@
  *   (Kafka, JSON Jackson : noms de champs Java tels quels, alertId, alertType, severity, subjectId, message, eventTime).
  * Règle clé : alertId = SHA-1 de « type|sujet|déclencheur », déterministe ; avec ON CONFLICT (alert_id) DO NOTHING,
  *   un rejeu après panne ne crée jamais de doublon (ADR-009).
- * Les valeurs de type et de gravité doivent respecter les CHECK de infra/postgres/sql/05_analytics.sql.
+ * Les valeurs de type et de gravité doivent respecter les CHECK de data/databases/postgres/sql/05_analytics.sql.
  */
 package com.watchstore.streaming.common;
 

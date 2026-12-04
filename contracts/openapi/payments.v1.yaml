@@ -1,4 +1,4 @@
-# Contrat OpenAPI 3.1 du service Paiement (services/payments, Python FastAPI) : simulation, ou Stripe en mode test.
+# Contrat OpenAPI 3.1 du service Paiement (services/payment-service, Python FastAPI) : simulation, ou Stripe en mode test.
 # Routes : /payments (POST encaissement idempotent avec Idempotency-Key, GET ?order_id= pour la réconciliation),
 #          /payments/{payment_id}.
 # Règles : refus CARD_DECLINED_TEST si la carte finit par 0000, AMOUNT_OVER_LIMIT au-delà de PAYMENT_LIMIT_CENTS
@@ -7,8 +7,8 @@
 #          Corps de POST validé contre ChargeRequest : champ manquant ou invalide -> 422 VALIDATION_FAILED.
 #          Chaque paiement produit payment_captured ou payment_refused dans payments.outbox (watchstore.payments.v1,
 #          avec customer_id et card_fingerprint : jobs Flink KPI, alertes et FraudDetectionJob).
-# Consommé par : services/payments/app/contract_models.py (modèles Pydantic générés, comparés en CI),
-#   frontend/scripts/gen-api.mjs (src/api/generated/payments.ts), Swagger UI, tools/ci/validate_contracts.py.
+# Consommé par : services/payment-service/app/contract_models.py (modèles Pydantic générés, comparés en CI),
+#   ui/console/scripts/gen-api.mjs (src/api/generated/payments.ts), Swagger UI, ci/validate_contracts.py.
 openapi: 3.1.0
 info:
   title: WatchStore Payments API

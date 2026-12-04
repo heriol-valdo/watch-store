@@ -18,13 +18,13 @@ flowchart LR
   K[["Kafka<br/>payments.v1, inventory.v1,<br/>clickstream.v1"]] --> FL
   FL -->|"upsert JDBC"| AN[("PostgreSQL analytics<br/>kpi_windows, alerts,<br/>warehouse_fill")]
   FL -->|"sink transactionnel"| AL[["watchstore.alerts.v1<br/>+ *.dlq"]]
-  AN --> DASH["services/dashboard<br/>(SSE vers le front,<br/>blocage fraude pour la boutique)"]
+  AN --> DASH["data/dashboard-api<br/>(SSE vers le front,<br/>blocage fraude pour la boutique)"]
   AL -->|"archivage"| LAKE[("lake raw<br/>raw_ingest.py")]
   FL -->|"checkpoints"| MINIO[("MinIO<br/>watchstore-checkpoints")]
 ```
 
 - **Entrant** : cité par `docs/FLUX.md` (section 9), `streaming/README.md`, ADR-008 et ADR-009.
-- **Sortant** : renvoie vers `streaming/`, `streaming/alert_rules.yaml`, `docker/compose/streaming.yaml`
+- **Sortant** : renvoie vers `streaming/`, `streaming/alert_rules.yaml`, `data/kafka/compose.yaml`
   (`FLINK_JOBS`), `docker/images/flink/submit-jobs.sh`.
 
 ## 3. Structure détaillée
@@ -79,7 +79,7 @@ Profil `stream` : `make up-stream`. Interface Flink : http://localhost:8084 (7 j
 |---|---|---|
 | `FLINK_UI_PORT` | Port de l'interface Flink | `8084` |
 | `FLINK_VERSION` | Image Flink | `1.19.1-java17` |
-| `ALERT_PAYMENT_MIN_FAILURES`, `ALERT_PAYMENT_MIN_RATIO`, `ALERT_CART_MIN_CENTS`, `ALERT_WAREHOUSE_PCT`, `ALERT_ORDER_PEAK_*`, `ALERT_FRAUD_*` | Seuils des alertes, déclarés dans `.env.example` et passés aux conteneurs Flink par `x-flink-env` (`docker/compose/streaming.yaml`) ; recréer les conteneurs Flink après modification | valeurs de `.env.example` = défauts codés dans chaque job = `streaming/alert_rules.yaml` ; vide ou absente = défaut du code |
+| `ALERT_PAYMENT_MIN_FAILURES`, `ALERT_PAYMENT_MIN_RATIO`, `ALERT_CART_MIN_CENTS`, `ALERT_WAREHOUSE_PCT`, `ALERT_ORDER_PEAK_*`, `ALERT_FRAUD_*` | Seuils des alertes, déclarés dans `.env.example` et passés aux conteneurs Flink par `x-flink-env` (`data/kafka/compose.yaml`) ; recréer les conteneurs Flink après modification | valeurs de `.env.example` = défauts codés dans chaque job = `streaming/alert_rules.yaml` ; vide ou absente = défaut du code |
 
 ## 7. Exemples pratiques
 
@@ -93,14 +93,14 @@ docker compose exec postgres psql -U postgres -d watchstore \
 
 ## 8. Guide de navigation et de maintenance
 
-- **Nouveau job** : classe dans `streaming/jobs/`, ajout à `FLINK_JOBS` (`docker/compose/streaming.yaml`), ligne dans
+- **Nouveau job** : classe dans `streaming/jobs/`, ajout à `FLINK_JOBS` (`data/kafka/compose.yaml`), ligne dans
   le tableau de `jobs.md` et dans `docs/FLUX.md`.
 - **Nouveau seuil** : code du job (`Pipelines.env("ALERT_...", défaut)`), variable dans `.env.example` et dans
   `x-flink-env`, puis `streaming/alert_rules.yaml` (référence documentaire des défauts, non lue par le code) et `jobs.md`.
 - **Logs** : `docker compose logs flink-taskmanager`, `docker compose logs flink-submit` ; métriques Flink dans
   Prometheus (port 9249).
 - **Piège** : la section « Qui consomme `watchstore.alerts.v1` ? » de `jobs.md` indique que `raw_ingest.py` ne lit pas
-  ce topic ; le code actuel (`TOPICS` de `lake/jobs/raw_ingest.py`) l'inclut bien (archivage en zone raw). Le code fait foi.
+  ce topic ; le code actuel (`TOPICS` de `data/lakehouse/jobs/raw_ingest.py`) l'inclut bien (archivage en zone raw). Le code fait foi.
 
 ---
 Liens : [README parent](../README.md)

@@ -15,7 +15,7 @@ Entrées : GATEWAY_URL (http://traefik:8080), SVC_WEB_API_KEY (compte technique 
 ANALYTICS_DSN (rôle backup_ro, lecture de orders.customers), KAFKA_BOOTSTRAP (kafka:9092 par défaut).
 Sorties : événements product_view / add_to_cart / checkout_started dans watchstore.clickstream.v1 (enveloppe commune,
 clé = session_id) ; POST /v1/customers et POST /v1/orders (Idempotency-Key gen-<session>) via Traefik.
-Limite de débit de Traefik (infra/traefik/dynamic.yml, 50/s, pointe 100) : un 429 est attendu puis rejoué (post()),
+Limite de débit de Traefik (gateway/traefik/dynamic.yml, 50/s, pointe 100) : un 429 est attendu puis rejoué (post()),
 par exemple pendant la création des 160 clients au premier lancement ; une réponse non JSON n'arrête pas la démo.
 """
 import argparse

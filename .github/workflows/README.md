@@ -37,8 +37,8 @@ flowchart LR
   FR --> E2E
 ```
 
-Le workflow lit tout le dépôt : `contracts/`, `services/`, `libs/`, `streaming/`, `lake/`, `frontend/`,
-`infra/fluent-bit/`, `tools/ci/`, `scripts/init-env.sh`, `Makefile`, `compose.yaml`.
+Le workflow lit tout le dépôt : `contracts/`, `services/`, `libs/`, `streaming/`, `data/lakehouse/`, `ui/console/`,
+`observability/fluent-bit/`, `ci/`, `scripts/init-env.sh`, `Makefile`, `compose.yaml`.
 
 ## 3. Structure détaillée
 
@@ -63,23 +63,23 @@ Le workflow lit tout le dépôt : `contracts/`, `services/`, `libs/`, `streaming
 | Sortie | Chemins qui la déclenchent |
 |---|---|
 | `python` | `contracts/**`, `services/{orders,inventory,payments,dashboard,auth,logs,shop}/**`, `libs/python/**` |
-| `php` | `contracts/**`, `services/catalog/**`, `libs/php/**`, `infra/mongo/seed/**` |
+| `php` | `contracts/**`, `services/catalog-service/**`, `libs/php/**`, `data/databases/mongo/seed/**` |
 | `java` | `streaming/**`, `contracts/events/**` |
-| `lake` | `lake/**`, `contracts/events/**` |
-| `front` | `contracts/**`, `frontend/**` |
+| `lake` | `data/lakehouse/**`, `contracts/events/**` |
+| `front` | `contracts/**`, `ui/console/**` |
 
 **Jobs** :
 
 | Job | `needs` / condition | Ce qu'il vérifie |
 |---|---|---|
 | `changes` | toujours | Calcule les sorties ci-dessus avec `dorny/paths-filter@v3`. |
-| `contracts-and-secrets` | toujours | `gitleaks/gitleaks-action@v2` sur tout l'historique (`fetch-depth: 0`) ; `pip install openapi-spec-validator graphql-core pyyaml jsonschema` puis `python tools/ci/validate_contracts.py` (OpenAPI, GraphQL, JSON Schema) ; sur une PR, `@graphql-inspector/cli diff` entre `contracts/graphql/catalog.v1.graphql` de la branche cible et celui de la PR (échoue sur un changement incompatible). |
+| `contracts-and-secrets` | toujours | `gitleaks/gitleaks-action@v2` sur tout l'historique (`fetch-depth: 0`) ; `pip install openapi-spec-validator graphql-core pyyaml jsonschema` puis `python ci/validate_contracts.py` (OpenAPI, GraphQL, JSON Schema) ; sur une PR, `@graphql-inspector/cli diff` entre `contracts/graphql/catalog.v1.graphql` de la branche cible et celui de la PR (échoue sur un changement incompatible). |
 | `python` | `changes`, `contracts-and-secrets` ; si `python == 'true'` | Matrice `orders, inventory, payments, dashboard, auth, logs, shop` (Python 3.12, = `PY_SERVICES` du `Makefile`) : installe `libs/python/watchstore_common` et le `requirements.txt` du service ; régénère les modèles avec `datamodel-codegen` depuis `contracts/openapi/<service>.v1.yaml` (même commande que `make gen`) et compare à `services/<service>/app/contract_models.py` (`diff -q`) ; `ruff check` du service et de `libs/python` ; `pytest -q` (code 5 = aucun test, accepté). |
 | `php` | `changes`, `contracts-and-secrets` ; si `php == 'true'` | Matrice `catalog` (PHP 8.3, extensions mongodb, redis, pdo_pgsql) : `composer install`, PHPStan niveau 6 sur `src`, PHPUnit sur `tests`. |
-| `log-pipeline` | toujours | `fluent-bit --dry-run` (image `fluent/fluent-bit:3.1.9`) sur `infra/fluent-bit/fluent-bit.conf` ; `bash scripts/init-env.sh` puis `docker compose --profile stream --profile lake --profile obs --profile demo --profile backup config --quiet` (mêmes profils que `ALL` du `Makefile` et le hook pre-commit). |
+| `log-pipeline` | toujours | `fluent-bit --dry-run` (image `fluent/fluent-bit:3.1.9`) sur `observability/fluent-bit/fluent-bit.conf` ; `bash scripts/init-env.sh` puis `docker compose --profile stream --profile lake --profile obs --profile demo --profile backup config --quiet` (mêmes profils que `ALL` du `Makefile` et le hook pre-commit). |
 | `java` | `changes` ; si `java == 'true'` | Temurin 17, cache Maven : `cd streaming && mvn -B verify` (compilation + tests des jobs Flink). |
-| `lake` | `changes` ; si `lake == 'true'` | Python 3.11 + Java 17 ; `pyspark==3.5.2`, `delta-spark==3.2.0` ; `ruff check lake` puis `pytest -q` dans `lake/`. |
-| `front` | `changes`, `contracts-and-secrets` ; si `front == 'true'` | Node 22 : `npm ci && npm run build` dans `frontend/` (génère les types depuis `contracts/` puis vérifie avec `tsc`). |
+| `lake` | `changes` ; si `lake == 'true'` | Python 3.11 + Java 17 ; `pyspark==3.5.2`, `delta-spark==3.2.0` ; `ruff check lake` puis `pytest -q` dans `data/lakehouse/`. |
+| `front` | `changes`, `contracts-and-secrets` ; si `front == 'true'` | Node 22 : `npm ci && npm run build` dans `ui/console/` (génère les types depuis `contracts/` puis vérifie avec `tsc`). |
 | `e2e` | tous les jobs précédents ; `always() && push && aucun needs en failure/cancelled` | `HOST_UID=$(id -u) make up` (le runner n'a pas l'uid 1000 ; sans cela `auth` ne lit pas la clé JWT en `chmod 600`), `pip install pytest httpx`, 60 s d'attente, `make test-e2e`, puis `docker compose logs --tail=200` dans tous les cas. Un job sauté (`skipped`) ne bloque pas `e2e`. |
 
 ## 5. Flux de données et interactions
@@ -100,16 +100,16 @@ pile e2e sont générés à la volée par `scripts/init-env.sh`.
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `GITHUB_TOKEN` | Accès de gitleaks à la PR | fourni par GitHub Actions |
-| `HOST_UID` | uid utilisé par le conteneur `auth` (`services/auth/compose.yaml`) | `1000` ; `$(id -u)` dans le job `e2e` |
+| `HOST_UID` | uid utilisé par le conteneur `auth` (`services/auth-service/compose.yaml`) | `1000` ; `$(id -u)` dans le job `e2e` |
 | `JWT_PUBLIC_KEY_PATH` | Clé publique pour les tests unitaires Python | `/dev/null` dans le job `python` |
 
 Reproduire en local :
 
 | Job | Commande locale |
 |---|---|
-| `contracts-and-secrets` | `python tools/ci/validate_contracts.py` ; `gitleaks detect` ; `pre-commit run --all-files` |
+| `contracts-and-secrets` | `python ci/validate_contracts.py` ; `gitleaks detect` ; `pre-commit run --all-files` |
 | `python` | `make test` (tous les services de `PY_SERVICES` + contrats), `make gen` (modèles) ou `cd services/<s> && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q` ; `ruff check services/<s> libs/python` |
-| `php` | `cd services/catalog && composer install && vendor/bin/phpstan analyse src --level=6 && vendor/bin/phpunit tests` |
+| `php` | `cd services/catalog-service && composer install && vendor/bin/phpstan analyse src --level=6 && vendor/bin/phpunit tests` |
 | `log-pipeline` | `make config` |
 | `java` | `cd streaming && mvn -B verify` |
 | `lake` | `ruff check lake && cd lake && pytest -q` |
@@ -120,9 +120,9 @@ Les vérifications rapides avant commit s'installent avec `make hooks` (gitleaks
 
 ## 7. Exemples pratiques
 
-- Une PR qui ne touche que `frontend/` lance `changes`, `contracts-and-secrets`, `log-pipeline` et `front` ; `python`,
+- Une PR qui ne touche que `ui/console/` lance `changes`, `contracts-and-secrets`, `log-pipeline` et `front` ; `python`,
   `php`, `java`, `lake` sont `skipped` ; `e2e` ne tourne pas (PR).
-- Une PR qui modifie `contracts/openapi/orders.v1.yaml` sans régénérer `services/orders/app/contract_models.py` échoue à
+- Une PR qui modifie `contracts/openapi/orders.v1.yaml` sans régénérer `services/orders-service/app/contract_models.py` échoue à
   l'étape « Les modèles générés sont à jour avec le contrat » du job `python (orders)`.
 - Retirer un champ du schéma GraphQL fait échouer l'étape `graphql-inspector diff` (changement incompatible : créer un
   `v2`).
@@ -142,7 +142,7 @@ Les vérifications rapides avant commit s'installent avec `make hooks` (gitleaks
 - Pièges connus :
   - `contracts/openapi/dashboard.v1.yaml` n'a que des schémas en ligne : `datamodel-codegen` ne trouve aucun modèle et
     échoue, la comparaison est sautée pour `python (dashboard)`. Ajouter un schéma sous `components/schemas` imposerait
-    de générer et versionner `services/dashboard/app/contract_models.py` (sinon `diff -q` échoue sur le fichier absent) ;
+    de générer et versionner `data/dashboard-api/app/contract_models.py` (sinon `diff -q` échoue sur le fichier absent) ;
   - un échec de `datamodel-codegen` est ignoré (`|| exit 0`) : la comparaison n'a alors pas lieu.
 
 ---

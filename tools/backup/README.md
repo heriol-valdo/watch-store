@@ -9,14 +9,14 @@ volet 1). Un seul appel, `make backup-check`, fait quatre choses :
    `inventory`, `payments`, `auth`, `analytics`, `logs`, `shop`, `audit`, et tout schéma ajouté ensuite par l'init ou
    `make db-add-schema`), un fichier `pg_dump` au format custom par schéma, et la base MongoDB `catalog`
    (`mongodump`, archive gzip) ;
-2. copie la sauvegarde dans le bucket MinIO `watchstore-backups` (versionné par `infra/minio/init.sh`) ;
+2. copie la sauvegarde dans le bucket MinIO `watchstore-backups` (versionné par `data/databases/minio/init.sh`) ;
 3. restaure les dumps PostgreSQL dans une base jetable `restore_check`, compare les comptages de **toutes** les tables
    avec la base réelle, puis supprime la base jetable ;
 4. restaure l'archive MongoDB dans une base jetable `restore_check` (`catalog.*` renommé `restore_check.*`), compare
    chaque collection au nombre de documents sauvegardés, puis supprime ces collections.
 
-Le script ne tourne pas sur la machine : il est le point d'entrée de l'image `docker/images/backup`, lancée en
-conteneur ponctuel (service `backup`, profil `backup`, `docker/compose/tools.yaml`).
+Le script ne tourne pas sur la machine : il est le point d'entrée de l'image `tools/backup`, lancée en
+conteneur ponctuel (service `backup`, profil `backup`, `tools/compose.yaml`).
 
 ## 2. Positionnement dans l'architecture
 
@@ -32,9 +32,9 @@ flowchart LR
 
 | Sens | Avec | Protocole | Détail |
 |---|---|---|---|
-| Entrant | `Makefile` (cible `backup-check`) | `docker compose run` | Seul déclencheur ; aucun cron ne le lance (`infra/cron/ofelia.ini` ne contient pas de sauvegarde) |
-| Sortant | `postgres:5432` | SQL | `pg_dump` avec `backup_ro` (lecture seule, droits posés par `infra/postgres/init/00_roles_and_schemas.sh`) ; restauration et comptages avec le superutilisateur `POSTGRES_USER` |
-| Sortant | `mongo:27017` | protocole MongoDB | Dump avec l'utilisateur `backup` (rôle `backup`, `infra/mongo/init/00_replica_and_users.js`), replica set `rs0` ; restauration de contrôle, comptages et nettoyage avec l'utilisateur root (`MONGO_ROOT_USER`) |
+| Entrant | `Makefile` (cible `backup-check`) | `docker compose run` | Seul déclencheur ; aucun cron ne le lance (`data/cron/ofelia.ini` ne contient pas de sauvegarde) |
+| Sortant | `postgres:5432` | SQL | `pg_dump` avec `backup_ro` (lecture seule, droits posés par `data/databases/postgres/init/00_roles_and_schemas.sh`) ; restauration et comptages avec le superutilisateur `POSTGRES_USER` |
+| Sortant | `mongo:27017` | protocole MongoDB | Dump avec l'utilisateur `backup` (rôle `backup`, `data/databases/mongo/init/00_replica_and_users.js`), replica set `rs0` ; restauration de contrôle, comptages et nettoyage avec l'utilisateur root (`MONGO_ROOT_USER`) |
 | Sortant | `minio:9000` | S3 | Alias `minio`, copie récursive vers `watchstore-backups/<horodatage>/` |
 
 ## 3. Structure détaillée
@@ -47,10 +47,10 @@ tools/backup/
 
 | Fichier | Rôle |
 |---|---|
-| `backup_restore.sh` | Script complet (sauvegarde, copie, restauration, comparaison). Copié dans l'image par `docker/images/backup/Dockerfile` sous `/usr/local/bin/backup_restore.sh`, qui en fait l'`ENTRYPOINT`. **Point d'entrée.** |
+| `backup_restore.sh` | Script complet (sauvegarde, copie, restauration, comparaison). Copié dans l'image par `tools/backup/Dockerfile` sous `/usr/local/bin/backup_restore.sh`, qui en fait l'`ENTRYPOINT`. **Point d'entrée.** |
 
-Fichiers liés hors du dossier : `docker/images/backup/Dockerfile` (image : base `postgres:${POSTGRES_VERSION}` Alpine
-+ `mongodb-tools` + `minio-client`), service `backup` de `docker/compose/tools.yaml`, cible `backup-check` du `Makefile`.
+Fichiers liés hors du dossier : `tools/backup/Dockerfile` (image : base `postgres:${POSTGRES_VERSION}` Alpine
++ `mongodb-tools` + `minio-client`), service `backup` de `tools/compose.yaml`, cible `backup-check` du `Makefile`.
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -72,8 +72,8 @@ Fichiers liés hors du dossier : `docker/images/backup/Dockerfile` (image : base
 Règles :
 
 - `set -euo pipefail` : toute commande en échec arrête le script avec un code non nul.
-- Un schéma n'est sauvegardé que si `backup_ro` y a `USAGE` (posé par l'init, `infra/postgres/add-schema.sh` et,
-  pour `audit`, `infra/postgres/sql/09_audit.sql`).
+- Un schéma n'est sauvegardé que si `backup_ro` y a `USAGE` (posé par l'init, `data/databases/postgres/add-schema.sh` et,
+  pour `audit`, `data/databases/postgres/sql/09_audit.sql`).
 - MongoDB est comparé au nombre de documents **sauvegardés** (instantané du dump), PostgreSQL à la base réelle
   au moment du comptage.
 - Le dossier `/backups` est dans le conteneur, supprimé par `--rm` : la copie durable est celle de MinIO.
@@ -156,8 +156,8 @@ Restaurer à la main un schéma depuis un dump téléchargé : `pg_restore -h lo
 | Pour… | Ouvrir |
 |---|---|
 | Changer les schémas ou tables vérifiés | `backup_restore.sh` (requêtes `SCHEMAS` et `TABLES`) ; un schéma est pris dès que `backup_ro` peut le lire |
-| Ajouter un outil à l'image | `docker/images/backup/Dockerfile` |
-| Changer les variables passées | service `backup` de `docker/compose/tools.yaml` |
+| Ajouter un outil à l'image | `tools/backup/Dockerfile` |
+| Changer les variables passées | service `backup` de `tools/compose.yaml` |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -168,7 +168,7 @@ Restaurer à la main un schéma depuis un dump téléchargé : `pg_restore -h lo
 - **`pg_dump: error: permission denied`** : une table ou séquence créée hors du rôle `svc_<nom>` n'a pas reçu le
   `GRANT SELECT` à `backup_ro` (les droits par défaut ne valent que pour les objets créés par `svc_<nom>`). Cas
   connu sur une base initialisée avant cette correction : `permission denied for sequence events_id_seq` (schéma
-  `audit`) ; appliquer la migration `infra/postgres/migrations/2026-11-05_backup_ro_audit.sql`.
+  `audit`) ; appliquer la migration `data/databases/postgres/migrations/2026-11-05_backup_ro_audit.sql`.
 - **Version de `pg_dump`** : l'image part de la même image PostgreSQL que le serveur ; `POSTGRES_VERSION` doit rester
   une variante `-alpine` (le Dockerfile utilise `apk`).
 - Logs : la sortie s'affiche directement dans le terminal de `make backup-check` (conteneur `--rm`) ; elle passe aussi

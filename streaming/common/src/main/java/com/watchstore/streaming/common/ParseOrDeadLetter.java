@@ -5,7 +5,7 @@
  *   {"reason": <message d'erreur>, "raw": <message d'origine>} que Pipelines envoie dans <topic>.dlq
  *   (sink Kafka transactionnel).
  * Règle : event_id, event_time et payload sont obligatoires ; un JSON invalide ou incomplet ne fait jamais
- *   échouer le job. Topics DLQ déclarés dans infra/kafka/topics.txt ; aucun consommateur (inspection manuelle).
+ *   échouer le job. Topics DLQ déclarés dans data/kafka/topics/topics.txt ; aucun consommateur (inspection manuelle).
  */
 package com.watchstore.streaming.common;
 

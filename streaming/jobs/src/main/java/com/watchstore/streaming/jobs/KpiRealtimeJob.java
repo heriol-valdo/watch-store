@@ -8,7 +8,7 @@
  *   StockoutTracker garde le dernier disponible par couple produit|entrepôt et publie stockout_rate à chaque
  *   fin de minute où le stock a bougé.
  * Sortie : analytics.kpi_windows, upsert sur (window_start, metric) ; batch_id toujours 0 (colonne réservée).
- * Lu par services/dashboard (/v1/dashboard/summary, /v1/dashboard/orders-hourly). Checkpoint toutes les 10 s.
+ * Lu par data/dashboard-api (/v1/dashboard/summary, /v1/dashboard/orders-hourly). Checkpoint toutes les 10 s.
  */
 package com.watchstore.streaming.jobs;
 

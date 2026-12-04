@@ -48,7 +48,7 @@ tools/chaos/
 
 **Panne du stock (`chaos-stock`).** Pendant l'arrêt, chaque `POST /v1/orders` échoue à l'étape de réservation.
 Le client résilient de Orders (`libs/python/watchstore_common/src/watchstore_common/resilience.py`, réglages dans
-`services/orders/app/config.py` : `breaker_failure_threshold = 5`, `breaker_reset_timeout_s = 15.0`) :
+`services/orders-service/app/config.py` : `breaker_failure_threshold = 5`, `breaker_reset_timeout_s = 15.0`) :
 
 1. compte les échecs réseau consécutifs ; la commande est annulée (`inventory_unavailable`) et l'API répond **503** ;
 2. après 5 échecs, le disjoncteur **s'ouvre** : réponse immédiate `503 DEPENDENCY_UNAVAILABLE` avec `Retry-After: 15`,
@@ -128,8 +128,8 @@ positif juste après la reprise se résorbe quand le trafic continue.
 ## 8. Guide de navigation et de maintenance
 
 - **Nouvelle panne** : un script ici (shebang + `set -euo pipefail`) et une cible `chaos-*` dans le `Makefile`.
-- **Régler le disjoncteur** : `services/orders/app/config.py` (Python), `libs/php/watchstore-common/src/ResilientClient.php` (PHP).
-- **Checkpoints** : `FLINK_PROPERTIES` dans `docker/compose/streaming.yaml`, intervalle par job dans `streaming/`.
+- **Régler le disjoncteur** : `services/orders-service/app/config.py` (Python), `libs/php/watchstore-common/src/ResilientClient.php` (PHP).
+- **Checkpoints** : `FLINK_PROPERTIES` dans `data/kafka/compose.yaml`, intervalle par job dans `streaming/`.
 - Logs : `make logs s=orders` (réponses 503 `DEPENDENCY_UNAVAILABLE`, message « inventory indisponible (circuit ouvert) »),
   `make logs s=flink-jobmanager`, `make logs s=flink-taskmanager` ; ou Grafana > Explore > Loki, `{service="orders"}`.
 - `flink-taskmanager` est dans le profil `stream` : `kill_flink_taskmanager.sh` passe `--profile stream` à

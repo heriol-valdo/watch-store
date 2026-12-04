@@ -1,5 +1,5 @@
 {
-  "_comment": "Gabarit par catégorie, vérifié par le service Catalogue avant écriture (services/catalog/src/Catalog/AttributeTemplates.php). Ajouter une catégorie = ajouter un gabarit, sans migration.",
+  "_comment": "Gabarit par catégorie, vérifié par le service Catalogue avant écriture (services/catalog-service/src/Catalog/AttributeTemplates.php). Ajouter une catégorie = ajouter un gabarit, sans migration.",
   "automatique": { "required": ["calibre", "reserve_marche_h", "etancheite_m", "diametre_mm", "materiau_boitier"],
                    "optional": ["verre", "bracelet", "fond_transparent", "complications"] },
   "quartz":      { "required": ["type_pile", "etancheite_m", "diametre_mm", "materiau_boitier"],

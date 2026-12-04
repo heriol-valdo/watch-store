@@ -84,28 +84,28 @@ Images complémentaires (Graphviz) : `docs/diagrams/architecture.png`, `saga.png
 
 | Composant | Rôle dans le flux | Code | Conteneur(s) |
 |---|---|---|---|
-| Traefik | Porte d'entrée unique, routage par préfixe, rate limit, vérification du jeton | `infra/traefik/`, labels dans `services/*/compose.yaml` | `traefik` |
-| Auth (Python) | Connexion, émission des JWT RS256, comptes techniques, `/verify` pour Traefik | `services/auth/` | `auth`, `seed-auth` |
-| Orders (Python) | Commandes, clients, orchestration de la Saga | `services/orders/` | `orders` |
-| Inventory (Python) | Entrepôts, stock, réservations | `services/inventory/` | `inventory` |
-| Payments (Python) | Paiement simulé | `services/payments/` | `payments` |
-| Catalog (PHP / Symfony) | Catalogue de montres en GraphQL sur MongoDB | `services/catalog/` | `catalog`, `seed-catalog` |
-| Dashboard (Python) | Lecture des résultats Flink (schéma `analytics`), SSE des alertes, état de fraude d'un client, santé | `services/dashboard/` | `dashboard` |
-| Logs (Python) | Recherche dans Loki, journal d'audit chaîné | `services/logs/` | `logs` |
-| Front (TypeScript / SolidJS) | Console interne à onglets par rôle | `frontend/` | `frontend` |
-| Shop (Python) | API de la boutique en ligne : catalogue, commande par la Saga d'Orders (compte `svc-web`), contrôle de fraude au Dashboard avant paiement | `services/shop/` | `shop` |
-| Storefront (TypeScript / SolidJS) | Boutique en ligne des clients (port `STOREFRONT_PORT`, `/api` relayé vers `shop`, sans Traefik) ; paiement simulé ou Stripe en mode test | `storefront/` | `storefront` |
+| Traefik | Porte d'entrée unique, routage par préfixe, rate limit, vérification du jeton | `gateway/traefik/`, labels dans `services/*/compose.yaml` | `traefik` |
+| Auth (Python) | Connexion, émission des JWT RS256, comptes techniques, `/verify` pour Traefik | `services/auth-service/` | `auth`, `seed-auth` |
+| Orders (Python) | Commandes, clients, orchestration de la Saga | `services/orders-service/` | `orders` |
+| Inventory (Python) | Entrepôts, stock, réservations | `services/stock-service/` | `inventory` |
+| Payments (Python) | Paiement simulé | `services/payment-service/` | `payments` |
+| Catalog (PHP / Symfony) | Catalogue de montres en GraphQL sur MongoDB | `services/catalog-service/` | `catalog`, `seed-catalog` |
+| Dashboard (Python) | Lecture des résultats Flink (schéma `analytics`), SSE des alertes, état de fraude d'un client, santé | `data/dashboard-api/` | `dashboard` |
+| Logs (Python) | Recherche dans Loki, journal d'audit chaîné | `services/logs-service/` | `logs` |
+| Front (TypeScript / SolidJS) | Console interne à onglets par rôle | `ui/console/` | `frontend` |
+| Shop (Python) | API de la boutique en ligne : catalogue, commande par la Saga d'Orders (compte `svc-web`), contrôle de fraude au Dashboard avant paiement | `services/shop-service/` | `shop` |
+| Storefront (TypeScript / SolidJS) | Boutique en ligne des clients (port `STOREFRONT_PORT`, `/api` relayé vers `shop`, sans Traefik) ; paiement simulé ou Stripe en mode test | `ui/storefront/` | `storefront` |
 | Bibliothèques communes | JWT, rôles, logs JSON, client HTTP résilient, enveloppe d'événement | `libs/python/watchstore_common/`, `libs/php/watchstore-common/` | (incluses dans les images) |
 | Contrats | OpenAPI, GraphQL, enveloppe d'événement, format de log | `contracts/` | `swagger-ui` les affiche |
-| Bases et stockage | PostgreSQL, MongoDB (replica set `rs0`), Redis, MinIO (fork « Silo ») | `infra/postgres/`, `infra/mongo/`, `infra/minio/`, `docker/compose/data.yaml` | `postgres`, `mongo`, `redis`, `minio`, `minio-init` |
-| Kafka + Debezium | Transport des événements, CDC | `infra/kafka/`, `infra/kafka-connect/`, `docker/compose/streaming.yaml` | `kafka`, `kafka-init`, `kafka-connect`, `connect-init` |
+| Bases et stockage | PostgreSQL, MongoDB (replica set `rs0`), Redis, MinIO (fork « Silo ») | `data/databases/postgres/`, `data/databases/mongo/`, `data/databases/minio/`, `data/databases/compose.yaml` | `postgres`, `mongo`, `redis`, `minio`, `minio-init` |
+| Kafka + Debezium | Transport des événements, CDC | `data/kafka/topics/`, `data/kafka/connect/`, `data/kafka/compose.yaml` | `kafka`, `kafka-init`, `kafka-connect`, `connect-init` |
 | Flink (Java) | Calculs temps réel | `streaming/`, `docker/images/flink/` | `flink-jobmanager`, `flink-taskmanager`, `flink-submit` |
-| Lake (PySpark + Delta) | Archivage et modèle analytique | `lake/`, `docker/images/spark/`, `infra/cron/` | `lake-ingest`, `lake-batch`, `cron` |
-| Logs | Collecte et stockage | `infra/fluent-bit/`, `infra/loki/` | `fluent-bit`, `loki` |
-| Observabilité | Métriques, traces, tableaux de bord | `infra/prometheus/`, `infra/otel/`, `infra/grafana/` | `prometheus`, `pushgateway`, `kafka-exporter`, `otel-collector`, `jaeger`, `grafana` |
+| Lake (PySpark + Delta) | Archivage et modèle analytique | `data/lakehouse/`, `data/spark/`, `data/cron/` | `lake-ingest`, `lake-batch`, `cron` |
+| Logs | Collecte et stockage | `observability/fluent-bit/`, `observability/loki/` | `fluent-bit`, `loki` |
+| Observabilité | Métriques, traces, tableaux de bord | `observability/prometheus/`, `observability/otel/`, `observability/grafana/` | `prometheus`, `pushgateway`, `kafka-exporter`, `otel-collector`, `jaeger`, `grafana` |
 | Outils | Générateur de trafic, pannes volontaires, sauvegarde | `tools/` | `traffic-generator` |
 
-`compose.yaml` à la racine ne déclare aucun service : il inclut `docker/compose/*.yaml` (composants
+`docker-compose.yml` à la racine ne déclare aucun service : il inclut `docker/compose/*.yaml` (composants
 partagés) et un `compose.yaml` par service. Toutes les variables viennent de `.env` (créé par `make init`
 depuis `.env.example`).
 
@@ -156,11 +156,11 @@ Les cibles `demo`, `demo-rupture`, `demo-refus` et `check-counts` activent les p
 
 ### Données de démonstration (catalogue, clients, trafic)
 
-- **Catalogue** (`infra/mongo/seed/02_exemples_produits.json`, importé par `seed-catalog`) : **34 vraies montres**
+- **Catalogue** (`data/databases/mongo/seed/02_exemples_produits.json`, importé par `seed-catalog`) : **34 vraies montres**
   de marques connues (Seiko, Tissot, Hamilton, Longines, Oris, Tudor, Omega, Mido, Casio, Citizen, Swatch, Apple,
   Garmin, Samsung, Withings, Google, Polar…) et 4 bracelets, avec leurs caractéristiques publiques (calibre,
   réserve de marche, étanchéité, diamètre, capteurs). Les prix sont des **prix publics indicatifs**, pas un tarif officiel.
-- **Stock initial** (`infra/postgres/sql/07_seed_reference.sql`) : Reims ≈ 73 %, Paris ≈ 55 %, Lyon ≈ 28 % de leur
+- **Stock initial** (`data/databases/postgres/sql/07_seed_reference.sql`) : Reims ≈ 73 %, Paris ≈ 55 %, Lyon ≈ 28 % de leur
   capacité (sous le seuil d'alerte de 90 %) ; le coffre de Lyon ne garde que les pièces à plus de 1 500 €.
 - **Clients** (`tools/traffic-generator/customers.py`) : 160 personnes **fictives** aux noms français courants,
   toujours les mêmes (graine fixe). E-mails sur les domaines réservés `example.com/.org/.net`, téléphones dans la plage
@@ -219,7 +219,7 @@ navigateur ──► Traefik :8080 ──► middlewares (rate limit, puis Forwa
 
 ### Routage
 
-Traefik (`infra/traefik/traefik.yml`) découvre les conteneurs par le socket Docker ; seuls ceux qui portent
+Traefik (`gateway/traefik/traefik.yml`) découvre les conteneurs par le socket Docker ; seuls ceux qui portent
 `traefik.enable=true` sont exposés. Chaque service déclare ses routes par **labels** dans son
 `compose.yaml` :
 
@@ -237,7 +237,7 @@ Traefik (`infra/traefik/traefik.yml`) découvre les conteneurs par le socket Doc
 
 Le front et l'API partagent donc la même origine (`localhost:8080`) : pas de CORS.
 
-### Middlewares (`infra/traefik/dynamic.yml`)
+### Middlewares (`gateway/traefik/dynamic.yml`)
 
 - `rate-limit` : `average: 50`, `burst: 100` (par adresse IP source, comportement par défaut de Traefik).
 - `jwt-auth` : **ForwardAuth** vers `http://auth:8000/v1/auth/verify`. Traefik transmet l'en-tête
@@ -255,7 +255,7 @@ ont toutes le format `{code, message, trace_id}` (`libs/python/.../errors.py`).
 Les appels internes **ne passent pas par Traefik** : ils vont directement à `http://<service>:8000` sur le
 réseau Docker (`*_URL` dans `.env.example`). Ils portent le jeton d'un **compte technique** obtenu auprès
 d'Auth (`POST /v1/auth/token` avec `client_id` + `api_key`) et mis en cache jusqu'à une minute avant
-expiration (`libs/python/.../service_token.py` côté Python, `services/catalog/src/Infra/ServiceToken.php`
+expiration (`libs/python/.../service_token.py` côté Python, `services/catalog-service/src/Infra/ServiceToken.php`
 côté PHP, cache dans Redis).
 
 | Appelant | Compte | Appelle | Pourquoi |
@@ -268,7 +268,7 @@ côté PHP, cache dans Redis).
 
 ## 5. Authentification et rôles
 
-### Obtenir un jeton (`services/auth/app/main.py`)
+### Obtenir un jeton (`services/auth-service/app/main.py`)
 
 | Route | Effet |
 |---|---|
@@ -281,7 +281,7 @@ côté PHP, cache dans Redis).
 
 ### Le jeton
 
-JWT signé en **RS256** (`services/auth/app/tokens.py`) avec la clé privée `secrets/jwt_private.pem`, que
+JWT signé en **RS256** (`services/auth-service/app/tokens.py`) avec la clé privée `secrets/jwt_private.pem`, que
 **seul Auth** monte. Durée : `JWT_ACCESS_TTL_SECONDS=900` (15 min). Contenu : `iss=watchstore-auth`,
 `aud=["watchstore"]`, `sub`, `roles`, `scopes`, `iat`, `exp`, `jti`, en-tête `kid=watchstore-key-1`.
 Aucune donnée sensible.
@@ -292,7 +292,7 @@ Vérification avec la clé publique `secrets/jwt_public.pem` (montée dans tous 
   Vérifie signature, expiration, `iss`, `aud`, présence de `exp`, `sub`, `roles`.
 - PHP : `libs/php/watchstore-common/src/JwtVerifier.php` (même règle). Dans le catalogue, la directive
   `@auth(roles: [...])` du contrat GraphQL est appliquée à **chaque champ** par
-  `services/catalog/src/GraphQL/SchemaFactory.php` ; un refus donne une erreur GraphQL `FORBIDDEN`.
+  `services/catalog-service/src/GraphQL/SchemaFactory.php` ; un refus donne une erreur GraphQL `FORBIDDEN`.
 
 Chaque refus 401/403 est journalisé avec `category="audit"` (message `access_denied`) et finit dans le
 journal d'audit (voir [section 13](#13-logs-et-audit)).
@@ -324,7 +324,7 @@ est `docs/security/rbac_matrix.md`. Ce qui est **réellement appliqué** par le 
 | GraphQL mutations (`createProduct`, `updateProduct`, `archiveProduct`, `restoreProduct`, `deleteProduct`) | admin, catalog_manager |
 
 Le scope n'est contrôlé que pour un compte technique ; un `admin` n'en a pas besoin. Scopes attribués par
-`services/auth/app/seed.py` : `svc-orders` {`catalog:read`, `inventory:reserve`, `payments:charge`},
+`services/auth-service/app/seed.py` : `svc-orders` {`catalog:read`, `inventory:reserve`, `payments:charge`},
 `svc-catalog` {`inventory:init`, `orders:exists`}, `svc-web` {`orders:create`}.
 
 Ajoutés le 29/10 (ils étaient décrits mais absents du code) :
@@ -337,7 +337,7 @@ Ajoutés le 29/10 (ils étaient décrits mais absents du code) :
 - GraphQL `brands` et la mutation `launchBlackFriday` (pourcentage, période, catégorie et/ou liste de produits ;
   au moins un critère exigé).
 
-### Administration des comptes (`services/auth/app/main.py`, écran « Comptes & accès »)
+### Administration des comptes (`services/auth-service/app/main.py`, écran « Comptes & accès »)
 
 | Route | Effet |
 |---|---|
@@ -359,13 +359,13 @@ son propre compte. Chaque action est journalisée avec `category="audit"` (journ
 
 ## 6. Saga de création de commande
 
-La Saga est **orchestrée** par Orders (`services/orders/app/saga.py`), qui appelle les autres services
+La Saga est **orchestrée** par Orders (`services/orders-service/app/saga.py`), qui appelle les autres services
 l'un après l'autre et compense en cas d'échec. Elle sert la console, le générateur de trafic et la **boutique** :
 le service `shop` (appelé par le `storefront`) lit d'abord l'état de fraude du client au Dashboard
 (`GET /v1/fraud/customers/{id}`, 403 si le client est bloqué), puis crée la commande par `POST /v1/orders` avec le
 compte technique `svc-web` ; `customer_id` et l'empreinte de carte sont transmis jusqu'au paiement, pour
 `FraudDetectionJob`. Chaque écriture métier écrit son événement dans la table
-`outbox` **dans la même transaction** (`services/orders/app/repository.py`, `libs/python/.../events.py`).
+`outbox` **dans la même transaction** (`services/orders-service/app/repository.py`, `libs/python/.../events.py`).
 
 ```mermaid
 sequenceDiagram
@@ -420,7 +420,7 @@ sequenceDiagram
 | 2. Prix | Appel GraphQL `productsByIds` au catalogue (prix courant, promotion incluse). Chaque produit doit exister et être `ACTIVE`. | **409** `PRODUCT_UNAVAILABLE`, aucune commande créée. |
 | 3. Commande `pending` | Une transaction : `orders`, `order_lines` (nom et prix copiés au moment de l'achat), `order_status_history`, `idempotency_keys`, outbox `order_created`. | |
 | 4. Réservation | `POST /v1/reservations` avec `Idempotency-Key: resa-<order_id>`. Inventory réserve **tout ou rien** dans une transaction : pour chaque ligne, l'entrepôt qui a le plus de disponible (une ligne n'est pas répartie sur plusieurs entrepôts), fonction SQL `reserve_line()` qui refuse si `on_hand - reserved < quantité`, outbox `stock_reserved` par ligne. | 409 : commande `cancelled` (`insufficient_stock`), outbox `order_cancelled`, réponse **409** `INSUFFICIENT_STOCK`. Inventory injoignable : `cancelled` (`inventory_unavailable`), **503**. |
-| 5. Paiement | `POST /v1/payments` avec `Idempotency-Key: pay-<order_id>`. Règle (`services/payments/app/main.py`) : carte finissant par `0000`, refus `CARD_DECLINED_TEST` ; montant au-dessus de `PAYMENT_LIMIT_CENTS` (500 000 centimes = 5 000 € par défaut), refus `AMOUNT_OVER_LIMIT` ; sinon `captured`. Outbox `payment_captured` ou `payment_refused`. | |
+| 5. Paiement | `POST /v1/payments` avec `Idempotency-Key: pay-<order_id>`. Règle (`services/payment-service/app/main.py`) : carte finissant par `0000`, refus `CARD_DECLINED_TEST` ; montant au-dessus de `PAYMENT_LIMIT_CENTS` (500 000 centimes = 5 000 € par défaut), refus `AMOUNT_OVER_LIMIT` ; sinon `captured`. Outbox `payment_captured` ou `payment_refused`. | |
 | 6a. Payé | `POST /v1/reservations/{id}/confirm` : `reserved` et `on_hand` diminuent, mouvement `shipment`, outbox `stock_shipped`. Commande `paid`, outbox `order_paid`, **201**. | |
 | 6b. Refusé (compensation) | `POST /v1/reservations/{id}/release` : `reserved` diminue, mouvement `release`, outbox `stock_released`. Commande `payment_failed`, outbox `order_payment_failed`, **402** avec la commande. | Payments injoignable : même compensation, raison `payment_unavailable`, **503**. Si la libération échoue, log `compensation_deferred`. |
 
@@ -439,7 +439,7 @@ C'est ce qui permet au client HTTP de **réessayer** la réservation et le paiem
 ### Disjoncteurs et résilience
 
 **Python** (`libs/python/watchstore_common/src/watchstore_common/resilience.py`), un client par service
-appelé (catalog, inventory, payments), réglages dans `services/orders/app/config.py` :
+appelé (catalog, inventory, payments), réglages dans `services/orders-service/app/config.py` :
 
 | Mécanisme | Valeur |
 |---|---|
@@ -480,7 +480,7 @@ Problème résolu : publier un événement **si et seulement si** la transaction
 écrire à la fois en base et dans Kafka (ADR-018). Le service écrit dans sa table `outbox` dans la même
 transaction ; Debezium lit le journal (WAL) de PostgreSQL et publie dans Kafka.
 
-### Les tables outbox (`infra/postgres/sql/01_orders.sql`, `02_inventory.sql`, `03_payments.sql`)
+### Les tables outbox (`data/databases/postgres/sql/01_orders.sql`, `02_inventory.sql`, `03_payments.sql`)
 
 Une table `outbox` par schéma (`orders`, `inventory`, `payments`) :
 
@@ -492,17 +492,17 @@ Une table `outbox` par schéma (`orders`, `inventory`, `payments`) :
 | `event_type` | ex. `order_created`, recopié en en-tête Kafka |
 | `payload` | `jsonb` contenant **l'enveloppe complète** de l'événement |
 
-Prérequis côté PostgreSQL : `wal_level=logical` (commande du conteneur, `docker/compose/data.yaml`), la
-publication `watchstore_outbox` sur les trois tables (`infra/postgres/sql/08_publication_cdc.sql`), le rôle
+Prérequis côté PostgreSQL : `wal_level=logical` (commande du conteneur, `data/databases/compose.yaml`), la
+publication `watchstore_outbox` sur les trois tables (`data/databases/postgres/sql/08_publication_cdc.sql`), le rôle
 `svc_cdc` avec `REPLICATION` et `SELECT` sur les outbox (`00_roles_and_schemas.sh` et scripts 01 à 03).
 
-**Maintenance** (`infra/postgres/sql/10_maintenance.sql`, appelée par le cron) : `purge_outbox()` dans chaque schéma
+**Maintenance** (`data/databases/postgres/sql/10_maintenance.sql`, appelée par le cron) : `purge_outbox()` dans chaque schéma
 supprime les lignes outbox de plus de 7 jours (rien tant que le slot de réplication Debezium n'existe pas), et
 `orders.create_future_partitions(n)` crée à l'avance les partitions mensuelles de `orders` et `order_lines`.
 
-### Connecteurs (`infra/kafka-connect/connectors/*.json`)
+### Connecteurs (`data/kafka/connect/connectors/*.json`)
 
-Le conteneur `connect-init` exécute `infra/kafka-connect/register.sh` : il attend l'API de Kafka Connect,
+Le conteneur `connect-init` exécute `data/kafka/connect/register.sh` : il attend l'API de Kafka Connect,
 `POST` chaque fichier JSON, et en cas de 409 (connecteur existant) le supprime puis le recrée pour appliquer
 la configuration du fichier ; Debezium reprend à ses offsets, conservés sous le même nom. Les mots de passe
 ne sont pas dans les JSON : `${file:/run/secrets/connect.properties:CDC_DB_PWD}` (fichier généré par
@@ -549,7 +549,7 @@ l'EventRouter analyse le JSON et publie l'objet tel quel.
 Champs obligatoires : `event_id`, `event_type`, `event_time`, `source`, `schema_version`, `payload`.
 `event_time` est l'**heure métier**, utilisée par les fenêtres et les watermarks de Flink. Produite en
 Python par `envelope()` (`libs/python/.../events.py`), lue en Java par `EventEnvelope.java` et en PySpark
-par `lake/jobs/staging.py`. Le schéma n'est pas validé à l'exécution.
+par `data/lakehouse/jobs/staging.py`. Le schéma n'est pas validé à l'exécution.
 
 ### Événements produits
 
@@ -569,8 +569,8 @@ besoin d'interroger la base.
 ## 8. Kafka : les topics
 
 Un seul broker en mode KRaft (`apache/kafka`), facteur de réplication 1, **création automatique de topics
-désactivée** : les topics sont déclarés dans `infra/kafka/topics.txt` et créés par `kafka-init`
-(`infra/kafka/create-topics.sh`, idempotent). Ajouter un topic : une ligne dans `topics.txt`, puis
+désactivée** : les topics sont déclarés dans `data/kafka/topics/topics.txt` et créés par `kafka-init`
+(`data/kafka/topics/create-topics.sh`, idempotent). Ajouter un topic : une ligne dans `topics.txt`, puis
 `docker compose run --rm kafka-init`.
 
 | Topic | Part. | Rétention | Produit par | Consommé par (groupe) |
@@ -609,7 +609,7 @@ job). L'image `docker/images/flink/Dockerfile` compile le projet Maven et place 
 ### Soumission
 
 `flink-submit` exécute `docker/images/flink/submit-jobs.sh` : il attend le JobManager, puis soumet chaque
-classe de la variable `FLINK_JOBS` (`docker/compose/streaming.yaml`) avec `flink run -d`, sauf si un job du
+classe de la variable `FLINK_JOBS` (`data/kafka/compose.yaml`) avec `flink run -d`, sauf si un job du
 même nom tourne déjà (`watchstore-<nom>`, ex. `watchstore-kpi-realtime`). Ajouter un job : ajouter sa
 classe dans `FLINK_JOBS`. Interface : http://localhost:8084 (les 7 jobs doivent être `RUNNING`).
 
@@ -652,7 +652,7 @@ offsets Kafka déjà validés.
 
 Les seuils sont des variables `ALERT_*` (`ALERT_PAYMENT_MIN_FAILURES`, `ALERT_PAYMENT_MIN_RATIO`,
 `ALERT_ORDER_PEAK_*`, `ALERT_CART_MIN_CENTS`, `ALERT_WAREHOUSE_PCT`, `ALERT_FRAUD_*`) : déclarées dans `.env.example`
-avec les défauts du code, passées aux trois conteneurs Flink par `x-flink-env` (`docker/compose/streaming.yaml`) et
+avec les défauts du code, passées aux trois conteneurs Flink par `x-flink-env` (`data/kafka/compose.yaml`) et
 lues au chargement de chaque job (vide ou absente = défaut du code). Pour changer un seuil : modifier `.env` puis
 recréer les conteneurs Flink (`make up-stream`). `streaming/alert_rules.yaml` est la **référence documentaire** de ces
 défauts (non lu par le code).
@@ -705,7 +705,7 @@ et état). `make check-counts` compare ensuite le nombre de `payment_captured` d
 
 ## 10. Service Dashboard
 
-`services/dashboard/app/main.py` **ne fait que lire** : il se connecte à PostgreSQL avec le rôle
+`data/dashboard-api/app/main.py` **ne fait que lire** : il se connecte à PostgreSQL avec le rôle
 `svc_analytics` (schéma `analytics`, écrit par Flink) et interroge Prometheus pour la santé.
 
 | Route | Rôles | Lit | Renvoie |
@@ -716,7 +716,7 @@ et état). `make check-counts` compare ensuite le nombre de `payment_captured` d
 | `GET /v1/dashboard/alerts/stream` | idem | `alerts` | **Server-Sent Events** : interroge la table chaque seconde et envoie chaque nouvelle alerte (`event: alert`, `data: {...}`), plus un commentaire `keep-alive` |
 | `GET /v1/fraud/customers/{customer_id}` | admin, ou compte technique avec le scope `fraud:read` (`svc-web`, la boutique) | `alerts` (`fraud_*`, `subject_id` = client) | Alertes de fraude récentes du client et `blocked` (alerte critique de moins de `FRAUD_BLOCK_MINUTES`, 30 min) ; lu par `shop` avant chaque paiement |
 | `GET /v1/logistics/warehouses/fill-rate` | admin, analyst, logistics | `warehouse_fill` | Dernière mesure de chaque entrepôt (`fill_pct`, `status` `normal` ou `saturation_proche`) |
-| `GET /v1/platform/pipeline` | admin | Prometheus, Kafka Connect, Flink, `infra/cron/ofelia.ini` | Instantané de toute la chaîne pour l'écran Flux : débit et erreurs par service, messages et débit par topic Kafka, retard des groupes de consommateurs, état des connecteurs Debezium, jobs Flink (état, checkpoints), jobs du lake (planification, dernier succès, lignes). Les sources sont interrogées en parallèle ; une source muette est listée dans `unavailable` |
+| `GET /v1/platform/pipeline` | admin | Prometheus, Kafka Connect, Flink, `data/cron/ofelia.ini` | Instantané de toute la chaîne pour l'écran Flux : débit et erreurs par service, messages et débit par topic Kafka, retard des groupes de consommateurs, état des connecteurs Debezium, jobs Flink (état, checkpoints), jobs du lake (planification, dernier succès, lignes). Les sources sont interrogées en parallèle ; une source muette est listée dans `unavailable` |
 | `GET /v1/platform/health` | admin | Prometheus | Pour chaque cible : `up` et la règle `service:error_ratio:5m` ; statut `ok` si la cible répond et a au plus 1 % d'erreurs 5xx sur 5 min, sinon `degraded`. **503** si Prometheus est absent (profil `obs` arrêté) |
 
 Chemin d'une alerte jusqu'à l'écran : événement de stock, outbox, Debezium, `inventory.v1`, Flink
@@ -727,7 +727,7 @@ Chemin d'une alerte jusqu'à l'écran : événement de stock, outbox, Debezium, 
 
 ## 11. Front SolidJS
 
-`frontend/` : SolidJS, `@solidjs/router`, construit par Vite dans l'image `docker/images/frontend/` puis servi
+`ui/console/` : SolidJS, `@solidjs/router`, construit par Vite dans l'image `ui/console/` puis servi
 par Nginx (application monopage : toute route inconnue renvoie `index.html`). Traefik le sert sur `/` ;
 les appels `/v1` vont aux services par la gateway.
 
@@ -764,11 +764,11 @@ les appels `/v1` vont aux services par la gateway.
 
 ## 12. Data lake
 
-PySpark 3.5 + Delta Lake 3.2 sur MinIO (image `docker/images/spark/`), code dans `lake/`. Buckets créés
+PySpark 3.5 + Delta Lake 3.2 sur MinIO (image `data/spark/`), code dans `data/lakehouse/`. Buckets créés
 par `minio-init` : `watchstore-lake` (tables), `watchstore-checkpoints` (Flink et Spark),
 `watchstore-media` (images du catalogue), `watchstore-backups` (versionné).
 
-### Zones (`docs/lake/zones.md`, `lake/jobs/common.py`)
+### Zones (`docs/lake/zones.md`, `data/lakehouse/jobs/common.py`)
 
 | Zone | Chemin | Contenu | Écrit par |
 |---|---|---|---|
@@ -778,7 +778,7 @@ par `minio-init` : `watchstore-lake` (tables), `watchstore-checkpoints` (Flink e
 | curated | `.../curated/fact_orders`, `fact_order_lines`, `fact_stock_snapshots`, `fact_shipments`, `dim_date`, `dim_warehouses`, `dim_products` | modèle propre | `curated.py`, `extract_reference.py` |
 | consumption | `.../consumption/warehouse_fill_rate`, `daily_sales` | tables prêtes à l'usage | `consumption.py` |
 
-### Ingestion continue : `lake/jobs/raw_ingest.py`
+### Ingestion continue : `data/lakehouse/jobs/raw_ingest.py`
 
 Tourne en permanence dans `lake-ingest`. Une requête Structured Streaming par topic (`orders`, `payments`,
 `inventory`, `shipments`, `clickstream`, `catalog`, `audit`, `alerts`) lu sur `KAFKA_BOOTSTRAP` (défaut `kafka:9092`),
@@ -787,7 +787,7 @@ minutes**, écriture Delta en ajout seul, partitionnée par date d'ingestion, av
 (`s3a://watchstore-checkpoints/lake/raw/<topic>`) : écriture idempotente par micro-lot. La zone raw est la
 mémoire longue au-delà de la rétention Kafka.
 
-### Jobs batch et planification (`infra/cron/ofelia.ini`)
+### Jobs batch et planification (`data/cron/ofelia.ini`)
 
 Le conteneur `cron` (Ofelia) exécute chaque nuit les jobs dans le conteneur au repos `watchstore-lake-batch-1`
 (`job-exec`). Format : `secondes minutes heures jour mois jour-de-semaine`. Les conteneurs `cron`, `lake-batch` et
@@ -819,7 +819,7 @@ Chaque job batch pousse `watchstore_batch_last_success_timestamp_seconds` et `wa
 **Pushgateway** (profil `obs`), « au mieux » : sans le profil `obs`, un avertissement est journalisé et le job réussit.
 L'alerte Prometheus `BatchJobNotSucceeded` se déclenche si un job n'a pas réussi depuis 26 h.
 
-### Qualité (`lake/jobs/quality.py`, `lake/conf/quality_rules.yaml`)
+### Qualité (`data/lakehouse/jobs/quality.py`, `data/lakehouse/conf/quality_rules.yaml`)
 
 Appliquée en staging. Chaque règle violée ajoute son nom à la colonne `_violations` ; une règle
 **bloquante** (par défaut) envoie la ligne en quarantaine, une règle `blocking: false` est seulement
@@ -871,16 +871,16 @@ conteneurs (stdout) ─ pilote fluentd ─► Fluent Bit ─► Loki (tous les l
 2. **Transport** : chaque conteneur (sauf `fluent-bit` et `loki`) utilise le pilote Docker `fluentd`
    vers `localhost:24224`, en mode asynchrone (un collecteur arrêté ne bloque pas les services), étiquette
    `docker.<nom du conteneur>`.
-3. **Fluent Bit** (`infra/fluent-bit/`) : déplie le JSON, ou reconnaît par expression régulière les formats
+3. **Fluent Bit** (`observability/fluent-bit/`) : déplie le JSON, ou reconnaît par expression régulière les formats
    de Flink, PostgreSQL et Kafka ; `normalize.lua` déduit `service` et `language` du nom du conteneur,
    normalise `level` et **masque** emails (sauf `@watchstore.local`), jetons `Bearer`, JWT et numéros de carte.
    Les lignes `category=audit` sont **dupliquées** sous l'étiquette `audit.*`.
-4. **Loki** (`infra/loki/loki.yml`) : tous les logs, étiquettes `project`, `service`, `language`, `level`,
+4. **Loki** (`observability/loki/loki.yml`) : tous les logs, étiquettes `project`, `service`, `language`, `level`,
    rétention `LOKI_RETENTION=168h`.
 5. **Kafka** : les lignes `audit.*` partent dans `watchstore.audit.v1` (producteur idempotent, `acks=all`).
    Sans le profil `stream`, elles restent dans Loki mais n'atteignent pas le journal d'audit.
 
-### Service Logs (`services/logs/app/`), réservé au rôle admin
+### Service Logs (`services/logs-service/app/`), réservé au rôle admin
 
 | Route | Effet |
 |---|---|
@@ -891,7 +891,7 @@ conteneurs (stdout) ─ pilote fluentd ─► Fluent Bit ─► Loki (tous les l
 | `GET /v1/audit` | Entrées du journal d'audit (filtres `action`, `user_sub`). |
 | `GET /v1/audit/verify` | Recalcule toute la chaîne de hachage : `{valid, checked, broken_at_id}`. |
 
-**Journal d'audit chaîné** (`consumer.py`, `audit_chain.py`, `infra/postgres/sql/09_audit.sql`) : un
+**Journal d'audit chaîné** (`consumer.py`, `audit_chain.py`, `data/databases/postgres/sql/09_audit.sql`) : un
 consommateur Kafka (groupe `logs-audit`, `read_committed`, offset validé **après** l'insertion) ajoute chaque
 message dans `audit.events`. Chaque entrée stocke `prev_hash` et `hash = SHA-256(prev_hash + entrée en JSON
 canonique)` : modifier ou supprimer une ligne casse la chaîne à partir de là. Un verrou de table garantit un
@@ -908,27 +908,27 @@ Auth enregistre en plus les échecs de connexion dans `auth.access_denials`.
 
 Profil `obs`.
 
-- **Prometheus** (`infra/prometheus/prometheus.yml`) : découverte par le socket Docker ; il collecte toutes
+- **Prometheus** (`observability/prometheus/prometheus.yml`) : découverte par le socket Docker ; il collecte toutes
   les 5 s chaque conteneur du projet `watchstore` qui porte le label `prometheus.scrape=true`, sur le port
   `prometheus.port` (8000 par défaut) et le chemin `prometheus.path` (`/metrics` par défaut). Les labels
   `service` et `language` viennent des labels Docker. Cibles : les 8 services (dont `shop`), Traefik (8082), Fluent Bit
   (2020), Flink JobManager et TaskManager (9249), Pushgateway (9091), kafka-exporter (9308). Un nouveau
   service est surveillé sans toucher à cette configuration.
-- **Règles** (`infra/prometheus/rules.yml`) : enregistrement `service:error_ratio:5m` (lu par
+- **Règles** (`observability/prometheus/rules.yml`) : enregistrement `service:error_ratio:5m` (lu par
   `/v1/platform/health`), alertes `ServiceDown`, `ServiceErrorRateHigh` (> 1 % de 5xx), `KafkaConsumerLagHigh`
   (> 1 000 messages). Aucun Alertmanager n'est configuré : les alertes se lisent dans l'interface Prometheus
   (http://localhost:9090/alerts).
 - **Pushgateway** : métriques des jobs batch du lake (ils ne vivent pas assez longtemps pour être collectés).
 - **Traces** : les services Python exportent leurs traces en OTLP/gRPC vers `otel-collector:4317`
   (instrumentation FastAPI, httpx et asyncpg) ; Traefik aussi. Le catalogue PHP exporte les siennes en
-  **OTLP/HTTP** vers `http://otel-collector:4318/v1/traces` (`services/catalog/src/Infra/Tracing.php`, envoi par lots ;
-  l'adresse gRPC d'`OTLP_ENDPOINT` est convertie en adresse HTTP). Le collecteur (`infra/otel/collector.yml`, entrées
+  **OTLP/HTTP** vers `http://otel-collector:4318/v1/traces` (`services/catalog-service/src/Infra/Tracing.php`, envoi par lots ;
+  l'adresse gRPC d'`OTLP_ENDPOINT` est convertie en adresse HTTP). Le collecteur (`observability/otel/collector.yml`, entrées
   4317 et 4318) les envoie à **Jaeger** (http://localhost:16686). Le `trace_id` est dans chaque log et dans chaque
   enveloppe d'événement.
 - **Grafana** (http://localhost:3000, `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`) : sources Prometheus,
   Loki, Jaeger et PostgreSQL (`analytics`, rôle en lecture seule `backup_ro`) déclarées automatiquement ;
   tableaux « Santé des services » et « Indicateurs par rôle » (dossier WatchStore,
-  `infra/grafana/dashboards/`).
+  `observability/grafana/dashboards/`).
 
 ---
 
@@ -938,7 +938,7 @@ Problèmes réellement rencontrés lors des premiers démarrages, avec leur solu
 
 ### La construction de l'image PHP échoue sur `pecl.php.net` (Docker Desktop sous Linux)
 
-Symptôme : `install-php-extensions` (dans `docker/images/php/Dockerfile`) ne parvient pas à résoudre
+Symptôme : `install-php-extensions` (dans `services/catalog-service/Dockerfile`) ne parvient pas à résoudre
 `pecl.php.net`. Cause : le DNS interne de Docker Desktop pendant le build. Solution : un builder BuildKit
 avec des serveurs DNS explicites.
 
@@ -964,13 +964,13 @@ Chaque gros consommateur a une taille fixée, sans quoi il prendrait une part de
 
 | Composant | Réglage | Où |
 |---|---|---|
-| MongoDB | `--wiredTigerCacheSizeGB 0.25` | `docker/compose/data.yaml` |
-| Kafka | `KAFKA_HEAP_OPTS=-Xms256m -Xmx512m` | `docker/compose/streaming.yaml` |
-| Kafka Connect (Debezium) | `HEAP_OPTS=-Xms128m -Xmx512m` | `docker/compose/streaming.yaml` |
+| MongoDB | `--wiredTigerCacheSizeGB 0.25` | `data/databases/compose.yaml` |
+| Kafka | `KAFKA_HEAP_OPTS=-Xms256m -Xmx512m` | `data/kafka/compose.yaml` |
+| Kafka Connect (Debezium) | `HEAP_OPTS=-Xms128m -Xmx512m` | `data/kafka/compose.yaml` |
 | Flink | `jobmanager.memory.process.size: 768m`, `taskmanager.memory.process.size: 1280m` | `FLINK_PROPERTIES` |
-| Client `flink-submit` | `JVM_ARGS=-Xmx256m` | `docker/compose/streaming.yaml` |
-| Spark | `SPARK_DRIVER_MEMORY` : 512m (`lake-ingest`), 1g (`lake-batch`) | `docker/compose/lake.yaml` |
-| Jaeger | `MEMORY_MAX_TRACES=10000` | `docker/compose/observability.yaml` |
+| Client `flink-submit` | `JVM_ARGS=-Xmx256m` | `data/kafka/compose.yaml` |
+| Spark | `SPARK_DRIVER_MEMORY` : 512m (`lake-ingest`), 1g (`lake-batch`) | `data/lakehouse/compose.yaml` |
+| Jaeger | `MEMORY_MAX_TRACES=10000` | `observability/compose.yaml` |
 
 Un nouveau composant doit suivre la même règle (taille explicite), puis être mesuré avec `docker stats` après
 `make up-all`. Si un conteneur est tué (`docker inspect -f '{{.State.OOMKilled}}' <conteneur>`), augmentez son
@@ -1028,7 +1028,7 @@ Corrigé : les cibles `demo`, `demo-rupture`, `demo-refus` et `check-counts` act
 - Le journal d'audit reste vide : le profil `stream` est-il lancé ? (Fluent Bit écrit l'audit dans Kafka.)
 - `/v1/platform/health` répond 503 : le profil `obs` (Prometheus) n'est pas lancé.
 - Les scripts d'initialisation de PostgreSQL et MongoDB ne s'exécutent que sur un volume **vide** : après
-  une modification de `infra/postgres/sql/`, il faut `make reset` (efface les données) puis `make up`.
+  une modification de `data/databases/postgres/sql/`, il faut `make reset` (efface les données) puis `make up`.
 - Un `.env` existant n'est jamais régénéré : une variable ajoutée plus tard dans `.env.example` doit être
   recopiée à la main dans `.env`.
 

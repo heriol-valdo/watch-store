@@ -22,14 +22,14 @@ flowchart LR
   EX[".env.example"] --> INIT
   INIT --> ENV[".env"]
   INIT --> SEC["secrets/<br/>jwt_*.pem, connect.properties"]
-  TPL["docker/templates/<br/>python, php, compose.template.yaml"] --> NS
+  TPL["scripts/templates/<br/>python, php, compose.template.yaml"] --> NS
   NS --> SVC["services/&lt;nom&gt;/"]
   NS --> CMP["compose.yaml<br/>(ligne include)"]
   NS --> EX
   NS --> ENV
 ```
 
-Entrées : `.env.example`, `docker/templates/`. Sorties : fichiers locaux (`.env`, `secrets/`) et fichiers du
+Entrées : `.env.example`, `scripts/templates/`. Sorties : fichiers locaux (`.env`, `secrets/`) et fichiers du
 dépôt (`services/<nom>/`, `compose.yaml`, `.env.example`). Protocole : uniquement des fichiers.
 
 ## 3. Structure détaillée
@@ -44,7 +44,7 @@ scripts/
 | Fichier | Rôle |
 |---|---|
 | `init-env.sh` | Remplace chaque `CHANGE_ME` des lignes `CLE=valeur` de `.env.example` par `openssl rand -hex 16`, écrit `.env` (chmod 600) ou, s'il existe, y ajoute seulement les clés de `.env.example` qui lui manquent ; génère `secrets/jwt_private.pem` (RSA 2048, chmod 600) et `jwt_public.pem` ; réécrit `secrets/connect.properties` (`CDC_DB_PWD`, `MONGO_CDC_PWD`). Message d'aide si `.env.example` manque (fichier caché oublié à la copie). |
-| `new-service.sh` | Valide nom (`^[a-z][a-z0-9-]{1,30}$`), langage (`python` ou `php`) et route (`^/v[0-9]+/...`) ; copie `docker/templates/<langage>/` (sans écraser) ; génère `services/<nom>/compose.yaml` depuis `docker/templates/compose.template.yaml` ; insère la ligne `include` ; avec `db`, ajoute le schéma à `PG_SERVICE_SCHEMAS`, `<NOM>_DB_PWD` dans `.env.example` et `.env`, et `<NOM>_DB_PWD: ${<NOM>_DB_PWD}` à l'environnement du conteneur `postgres` (`docker/compose/data.yaml`). |
+| `new-service.sh` | Valide nom (`^[a-z][a-z0-9-]{1,30}$`), langage (`python` ou `php`) et route (`^/v[0-9]+/...`) ; copie `scripts/templates/<langage>/` (sans écraser) ; génère `services/<nom>/compose.yaml` depuis `scripts/templates/compose.template.yaml` ; insère la ligne `include` ; avec `db`, ajoute le schéma à `PG_SERVICE_SCHEMAS`, `<NOM>_DB_PWD` dans `.env.example` et `.env`, et `<NOM>_DB_PWD: ${<NOM>_DB_PWD}` à l'environnement du conteneur `postgres` (`data/databases/compose.yaml`). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -64,7 +64,7 @@ scripts/
 - Dans le code copié (`*.py`, `*.php`, `*.md`) : `__NAME__` et `__ROUTE__`.
 - Repères utilisés (à ne pas supprimer) : `# new-service: insérer ici` dans `compose.yaml`,
   `# new-service-env:` dans `.env.example` (et `.env`), `# new-service-pg-env:` dans l'environnement du service
-  `postgres` de `docker/compose/data.yaml` (sans cette transmission, l'init d'un volume neuf s'arrête sur
+  `postgres` de `data/databases/compose.yaml` (sans cette transmission, l'init d'un volume neuf s'arrête sur
   « Mot de passe <NOM>_DB_PWD absent du .env »).
 - Le nom avec tirets devient un nom de schéma avec soulignés (`my-svc` → `my_svc`, `MY_SVC_DB_PWD`).
 - Refuse d'écraser un `services/<nom>/compose.yaml` existant.
@@ -79,11 +79,11 @@ sequenceDiagram
   participant F as Fichiers du dépôt
   D->>M: make new-service NAME=search LANG=python ROUTE=/v1/search
   M->>S: search python /v1/search db
-  S->>F: copie docker/templates/python → services/search/
+  S->>F: copie scripts/templates/python → services/search/
   S->>F: compose.template.yaml → services/search/compose.yaml
   S->>F: include dans compose.yaml (avant le repère)
   S->>F: PG_SERVICE_SCHEMAS += search ; SEARCH_DB_PWD dans .env.example et .env
-  S->>F: SEARCH_DB_PWD transmis au conteneur postgres (docker/compose/data.yaml)
+  S->>F: SEARCH_DB_PWD transmis au conteneur postgres (data/databases/compose.yaml)
   S-->>D: « make db-add-schema NAME=search » si la base existe déjà
 ```
 
@@ -125,9 +125,9 @@ Service search créé. Vérifier : make config ; démarrer : docker compose up -
 À faire ensuite : contrat contracts/openapi/search.v1.yaml, .github/CODEOWNERS, matrice des droits.
 ```
 
-Quel fichier ouvrir pour… : changer le modèle d'un nouveau service → `docker/templates/` ; changer la longueur
+Quel fichier ouvrir pour… : changer le modèle d'un nouveau service → `scripts/templates/` ; changer la longueur
 des secrets → `init-env.sh` (`openssl rand -hex 16`) ; créer le schéma sur une base existante →
-`infra/postgres/add-schema.sh`.
+`data/databases/postgres/add-schema.sh`.
 
 ## 8. Guide de navigation et de maintenance
 

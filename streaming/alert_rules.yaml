@@ -4,13 +4,13 @@
 # Ce fichier n'est pas lu par le code (choix volontaire : un seul mécanisme de configuration, les variables) :
 # - chaque job lit ses seuils par Pipelines.env("ALERT_...", défaut), au chargement de la classe ;
 # - les variables ALERT_* indiquées en commentaire sont déclarées dans .env.example avec ces mêmes valeurs et
-#   passées aux conteneurs Flink (x-flink-env de docker/compose/streaming.yaml) ; vide ou absente = défaut du code.
+#   passées aux conteneurs Flink (x-flink-env de data/kafka/compose.yaml) ; vide ou absente = défaut du code.
 # Pour changer un seuil en exploitation : modifier .env puis recréer les conteneurs Flink (make up-stream).
 # Pour changer un défaut : modifier ensemble le code, .env.example, ce fichier et docs/streaming/jobs.md.
 # Les valeurs non suivies d'une variable (fenêtres de payment_failure_spike, session_gap) sont codées en dur.
 # Sorties des règles : analytics.alerts (PostgreSQL) et le topic watchstore.alerts.v1.
 # Exception : fraud.block_minutes n'est pas une règle Flink mais le paramètre FRAUD_BLOCK_MINUTES du service Dashboard
-# (services/dashboard, défaut 30), qui décide du blocage d'un client à la caisse de la boutique.
+# (data/dashboard-api, défaut 30), qui décide du blocage d'un client à la caisse de la boutique.
 low_stock:
   rule: available <= reorder_threshold     # seuil propre à chaque produit (inventory.stock_levels)
   severity_critical_when: available == 0

@@ -67,7 +67,7 @@ jobs/
   recouvrent ne dupliquent pas l'alerte. Branche « montant » : `AbnormalAmount` (état `ValueState`) garde par client
   `[paiements acceptés, somme]` et émet `fraud_abnormal_amount` (`warning`) si montant ≥ 400 000 centimes, ou
   (à partir de 3 paiements acceptés) > 5 × panier moyen. Les alertes critiques bloquent le client à la caisse
-  (Dashboard `/v1/fraud/customers/{id}`, lu par `services/shop`).
+  (Dashboard `/v1/fraud/customers/{id}`, lu par `services/shop-service`).
 
 ## 5. Flux de données et interactions
 
@@ -93,8 +93,8 @@ make demo-rupture
 ## 8. Guide de navigation et de maintenance
 
 - Changer un seuil par défaut : constante en tête de la classe (et `.env.example`, `streaming/alert_rules.yaml`, `docs/streaming/jobs.md`).
-- Nouveau type d'alerte : l'ajouter aussi au `CHECK` de `analytics.alerts` (`infra/postgres/sql/05_analytics.sql` + une
-  migration, comme `infra/postgres/migrations/2026-11-03_shop_fraude.sql` pour les `fraud_*`), sinon le sink JDBC échoue.
+- Nouveau type d'alerte : l'ajouter aussi au `CHECK` de `analytics.alerts` (`data/databases/postgres/sql/05_analytics.sql` + une
+  migration, comme `data/databases/postgres/migrations/2026-11-03_shop_fraude.sql` pour les `fraud_*`), sinon le sink JDBC échoue.
 - `FraudDetectionJob` : règles dans des classes internes `static` (`Velocity`, `VelocityRules`, `AbnormalAmount`),
   testées par `FraudDetectionTest`.
 - Changer une fenêtre ou une tolérance : le `main` du job.

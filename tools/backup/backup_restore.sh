@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sauvegarde puis restauration testée (livrable volet 1).
-# Lancé par `make backup-check` dans le conteneur ponctuel « backup » (profil backup, docker/compose/tools.yaml,
-# image docker/images/backup). Variables lues depuis l'environnement (passées depuis le .env par Compose).
+# Lancé par `make backup-check` dans le conteneur ponctuel « backup » (profil backup, tools/compose.yaml,
+# image tools/backup). Variables lues depuis l'environnement (passées depuis le .env par Compose).
 # Entrées  : PostgreSQL (rôle backup_ro : TOUS les schémas qu'il peut lire, découverts dans la base, soit un par nom
 #            de PG_SERVICE_SCHEMAS (orders inventory payments auth analytics logs shop...) plus audit), MongoDB
 #            (utilisateur backup pour le dump, root MONGO_ROOT_USER pour la restauration ; base catalog),
@@ -22,7 +22,7 @@ MONGO_SU="mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongo:27017/?repli
 psql_su() { PGPASSWORD=$POSTGRES_PASSWORD psql -h postgres -U "$PGUSER_" -v ON_ERROR_STOP=1 -tA "$@"; }
 
 # 1. Sauvegarde PostgreSQL (format custom, un fichier par schéma) et MongoDB
-# Schémas lisibles par backup_ro (droits posés par l'init et par infra/postgres/add-schema.sh) : un service ajouté
+# Schémas lisibles par backup_ro (droits posés par l'init et par data/databases/postgres/add-schema.sh) : un service ajouté
 # est donc sauvegardé sans modifier ce script.
 SCHEMAS=$(PGPASSWORD=$BACKUP_DB_PWD psql -h postgres -U backup_ro -d "$PGDB" -tA -c \
   "SELECT nspname FROM pg_namespace WHERE has_schema_privilege(oid, 'USAGE')

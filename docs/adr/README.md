@@ -38,10 +38,10 @@ autre ? ». Le code dit **comment** ; l'ADR dit **pourquoi** et à quel prix.
 ```mermaid
 flowchart LR
   ADR["docs/adr/<br/>adr-001 … adr-020"]
-  ADR -->|"données (1-6)"| DATA["infra/postgres, infra/mongo,<br/>lake/ (Delta), catalogue de données"]
-  ADR -->|"temps réel (7-9, 18)"| RT["streaming/ (Flink),<br/>infra/kafka-connect (Debezium)"]
-  ADR -->|"services (10-13, 16, 17)"| SVC["services/, libs/, infra/traefik,<br/>frontend/"]
-  ADR -->|"exploitation (14, 15, 19, 20)"| OPS["infra/cron, infra/prometheus,<br/>infra/grafana, services/logs,<br/>organisation du dépôt"]
+  ADR -->|"données (1-6)"| DATA["data/databases/postgres, data/databases/mongo,<br/>data/lakehouse/ (Delta), catalogue de données"]
+  ADR -->|"temps réel (7-9, 18)"| RT["streaming/ (Flink),<br/>data/kafka/connect (Debezium)"]
+  ADR -->|"services (10-13, 16, 17)"| SVC["services/, libs/, gateway/traefik,<br/>ui/console/"]
+  ADR -->|"exploitation (14, 15, 19, 20)"| OPS["data/cron, observability/prometheus,<br/>observability/grafana, services/logs-service,<br/>organisation du dépôt"]
   FLUX["docs/FLUX.md"] -->|"cite"| ADR
   CODE["en-têtes du code<br/>(ex. ADR-009, ADR-018)"] -->|"cite"| ADR
 ```

@@ -37,8 +37,8 @@ flowchart LR
 ```
 
 Entrant : `docker/images/flink/Dockerfile` (compilation), `submit-jobs.sh` via `flink-submit` (soumission).
-Sortant : `streaming-common`, Kafka, PostgreSQL `analytics`. Lu ensuite par `services/dashboard` (et, pour les
-alertes `fraud_*`, par la boutique `services/shop` via la route Dashboard `/v1/fraud/customers/{id}`).
+Sortant : `streaming-common`, Kafka, PostgreSQL `analytics`. Lu ensuite par `data/dashboard-api` (et, pour les
+alertes `fraud_*`, par la boutique `services/shop-service` via la route Dashboard `/v1/fraud/customers/{id}`).
 
 ## 3. Structure détaillée
 
@@ -107,7 +107,7 @@ make up-stream                                # image Flink reconstruite, jobs s
 
 Les `ALERT_*` sont lues au chargement de la classe. Elles sont déclarées dans `.env.example` (mêmes valeurs que
 les défauts du code et que `streaming/alert_rules.yaml`) et passées aux conteneurs Flink par `x-flink-env`
-(`docker/compose/streaming.yaml`) ; vide ou absente = défaut du code. Prise en compte : recréer les conteneurs Flink.
+(`data/kafka/compose.yaml`) ; vide ou absente = défaut du code. Prise en compte : recréer les conteneurs Flink.
 
 ## 7. Exemples pratiques
 
@@ -133,7 +133,7 @@ fraude : `FraudDetectionJob.VelocityRules` et `FraudDetectionJob.AbnormalAmount`
 
 ## 8. Guide de navigation et de maintenance
 
-- Nouveau job : nouvelle classe ici, `FLINK_JOBS` dans `docker/compose/streaming.yaml`, type d'alerte dans le
+- Nouveau job : nouvelle classe ici, `FLINK_JOBS` dans `data/kafka/compose.yaml`, type d'alerte dans le
   `CHECK` de `analytics.alerts`, test avec `KeyedOneInputStreamOperatorTestHarness` dans `src/test`.
 - Rendre les opérateurs testables : classes internes `static` (et `public` si utilisées hors paquet).
 - Logs : `docker compose logs -f flink-taskmanager flink-submit` ; interface http://localhost:8084.

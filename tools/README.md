@@ -54,7 +54,7 @@ tools/
 
 | Fichier | Rôle |
 |---|---|
-| `backup/backup_restore.sh` | Point d'entrée de l'image `docker/images/backup` |
+| `backup/backup_restore.sh` | Point d'entrée de l'image `tools/backup` |
 | `chaos/stop_service.sh` | Arrête un service N secondes (disjoncteur de Orders) |
 | `chaos/kill_flink_taskmanager.sh` | Arrêt brutal puis relance du TaskManager Flink |
 | `ci/validate_contracts.py` | Validation des contrats (code retour 1 en cas d'erreur) |
@@ -70,7 +70,7 @@ Un dossier `traffic-generator/__pycache__/` peut apparaître localement : il est
 - **Démonstrations de soutenance** : chaque outil correspond à une preuve demandée (tableau « Démonstrations de
   soutenance » du README racine) : rupture en direct, compensation Saga, circuit breaker, reprise sans perte,
   sauvegarde restaurée.
-- Les outils exécutés en conteneur (générateur, sauvegarde) reçoivent leurs variables de `docker/compose/tools.yaml` ;
+- Les outils exécutés en conteneur (générateur, sauvegarde) reçoivent leurs variables de `tools/compose.yaml` ;
   les scripts de panne tournent sur la machine et pilotent Docker Compose.
 - Détails dans chaque README de sous-dossier.
 
@@ -94,7 +94,7 @@ make up-stream     # prérequis des démos et de chaos-flink
 make demo          # Ctrl+C pour arrêter
 make chaos-stock ; make chaos-flink ; make check-counts
 make backup-check
-python tools/ci/validate_contracts.py
+python ci/validate_contracts.py
 ```
 
 ## 7. Exemples pratiques

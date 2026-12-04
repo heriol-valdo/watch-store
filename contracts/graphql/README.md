@@ -15,7 +15,7 @@ type n'est redéclaré en PHP. Modifier ce fichier modifie donc directement l'AP
 ```mermaid
 flowchart LR
   G["contracts/graphql/<br/>catalog.v1.graphql"]
-  G -->|"copié sous /contracts<br/>CONTRACT_SDL_PATH"| SF["services/catalog<br/>SchemaFactory.php + Resolvers.php"]
+  G -->|"copié sous /contracts<br/>CONTRACT_SDL_PATH"| SF["services/catalog-service<br/>SchemaFactory.php + Resolvers.php"]
   SF --> M[("MongoDB<br/>catalog.products")]
   SF -->|"REST stock (svc-catalog)"| INV["Inventory"]
   FE["Front SolidJS<br/>src/api/client.ts gql()"] -->|"POST /v1/catalog/graphql<br/>via Traefik"| SF
@@ -25,10 +25,10 @@ flowchart LR
   CI["CI : build_schema<br/>+ graphql-inspector diff"] -.-> G
 ```
 
-- **Entrant** : le service Catalogue (chargement), Swagger UI (`infra/swagger/merge_contracts.py` l'ajoute comme
+- **Entrant** : le service Catalogue (chargement), Swagger UI (`gateway/swagger/merge_contracts.py` l'ajoute comme
   `POST /catalog/graphql`), la CI.
-- **Appelants de l'API décrite** : front (requêtes écrites à la main, `frontend/src/api/client.ts` ; pas de types
-  générés pour GraphQL), Orders (`services/orders/app/saga.py`, `productsByIds`), générateur de trafic (`products`).
+- **Appelants de l'API décrite** : front (requêtes écrites à la main, `ui/console/src/api/client.ts` ; pas de types
+  générés pour GraphQL), Orders (`services/orders-service/app/saga.py`, `productsByIds`), générateur de trafic (`products`).
 - **Protocole** : GraphQL sur HTTP POST, jeton JWT `Authorization: Bearer`.
 
 ## 3. Structure détaillée
@@ -67,10 +67,10 @@ Requêtes et mutations (rôles issus de `@auth`) :
 
 ## 4. Fonctionnement technique et fonctionnel
 
-- `services/catalog/src/GraphQL/SchemaFactory.php` lit le SDL (`CONTRACT_SDL_PATH`), le construit avec graphql-php et
+- `services/catalog-service/src/GraphQL/SchemaFactory.php` lit le SDL (`CONTRACT_SDL_PATH`), le construit avec graphql-php et
   applique `@auth` **à chaque champ** : un rôle absent produit une erreur GraphQL `FORBIDDEN` ; un jeton absent ou
   invalide, `UNAUTHENTICATED` (HTTP 401 côté contrôleur).
-- `services/catalog/src/Catalog/Resolvers.php` contient un résolveur par champ. Les attributs d'une montre sont
+- `services/catalog-service/src/Catalog/Resolvers.php` contient un résolveur par champ. Les attributs d'une montre sont
   vérifiés par le gabarit de sa catégorie (`contracts/catalog/attribute_templates.json`).
 - Codes d'erreur (`extensions.code`) déclarés en tête : `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`,
   `VALIDATION_FAILED`, `PRODUCT_HAS_ORDERS` (suppression refusée si le produit a déjà été commandé : appel
@@ -98,13 +98,13 @@ sequenceDiagram
 
 ## 6. Démarrage et exécution
 
-Rien à lancer : le fichier est copié dans l'image du catalogue (`docker/images/php`, `COPY contracts /contracts`).
+Rien à lancer : le fichier est copié dans l'image du catalogue (`services/catalog-service`, `COPY contracts /contracts`).
 Après modification : `make restart s=catalog`, puis `make up` (ou `docker compose up -d --build swagger-ui`) pour
 la documentation fusionnée.
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| `CONTRACT_SDL_PATH` | Chemin du SDL dans le conteneur catalogue (`services/catalog/config/services.yaml`) | `/contracts/graphql/catalog.v1.graphql` |
+| `CONTRACT_SDL_PATH` | Chemin du SDL dans le conteneur catalogue (`services/catalog-service/config/services.yaml`) | `/contracts/graphql/catalog.v1.graphql` |
 | `GATEWAY_PORT` | Port de la gateway qui publie `/v1/catalog/graphql` | `8080` |
 
 ## 7. Exemples pratiques
@@ -127,9 +127,9 @@ python3 -c "from graphql import build_schema; build_schema(open('contracts/graph
 | Je cherche… | Fichier |
 |---|---|
 | Les rôles d'un champ | `catalog.v1.graphql`, directive `@auth` |
-| Le code d'un résolveur | `services/catalog/src/Catalog/Resolvers.php` |
-| L'application de `@auth` | `services/catalog/src/GraphQL/SchemaFactory.php` |
-| Les requêtes du front | `frontend/src/api/client.ts` |
+| Le code d'un résolveur | `services/catalog-service/src/Catalog/Resolvers.php` |
+| L'application de `@auth` | `services/catalog-service/src/GraphQL/SchemaFactory.php` |
+| Les requêtes du front | `ui/console/src/api/client.ts` |
 
 ## 8. Guide de navigation et de maintenance
 
@@ -138,7 +138,7 @@ python3 -c "from graphql import build_schema; build_schema(open('contracts/graph
 - **Compatibilité** : sur une pull request, la CI lance `npx @graphql-inspector/cli diff` entre la branche cible et la
   PR : retirer un champ, rendre un argument obligatoire ou changer un type est signalé comme rupture. Changement
   incompatible : créer `catalog.v2.graphql`.
-- **Erreurs fréquentes** : `build_schema` échoue (syntaxe SDL) dans `tools/ci/validate_contracts.py` ; le catalogue
+- **Erreurs fréquentes** : `build_schema` échoue (syntaxe SDL) dans `ci/validate_contracts.py` ; le catalogue
   ne démarre plus si le SDL est invalide (`docker compose logs catalog`).
 - **Logs** : `docker compose logs catalog`, Grafana/Loki `{service="catalog"}`, nom d'opération GraphQL visible dans
   Jaeger (`graphql.operation.name`).

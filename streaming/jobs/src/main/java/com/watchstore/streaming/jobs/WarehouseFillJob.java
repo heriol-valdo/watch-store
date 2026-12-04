@@ -6,7 +6,7 @@
  *   publie à chaque fin de minute où le stock a bougé units / capacity (pourcentage à 2 décimales).
  * Sorties : analytics.warehouse_fill, upsert sur (warehouse_id, window_start), statut saturation_proche au-dessus
  *   du seuil ; alerte « warehouse_saturation » (warning) au passage au-dessus de ALERT_WAREHOUSE_PCT (défaut 90).
- * Lu par services/dashboard (/v1/logistics/warehouses/fill-rate, onglet Logistique). Checkpoint toutes les 10 s.
+ * Lu par data/dashboard-api (/v1/logistics/warehouses/fill-rate, onglet Logistique). Checkpoint toutes les 10 s.
  */
 package com.watchstore.streaming.jobs;
 

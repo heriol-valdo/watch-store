@@ -2,7 +2,7 @@
 # Les contrats sont validés en premier : ils sont la source de vérité commune aux trois langages.
 # Déclencheurs : push sur main et develop, toute pull request. Détail de chaque job : .github/workflows/README.md.
 #   changes               dorny/paths-filter : quels langages ont changé (sorties python, php, java, lake, front)
-#   contracts-and-secrets gitleaks, tools/ci/validate_contracts.py, diff GraphQL incompatible (PR seulement)
+#   contracts-and-secrets gitleaks, ci/validate_contracts.py, diff GraphQL incompatible (PR seulement)
 #   python / php          lint, modèles générés à jour (make gen), PHPStan niveau 6, tests unitaires (matrice par service)
 #   log-pipeline          fluent-bit --dry-run et docker compose config, tous profils dont backup (toujours exécuté)
 #   java / lake / front   mvn verify ; ruff + pytest du lake ; npm ci + build (types générés depuis contracts/)
@@ -34,11 +34,11 @@ jobs:
         with:
           filters: |
             contracts: &contracts ['contracts/**']
-            python: [*contracts, 'services/orders/**', 'services/inventory/**', 'services/payments/**', 'services/dashboard/**', 'services/auth/**', 'services/logs/**', 'services/shop/**', 'libs/python/**']
-            php: [*contracts, 'services/catalog/**', 'libs/php/**', 'infra/mongo/seed/**']
+            python: [*contracts, 'services/orders-service/**', 'services/stock-service/**', 'services/payment-service/**', 'data/dashboard-api/**', 'services/auth-service/**', 'services/logs-service/**', 'services/shop-service/**', 'libs/python/**']
+            php: [*contracts, 'services/catalog-service/**', 'libs/php/**', 'data/databases/mongo/seed/**']
             java: ['streaming/**', 'contracts/events/**']
-            lake: ['lake/**', 'contracts/events/**']
-            front: [*contracts, 'frontend/**']
+            lake: ['data/lakehouse/**', 'contracts/events/**']
+            front: [*contracts, 'ui/console/**']
 
   contracts-and-secrets:
     runs-on: ubuntu-latest
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install openapi-spec-validator graphql-core pyyaml jsonschema
-      - run: python tools/ci/validate_contracts.py
+      - run: python ci/validate_contracts.py
       - name: Détecter un changement incompatible du schéma GraphQL
         if: github.event_name == 'pull_request'
         run: |
@@ -128,7 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+        with: { node-version: "22", cache: npm, cache-dependency-path: ui/console/package-lock.json }
       - run: cd frontend && npm ci && npm run build      # génère les types depuis les contrats puis vérifie avec tsc
 
   e2e:   # à chaque push sur main et develop

@@ -10,8 +10,8 @@ Le code des 7 services, des jobs Flink, du lake et du front est écrit, et la co
 
 | | Volets du sujet | Dossiers |
 |---|---|---|
-| **P1** | 1 (SQL et NoSQL) et 3 (API, sécurité, front) | `services/`, `libs/`, `frontend/`, `infra/postgres`, `infra/mongo`, `tests/` |
-| **P2** | 2 (lake) et 4 (temps réel), plus Docker, observabilité et logs | `docker/`, `streaming/`, `lake/`, `infra/` (Kafka, Grafana, Prometheus, Fluent Bit...), `services/logs`, `tools/` |
+| **P1** | 1 (SQL et NoSQL) et 3 (API, sécurité, front) | `services/`, `libs/`, `ui/console/`, `data/databases/postgres`, `data/databases/mongo`, `tests/` |
+| **P2** | 2 (lake) et 4 (temps réel), plus Docker, observabilité et logs | `docker/`, `streaming/`, `data/lakehouse/`, `infra/` (Kafka, Grafana, Prometheus, Fluent Bit...), `services/logs-service`, `tools/` |
 | **Tous** | Contrats, ADR, dossier, soutenance | `contracts/`, `docs/` |
 
 La frontière entre les deux passe par les contrats : les API et les événements Kafka. Chaque vendredi, chacun explique à l'autre ce qu'il a fait : à la soutenance, chacun doit pouvoir défendre les deux moitiés.

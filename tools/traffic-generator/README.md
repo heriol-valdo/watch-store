@@ -52,7 +52,7 @@ tools/traffic-generator/
 
 | Fichier | Rôle |
 |---|---|
-| `Dockerfile` | `python:${PYTHON_VERSION}-slim` (argument de build passé par `docker/compose/tools.yaml`, `3.12` par défaut) + `httpx`, `confluent-kafka`, `asyncpg` ; copie les `*.py` ; `CMD ["python", "generate.py"]`. Contexte de build = ce dossier (`docker/compose/tools.yaml`). |
+| `Dockerfile` | `python:${PYTHON_VERSION}-slim` (argument de build passé par `tools/compose.yaml`, `3.12` par défaut) + `httpx`, `confluent-kafka`, `asyncpg` ; copie les `*.py` ; `CMD ["python", "generate.py"]`. Contexte de build = ce dossier (`tools/compose.yaml`). |
 | `generate.py` | Boucle infinie de sessions ; options `--rate`, `--burst`, `--declined`. |
 | `customers.py` | `customers(n=160)` : liste de dicts `{email, first_name, last_name, phone, country_code}`, graine fixe `2026`. |
 | `compare_counts.py` | `kafka_count()` et `flink_count()`, affiche l'écart. |
@@ -123,8 +123,8 @@ Prérequis : `make up-stream` (le service dépend de `auth` et `orders` sains, e
 |---|---|---|
 | `GATEWAY_URL` | Adresse de Traefik vue depuis le réseau Docker | `http://traefik:8080` (compose et code) |
 | `SVC_WEB_API_KEY` | Clé du compte technique `svc-web` | `CHANGE_ME` dans `.env.example` (aléatoire après `make init`) |
-| `ANALYTICS_DSN` | DSN PostgreSQL en lecture (`backup_ro`, mot de passe `BACKUP_DB_PWD`) | défini par `docker/compose/tools.yaml` ; sans lui, `generate.py` recrée tous les clients |
-| `KAFKA_BOOTSTRAP` | Adresse du broker Kafka (`generate.py` et `compare_counts.py`) | `kafka:9092` (`.env.example`, transmis par `docker/compose/tools.yaml` ; même défaut dans le code) |
+| `ANALYTICS_DSN` | DSN PostgreSQL en lecture (`backup_ro`, mot de passe `BACKUP_DB_PWD`) | défini par `tools/compose.yaml` ; sans lui, `generate.py` recrée tous les clients |
+| `KAFKA_BOOTSTRAP` | Adresse du broker Kafka (`generate.py` et `compare_counts.py`) | `kafka:9092` (`.env.example`, transmis par `tools/compose.yaml` ; même défaut dans le code) |
 | `PYTHON_VERSION` (build) | Version de l'image de base `python:<version>-slim` | `3.12` (`.env.example`) |
 
 | Commande | Effet |
@@ -163,7 +163,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 | Changer les proportions (commande, bracelet, moyens de paiement) | `generate.py`, fonction `main()` et `payment()` |
 | Changer la clientèle | `customers.py` |
 | Changer la preuve exactly-once | `compare_counts.py` |
-| Changer les variables ou dépendances du conteneur | service `traffic-generator` de `docker/compose/tools.yaml` |
+| Changer les variables ou dépendances du conteneur | service `traffic-generator` de `tools/compose.yaml` |
 
 ## 8. Guide de navigation et de maintenance
 

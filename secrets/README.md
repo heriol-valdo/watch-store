@@ -38,9 +38,9 @@ secrets/
 | Fichier | Rôle | Monté par | Chemin dans le conteneur |
 |---|---|---|---|
 | `README.md` | Cette documentation | (versionné) | |
-| `jwt_private.pem` | Signature des jetons RS256 (`kid=watchstore-key-1`) | `auth` **seul** (`services/auth/compose.yaml`) | `/run/secrets/jwt_private.pem` (`JWT_PRIVATE_KEY_PATH`) |
+| `jwt_private.pem` | Signature des jetons RS256 (`kid=watchstore-key-1`) | `auth` **seul** (`services/auth-service/compose.yaml`) | `/run/secrets/jwt_private.pem` (`JWT_PRIVATE_KEY_PATH`) |
 | `jwt_public.pem` | Vérification locale des jetons, sans appel réseau | `auth`, `orders`, `inventory`, `payments`, `dashboard`, `logs`, `catalog` | `/run/secrets/jwt_public.pem` (`JWT_PUBLIC_KEY_PATH`) |
-| `connect.properties` | Mots de passe des rôles CDC lus par le `FileConfigProvider` de Kafka Connect | `kafka-connect` (`docker/compose/streaming.yaml`, profil `stream`) | `/run/secrets/connect.properties` |
+| `connect.properties` | Mots de passe des rôles CDC lus par le `FileConfigProvider` de Kafka Connect | `kafka-connect` (`data/kafka/compose.yaml`, profil `stream`) | `/run/secrets/connect.properties` |
 
 Les trois fichiers sont **générés** : ne jamais les éditer à la main ni les committer (`.gitignore` : `secrets/*`).
 
@@ -52,7 +52,7 @@ Les trois fichiers sont **générés** : ne jamais les éditer à la main ni les
   droits de l'hôte sont conservés dans le conteneur : `auth` tourne donc avec `user: "${HOST_UID:-1000}"` pour
   pouvoir lire la clé privée. Si votre uid n'est pas 1000, définissez `HOST_UID` (la CI fait `HOST_UID=$(id -u) make up`).
 - **connect.properties** : réécrit à **chaque** `make init` à partir des valeurs `CDC_DB_PWD` et `MONGO_CDC_PWD`
-  du `.env`. Les connecteurs (`infra/kafka-connect/connectors/*.json`) y font référence par
+  du `.env`. Les connecteurs (`data/kafka/connect/connectors/*.json`) y font référence par
   `${file:/run/secrets/connect.properties:CDC_DB_PWD}` : aucun mot de passe dans les JSON versionnés.
 - Les autres secrets (mots de passe des bases, clés d'API des comptes techniques, `PII_HASH_SECRET`...) sont
   dans `.env`, pas ici.
@@ -94,7 +94,7 @@ openssl rsa -pubin -in secrets/jwt_public.pem -noout -text | head -1
 ```
 
 Quel fichier ouvrir pour… : la génération → `scripts/init-env.sh` ; les montages → `services/*/compose.yaml`
-et `docker/compose/streaming.yaml` ; l'usage des clés → `services/auth/app/tokens.py`.
+et `data/kafka/compose.yaml` ; l'usage des clés → `services/auth-service/app/tokens.py`.
 
 ## 8. Guide de navigation et de maintenance
 

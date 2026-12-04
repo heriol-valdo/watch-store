@@ -13,13 +13,13 @@ rien de métier.
 ```mermaid
 flowchart LR
   LP["libs/php"] --> WC["watchstore-common"]
-  IMG["docker/images/php/Dockerfile<br/>COPY libs/php /libs/php"] --> LP
-  CAT["services/catalog/composer.json<br/>dépôt path ../../libs/php/watchstore-common"] --> WC
+  IMG["services/catalog-service/Dockerfile<br/>COPY libs/php /libs/php"] --> LP
+  CAT["services/catalog-service/composer.json<br/>dépôt path ../../libs/php/watchstore-common"] --> WC
   NEW["service créé par<br/>make new-service LANG=php"] -.->|"peut l'ajouter"| WC
   PY["libs/python/watchstore_common"] -.->|"mêmes règles<br/>(JWT, logs, résilience)"| WC
 ```
 
-Entrant : les services PHP (aujourd'hui `services/catalog`) et l'image `docker/images/php`.
+Entrant : les services PHP (aujourd'hui `services/catalog-service`) et l'image `services/catalog-service`.
 Sortant : aucun appel propre ; voir le paquet pour les dépendances d'exécution (Redis, HTTP, stdout).
 
 ## 3. Structure détaillée
@@ -57,7 +57,7 @@ réécrit le chemin relatif `../../libs/php` du `composer.json` du service avant
 Rien à lancer. Vérification locale à travers le catalogue :
 
 ```bash
-cd services/catalog && composer install && vendor/bin/phpstan analyse src --level=6 && vendor/bin/phpunit tests
+cd services/catalog-service && composer install && vendor/bin/phpstan analyse src --level=6 && vendor/bin/phpunit tests
 ```
 
 La CI (`.github/workflows/ci.yml`, job `php`) se déclenche sur tout changement de `libs/php/**`.
@@ -67,7 +67,7 @@ Aucune variable d'environnement propre.
 
 Ajouter la bibliothèque à un nouveau service PHP créé par `make new-service NAME=notifs LANG=php ROUTE=/v1/notifs` :
 copier les blocs `require` (`"watchstore/common": "*@dev"`) et `repositories` (type `path`, url
-`../../libs/php/watchstore-common`) de `services/catalog/composer.json` dans `services/notifs/composer.json`.
+`../../libs/php/watchstore-common`) de `services/catalog-service/composer.json` dans `services/notifs/composer.json`.
 
 | Pour… | Ouvrir |
 |---|---|

@@ -9,7 +9,7 @@ Seul dossier partagé par tous les langages. On l'écrit **avant** le code (cont
 | `events/event_envelope.schema.json` | producteurs (outbox Python, générateur), Flink (Java), PySpark |
 | `logs/log_record.schema.json` | tous les services (Python, PHP), collecteur Fluent Bit, service Logs |
 
-Validation : `make test` (qui lance `python tools/ci/validate_contracts.py`). Changement incompatible : nouveau fichier `v2`.
+Validation : `make test` (qui lance `python ci/validate_contracts.py`). Changement incompatible : nouveau fichier `v2`.
 
 ## 1. Présentation et rôle
 
@@ -22,9 +22,9 @@ seulement ces fichiers.
 Ce dossier ne contient **aucun code exécutable**. Il est :
 
 - copié dans les images (`COPY contracts /contracts` dans `docker/images/python`, `php`, `swagger`,
-  `COPY contracts /app/contracts` dans `docker/images/frontend`) ;
-- monté en lecture seule dans Swagger UI (`./contracts/openapi` dans `docker/compose/gateway.yaml`) ;
-- lu par la CI (`tools/ci/validate_contracts.py`, `datamodel-codegen`, `graphql-inspector`, `npm run build` du front).
+  `COPY contracts /app/contracts` dans `ui/console`) ;
+- monté en lecture seule dans Swagger UI (`./contracts/openapi` dans `gateway/compose.yaml`) ;
+- lu par la CI (`ci/validate_contracts.py`, `datamodel-codegen`, `graphql-inspector`, `npm run build` du front).
 
 ## 2. Positionnement dans l'architecture
 
@@ -32,15 +32,15 @@ Ce dossier ne contient **aucun code exécutable**. Il est :
 flowchart LR
   C["contracts/"]
   C -->|"openapi/*.yaml : modèles Pydantic générés"| PY["services Python<br/>auth, orders, inventory,<br/>payments, logs"]
-  C -->|"openapi/*.yaml : types TS générés"| FE["frontend/<br/>scripts/gen-api.mjs"]
-  C -->|"openapi/*.yaml + SDL fusionnés"| SW["Swagger UI :8083<br/>infra/swagger"]
-  C -->|"graphql : SDL chargé tel quel"| CAT["services/catalog (PHP)"]
+  C -->|"openapi/*.yaml : types TS générés"| FE["ui/console/<br/>scripts/gen-api.mjs"]
+  C -->|"openapi/*.yaml + SDL fusionnés"| SW["Swagger UI :8083<br/>gateway/swagger"]
+  C -->|"graphql : SDL chargé tel quel"| CAT["services/catalog-service (PHP)"]
   C -->|"catalog/attribute_templates.json"| CAT
   C -->|"events : enveloppe"| LIBPY["libs/python events.py<br/>(outbox)"]
   C -->|"events : enveloppe"| FL["streaming/ (Flink)<br/>EventEnvelope.java"]
-  C -->|"events : enveloppe"| LK["lake/jobs/staging.py"]
-  C -->|"logs : format de log"| LOGS["libs/python logs.py<br/>libs/php JsonLogFormatter<br/>infra/fluent-bit normalize.lua"]
-  CI["CI + pre-commit<br/>tools/ci/validate_contracts.py"] -.->|"valide"| C
+  C -->|"events : enveloppe"| LK["data/lakehouse/jobs/staging.py"]
+  C -->|"logs : format de log"| LOGS["libs/python logs.py<br/>libs/php JsonLogFormatter<br/>observability/fluent-bit normalize.lua"]
+  CI["CI + pre-commit<br/>ci/validate_contracts.py"] -.->|"valide"| C
 ```
 
 - **Dépendances entrantes** (qui l'utilise) : tous les services, le front, Flink, le lake, Fluent Bit, Swagger UI, la CI.
@@ -79,19 +79,19 @@ contracts/
 | `openapi/` | Un contrat OpenAPI 3.1 par service REST. Voir [openapi/README.md](openapi/README.md). |
 
 Aucun fichier de ce dossier n'est généré. En revanche, des fichiers **générés à partir** de ces contrats existent ailleurs :
-`services/<svc>/app/contract_models.py` (Pydantic), `frontend/src/api/generated/<svc>.ts` (TypeScript, à la construction du
+`services/<svc>/app/contract_models.py` (Pydantic), `ui/console/src/api/generated/<svc>.ts` (TypeScript, à la construction du
 front), `/usr/share/nginx/html/all/watchstore.v1.json` dans l'image Swagger (fusion).
 
 ## 4. Fonctionnement technique et fonctionnel
 
 - **Contract-first** : chaque API est décrite ici avant d'être codée. Les services Python importent les modèles générés
-  (ex. `services/orders/app/main.py` importe `CreateOrderRequest`, `StatusChangeRequest`) ; le Catalogue construit son
-  serveur GraphQL depuis le SDL (`services/catalog/src/GraphQL/SchemaFactory.php`, ADR-016) ; le front compile contre les
+  (ex. `services/orders-service/app/main.py` importe `CreateOrderRequest`, `StatusChangeRequest`) ; le Catalogue construit son
+  serveur GraphQL depuis le SDL (`services/catalog-service/src/GraphQL/SchemaFactory.php`, ADR-016) ; le front compile contre les
   types générés (`npm run build` = `gen:api` + `tsc --noEmit` + `vite build`).
 - **Versionnement** : le suffixe `.v1` fait partie du nom. Un changement incompatible crée un fichier `v2` au lieu de
   modifier le `v1` ; les topics Kafka suivent la même règle (`watchstore.<domaine>.v1`).
 - **Contrôles automatiques** :
-  - `tools/ci/validate_contracts.py` : chaque `openapi/*.yaml` passe `openapi_spec_validator.validate`, chaque
+  - `ci/validate_contracts.py` : chaque `openapi/*.yaml` passe `openapi_spec_validator.validate`, chaque
     `graphql/*.graphql` passe `graphql.build_schema` (job CI `contracts-and-secrets` et hook pre-commit `validate-contracts`) ;
   - job CI `python` : régénère `contract_models.py` avec `datamodel-codegen` et le compare (`diff -q`) au fichier versionné ;
   - pull request : `@graphql-inspector/cli diff` entre le schéma de la branche cible et celui de la PR (rupture de compatibilité) ;
@@ -104,17 +104,17 @@ front), `/usr/share/nginx/html/all/watchstore.v1.json` dans l'image Swagger (fus
 ```mermaid
 flowchart TD
   E["Éditer contracts/openapi/orders.v1.yaml"] --> V["make test<br/>validate_contracts.py"]
-  V --> G["datamodel-codegen<br/>services/orders/app/contract_models.py"]
+  V --> G["datamodel-codegen<br/>services/orders-service/app/contract_models.py"]
   V --> T["npm run build (frontend)<br/>src/api/generated/orders.ts"]
   V --> S["make up : image swagger reconstruite<br/>merge_contracts.py"]
-  G --> CODE["Adapter services/orders/app/*.py"]
-  T --> UI["Adapter frontend/src/..."]
+  G --> CODE["Adapter services/orders-service/app/*.py"]
+  T --> UI["Adapter ui/console/src/..."]
 ```
 
 À l'exécution, les contrats ne « transitent » pas : ce sont les messages et requêtes qui respectent leur format.
 Exemple pour une commande : le front envoie un corps conforme à `CreateOrderRequest` (`openapi/orders.v1.yaml`) ;
 Orders écrit dans `orders.outbox` un JSON conforme à `events/event_envelope.schema.json` ; Debezium le publie ;
-Flink (`EventEnvelope.java`) et le lake (`lake/jobs/staging.py`) le relisent ; chaque log émis en chemin suit
+Flink (`EventEnvelope.java`) et le lake (`data/lakehouse/jobs/staging.py`) le relisent ; chaque log émis en chemin suit
 `logs/log_record.schema.json`.
 
 ## 6. Démarrage et exécution
@@ -123,7 +123,7 @@ Rien à démarrer. Pour vérifier les contrats sur la machine :
 
 ```bash
 pip install openapi-spec-validator graphql-core pyyaml   # mêmes dépendances que la CI
-python tools/ci/validate_contracts.py                     # ou : make test (tests unitaires puis contrats)
+python ci/validate_contracts.py                     # ou : make test (tests unitaires puis contrats)
 ```
 
 Pour les voir : `make up` puis http://localhost:8083 (Swagger UI, port `SWAGGER_PORT`).
@@ -139,11 +139,11 @@ Pour les voir : `make up` puis http://localhost:8083 (Swagger UI, port `SWAGGER_
 
 ```bash
 # Valider tous les contrats (sortie attendue : une ligne « OK  contracts/... » par fichier, code 0)
-python tools/ci/validate_contracts.py
+python ci/validate_contracts.py
 
 # Régénérer les modèles Pydantic d'un service (mêmes options que la CI ; pas de cible make pour cela)
 datamodel-codegen --input contracts/openapi/orders.v1.yaml --input-file-type openapi \
-  --output services/orders/app/contract_models.py --output-model-type pydantic_v2.BaseModel \
+  --output services/orders-service/app/contract_models.py --output-model-type pydantic_v2.BaseModel \
   --target-python-version 3.12 --use-annotated \
   --custom-file-header "# Généré depuis contracts/openapi/orders.v1.yaml par 'make gen'. Ne pas modifier à la main."
 
@@ -163,12 +163,12 @@ cd frontend && npm run gen:api
 
 - **Ajouter une route REST** : modifier `openapi/<svc>.v1.yaml`, valider, régénérer `contract_models.py` (commande ci-dessus),
   coder la route, puis `npm run gen:api` côté front. Sans régénération, le job CI `python` échoue sur `diff -q`.
-- **Ajouter un service** : déposer `openapi/<nom>.v1.yaml` ; Swagger UI l'affiche seul (`infra/swagger/contracts-entrypoint.sh`
-  liste les fichiers présents). Pour le front, ajouter son nom dans `frontend/scripts/gen-api.mjs`.
+- **Ajouter un service** : déposer `openapi/<nom>.v1.yaml` ; Swagger UI l'affiche seul (`gateway/swagger/contracts-entrypoint.sh`
+  liste les fichiers présents). Pour le front, ajouter son nom dans `ui/console/scripts/gen-api.mjs`.
 - **Modifier le GraphQL** : n'ajouter que des champs facultatifs dans `v1` ; `graphql-inspector` signale les ruptures en PR.
   Les commentaires de ce fichier sont des `#` (jamais de chaîne `"""..."""` ajoutée sans raison : elle devient une description du schéma).
 - **Ajouter une catégorie de montre** : un gabarit dans `catalog/attribute_templates.json`, une valeur dans l'enum `Category`
-  et un type d'attributs dans l'union `ProductAttributes` du GraphQL, puis le formulaire `frontend/src/components/ProductForm.tsx`.
+  et un type d'attributs dans l'union `ProductAttributes` du GraphQL, puis le formulaire `ui/console/src/components/ProductForm.tsx`.
 - **Erreurs fréquentes** : `ERR contracts/openapi/x.yaml` en CI (YAML ou OpenAPI invalide : lancer le script en local) ;
   `diff -q` en échec dans le job `python` (modèles non régénérés) ; `tsc` en échec dans le job `front` (le code du front ne
   suit pas le contrat).

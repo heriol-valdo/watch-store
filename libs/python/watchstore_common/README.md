@@ -103,7 +103,7 @@ sequenceDiagram
 ```bash
 pip install -e libs/python/watchstore_common      # dépendances comprises
 ruff check libs/python
-cd services/orders && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q   # tests d'un service qui l'utilise
+cd services/orders-service && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q   # tests d'un service qui l'utilise
 ```
 
 Variables lues par `BaseServiceSettings` (tout service en hérite) :

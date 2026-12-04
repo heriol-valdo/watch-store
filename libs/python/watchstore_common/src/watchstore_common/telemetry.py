@@ -4,7 +4,7 @@ setup_telemetry(app, service, otlp_endpoint), appelée par app_factory.create_ap
 - traces : TracerProvider (service.name, service.namespace=watchstore), export OTLP gRPC vers otel-collector:4317,
   instrumentation FastAPI (sauf /healthz et /metrics), httpx (appels sortants) et asyncpg (requêtes SQL) ;
 - métriques : http_requests_total{status} et http_request_duration_seconds exposées sur /metrics (lues par
-  infra/prometheus/rules.yml et par le service Dashboard) ;
+  observability/prometheus/rules.yml et par le service Dashboard) ;
 - /healthz : {"status": "ok", "service": ...}, utilisé par le HEALTHCHECK de l'image docker/images/python.
 """
 from fastapi import FastAPI

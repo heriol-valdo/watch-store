@@ -1,11 +1,11 @@
-# Contrat OpenAPI 3.1 du service Dashboard (services/dashboard, Python FastAPI), lecture seule.
+# Contrat OpenAPI 3.1 du service Dashboard (data/dashboard-api, Python FastAPI), lecture seule.
 # Routes : /dashboard/summary, /dashboard/orders-hourly, /dashboard/alerts, /dashboard/alerts/stream (Server-Sent Events),
 #          /logistics/warehouses/fill-rate, /platform/pipeline et /platform/health (rôle admin),
-#          /fraud/customers/{customer_id} (route interne, non publiée par Traefik : appelée par services/shop, scope fraud:read).
+#          /fraud/customers/{customer_id} (route interne, non publiée par Traefik : appelée par services/shop-service, scope fraud:read).
 # Données : schéma PostgreSQL analytics (kpi_windows, alerts, warehouse_fill) écrit par les jobs Flink (streaming/),
 #           plus Prometheus, Kafka Connect et Flink pour /platform/*. Rien n'est écrit par ce service.
-# Consommé par : frontend/scripts/gen-api.mjs (types src/api/generated/dashboard.ts), Swagger UI, tools/ci/validate_contracts.py.
-# Pas de services/dashboard/app/contract_models.py : tous les schémas sont déclarés en ligne (aucun components/schemas),
+# Consommé par : ui/console/scripts/gen-api.mjs (types src/api/generated/dashboard.ts), Swagger UI, ci/validate_contracts.py.
+# Pas de data/dashboard-api/app/contract_models.py : tous les schémas sont déclarés en ligne (aucun components/schemas),
 # datamodel-codegen ne trouve donc aucun modèle et `make gen` comme la CI passent ce service. Ajouter un schéma sous
 # components/schemas imposerait de générer ce fichier (`make gen`).
 openapi: 3.1.0
@@ -82,7 +82,7 @@ paths:
     get:
       summary: État de fraude d'un client (alertes fraud_* du job Flink FraudDetectionJob)
       description: |
-        Rôles : admin, ou service_account avec le scope fraud:read (compte svc-web de la boutique, services/shop).
+        Rôles : admin, ou service_account avec le scope fraud:read (compte svc-web de la boutique, services/shop-service).
         Route interne : non publiée par Traefik, appelée directement sur http://dashboard:8000/v1/fraud/customers/{id}.
         Lit les alertes analytics.alerts dont subject_id = customer_id et alert_type commence par fraud_, détectées
         depuis moins de FRAUD_BLOCK_MINUTES minutes (30 par défaut). blocked = au moins une alerte critical parmi

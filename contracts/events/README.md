@@ -30,7 +30,7 @@ flowchart LR
   utilisé par orders, inventory, payments ; `tools/traffic-generator/generate.py` (fonction `click`, topic
   `watchstore.clickstream.v1`).
 - **Consommateurs** : `streaming/common/src/main/java/com/watchstore/streaming/common/EventEnvelope.java` (désérialisé
-  par `ParseOrDeadLetter`), `lake/jobs/staging.py` (constante `ENVELOPE`), `tools/traffic-generator/compare_counts.py`
+  par `ParseOrDeadLetter`), `data/lakehouse/jobs/staging.py` (constante `ENVELOPE`), `tools/traffic-generator/compare_counts.py`
   (lit `event_type`).
 - **Hors contrat** : les messages de `watchstore.catalog.v1` (change stream MongoDB, transformation
   `ExtractNewDocumentState`) ne suivent **pas** cette enveloppe (document à plat + `__op`, `__ts_ms`).
@@ -64,10 +64,10 @@ Champs (obligatoires : `event_id`, `event_type`, `event_time`, `source`, `schema
 - **Pattern outbox** (ADR-018) : `write_outbox(conn, aggregate_id, event_type, source, payload, aggregate_type=None)`
   insère l'enveloppe complète dans la colonne `payload` (`jsonb`) de la table `outbox` du schéma courant, **dans la
   transaction métier**. `aggregate_id` devient la clé Kafka, `aggregate_type` choisit le topic
-  `watchstore.<aggregate_type>.v1` (EventRouter de Debezium, `infra/kafka-connect/connectors/postgres-outbox.json`).
+  `watchstore.<aggregate_type>.v1` (EventRouter de Debezium, `data/kafka/connect/connectors/postgres-outbox.json`).
 - **`table.expand.json.payload=true`** dans le connecteur est indispensable : sans lui, la valeur Kafka serait une
   chaîne JSON échappée et Flink enverrait tout en DLQ.
-- **Validation** : le schéma n'est **pas** validé à l'exécution ni en CI (`tools/ci/validate_contracts.py` ne lit que
+- **Validation** : le schéma n'est **pas** validé à l'exécution ni en CI (`ci/validate_contracts.py` ne lit que
   OpenAPI et GraphQL). Côté Flink, `ParseOrDeadLetter` envoie dans `<topic>.dlq` tout message illisible ou sans
   `event_id`, `event_time` ou `payload`. Côté Java, les champs inconnus sont ignorés (`@JsonIgnoreProperties`).
 - **Évolution** : ajouter un champ facultatif reste compatible ; un changement incompatible demande
@@ -116,7 +116,7 @@ python3 -c "import json,jsonschema; jsonschema.validate(json.loads(open('msg.jso
 |---|---|
 | Le code qui fabrique l'enveloppe | `libs/python/watchstore_common/src/watchstore_common/events.py` |
 | La classe Java qui la lit | `streaming/common/src/main/java/com/watchstore/streaming/common/EventEnvelope.java` |
-| Le schéma Spark équivalent | `lake/jobs/staging.py`, constante `ENVELOPE` |
+| Le schéma Spark équivalent | `data/lakehouse/jobs/staging.py`, constante `ENVELOPE` |
 | Le contenu du `payload` par type | `docs/FLUX.md`, section 7 « Événements produits » |
 
 ## 8. Guide de navigation et de maintenance
