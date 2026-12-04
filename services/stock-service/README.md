@@ -32,7 +32,7 @@ Inventory est le service **Stock** :
   bas, stock d'un produit ; **écriture** du stock absolu (réception, stock initial d'un nouveau produit).
 
 Chaque modification écrit un événement dans `inventory.outbox` portant **l'état complet** de la ligne et la
-capacité de l'entrepôt, pour que Flink (rupture, remplissage d'entrepôt) n'ait jamais à interroger la base.
+capacité de l'entrepôt, pour que Spark Structured Streaming (rupture, remplissage d'entrepôt) n'ait jamais à interroger la base.
 
 ## 2. Positionnement dans l'architecture
 
@@ -44,7 +44,7 @@ flowchart LR
   ADM["admin / logistics"] -->|"PUT /v1/inventory/{id}, GET /v1/warehouses"| I
   I -->|"SQL asyncpg"| PG[("PostgreSQL<br/>schéma inventory + outbox")]
   PG -->|"WAL, Debezium"| K[["Kafka<br/>watchstore.inventory.v1"]]
-  K --> F["Flink : LowStockAlertJob,<br/>WarehouseFillJob, KpiRealtimeJob"]
+  K --> F["Spark Streaming : low_stock_alert,<br/>warehouse_fill, kpi_realtime"]
   K --> L["Lake PySpark"]
   I -.->|"logs, /metrics, OTLP"| OBS["Fluent Bit, Prometheus, OTel"]
 ```
@@ -169,7 +169,7 @@ sequenceDiagram
     I->>DB: TX FOR UPDATE : reserved-, mouvement release, outbox stock_released, released
   end
   Note over I,DB: toutes les 60 s : réservations active expirées -> expired (stock rendu)
-  DB-->>K: WAL -> watchstore.inventory.v1 -> Flink (rupture, remplissage) et lake
+  DB-->>K: WAL -> watchstore.inventory.v1 -> Spark Streaming (rupture, remplissage) et lake
 ```
 
 ## 6. Démarrage et exécution
@@ -209,7 +209,7 @@ curl -s http://localhost:8080/v1/inventory/WS-000001 -H "Authorization: Bearer $
 curl -s http://localhost:8080/v1/warehouses -H "Authorization: Bearer $TOKEN"
 # [{"warehouse_id":"WH-REI",...,"units_on_hand":...,"fill_pct":...,"status":"normal"}, ...]
 
-# Réapprovisionner (valeurs absolues, par entrepôt) : réarme aussi l'alerte de rupture dans Flink
+# Réapprovisionner (valeurs absolues, par entrepôt) : réarme aussi l'alerte de rupture dans Spark Structured Streaming
 curl -X PUT http://localhost:8080/v1/inventory/WS-000001 -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"reason":"reception","levels":[{"warehouse_id":"WH-REI","on_hand":50},{"warehouse_id":"WH-PAR","on_hand":10}]}'
@@ -235,7 +235,7 @@ arrêté 60 s → disjoncteur d'Orders ouvert).
 
 - Nouvelle route : contrat `contracts/openapi/inventory.v1.yaml` → modèles régénérés → `app/routers/`, `app/services/`, `app/repositories/` ;
   nouveau préfixe : label Traefik de `compose.yaml`.
-- Nouvel événement : passer par `outbox()` pour garder l'état complet dans le `payload` (Flink en dépend).
+- Nouvel événement : passer par `outbox()` pour garder l'état complet dans le `payload` (Spark Structured Streaming en dépend).
 - Changer le TTL des réservations : `02_inventory.sql` (+ migration) ; garder
   `ORDERS_RECONCILE_PENDING_AFTER_S` inférieur.
 - Logs : `make logs s=inventory` ; Loki `{service="inventory"} | json | msg="reservation_expired"` ;
@@ -248,4 +248,4 @@ arrêté 60 s → disjoncteur d'Orders ouvert).
 ---
 
 Liens : [README racine](../../README.md) · [services/](../README.md) · [app/](app/README.md) · [tests/](tests/README.md) ·
-[Saga côté Orders](../orders/README.md)
+[Saga côté Orders](../orders-service/README.md)

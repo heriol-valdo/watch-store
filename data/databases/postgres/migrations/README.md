@@ -17,7 +17,7 @@ flowchart LR
   PG --> CR["cron (partitions, purge)"]
   PG --> BK["make backup-check (backup_ro)"]
   PG --> PAY["services/payment-service<br/>(colonnes fraude / Stripe)"]
-  PG --> FL["Flink FraudDetectionJob<br/>(types d'alerte fraud_*)"]
+  PG --> FL["Spark fraud_detection<br/>(types d'alerte fraud_*)"]
   PG --> SH["services/shop-service<br/>(schéma shop)"]
 ```
 
@@ -74,7 +74,7 @@ docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USE
 ```
 
 Prérequis : conteneur `postgres` démarré. Inutile après un `make reset` (la base neuve a déjà tout). Appliquer
-`2026-11-03_shop_fraude.sql` **avant** de démarrer les nouvelles versions de payments, de shop et de Flink : sans
+`2026-11-03_shop_fraude.sql` **avant** de démarrer les nouvelles versions de payments, de shop et de spark-streaming : sans
 elle, l'`INSERT` de payments échoue (colonnes absentes) et le sink JDBC de `FraudDetectionJob` est rejeté par le
 `CHECK` de `alert_type`.
 

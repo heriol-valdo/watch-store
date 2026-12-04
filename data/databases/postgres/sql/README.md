@@ -16,7 +16,7 @@ flowchart LR
   O & I & P -->|"outbox → publication watchstore_outbox"| DZ["Debezium"]
   CR["cron/ (Ofelia)"] -->|"appelle les fonctions de 10_maintenance.sql"| O & I & P
   SVC["services/*"] -->|"SQL avec svc_<nom>"| O & I & P & A & AN & SH
-  FL["Flink"] -->|"upsert svc_analytics"| AN
+  FL["Spark Structured Streaming"] -->|"upsert svc_analytics"| AN
   LG["services/logs-service"] -->|"INSERT"| AU
 ```
 
@@ -66,9 +66,9 @@ Il n'y a pas de fichier `06_*.sql` : la numérotation saute de 05 à 07.
   `aggregate_id` est la clé Kafka, `payload` contient l'enveloppe complète. `GRANT USAGE ON SCHEMA` + `GRANT SELECT
   ON outbox TO svc_cdc` permettent l'instantané initial de Debezium. Index `idx_outbox_created` pour la purge.
 - **Partitions** (01) : `orders` et `order_lines` par mois, de `now() - 12 mois` à `now() + 3 mois`, plus `DEFAULT`.
-- **Exactly-once côté Flink** (05) : la clé naturelle `(window_start, metric)` rend une fenêtre rejouée sans effet
+- **Exactement une fois côté Spark Structured Streaming** (05) : la clé naturelle `(window_start, metric)` rend une fenêtre rejouée sans effet
   (upsert) ; `alerts.alert_id` est un hachage déterministe (type + clé + fenêtre). `kpi_windows.batch_id` est un
-  vestige : Flink écrit toujours 0. `avg_basket_cents` est autorisée mais jamais écrite (calcul côté API).
+  vestige : le temps réel écrit toujours 0. `avg_basket_cents` est autorisée mais jamais écrite (calcul côté API).
 - **Audit** (09) : même un `svc_logs` compromis ne peut ni modifier ni effacer ; `REVOKE UPDATE, DELETE, TRUNCATE`.
 - **Maintenance** (10) : fonctions `SECURITY DEFINER`, `SET search_path = <schéma>, pg_temp`, `EXECUTE` retiré à
   `PUBLIC` ; `purge_outbox` ne supprime rien tant que le slot `watchstore_outbox_slot` n'existe pas.
@@ -81,7 +81,7 @@ Il n'y a pas de fichier `06_*.sql` : la numérotation saute de 05 à 07.
 | `inventory.*` | `services/stock-service`, `07_seed_reference.sql` | `services/stock-service`, Debezium, lake (`extract_reference.py`, `warehouses`) |
 | `payments.*` | `services/payment-service` | Debezium, `backup_ro` |
 | `auth.*` | `services/auth-service`, `seed-auth` | `services/auth-service` |
-| `analytics.*` | jobs Flink (`streaming/`) | `data/dashboard-api` (dont `/v1/fraud/customers/{id}` sur `alerts`), Grafana, `tools/traffic-generator` |
+| `analytics.*` | Spark Structured Streaming (`data/spark-streaming/`) | `data/dashboard-api` (dont `/v1/fraud/customers/{id}` sur `alerts`), Grafana, `tools/traffic-generator` |
 | `shop.*` | `services/shop-service` (inscription, connexion, sessions) | `services/shop-service`, `backup_ro` |
 | `audit.events` | consommateur Kafka de `services/logs-service` | `services/logs-service` (`/v1/audit`, `/v1/audit/verify`) |
 
@@ -106,7 +106,7 @@ docker compose exec postgres psql -U postgres -d watchstore -f /sql/demo_explain
 docker compose exec postgres psql -U postgres -d watchstore \
   -c "SELECT * FROM inventory.stock_available WHERE product_id = 'WS-000001'"
 
-# Dernières alertes Flink
+# Dernières alertes du temps réel
 docker compose exec postgres psql -U postgres -d watchstore \
   -c "SELECT alert_type, severity, subject_id, detected_at FROM analytics.alerts ORDER BY detected_at DESC LIMIT 5"
 

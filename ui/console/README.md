@@ -1,7 +1,7 @@
 # Front (TypeScript / SolidJS)
 
 Console d'exploitation de WatchStore : SolidJS + `@solidjs/router`, construite par Vite, servie par Nginx derrière
-la gateway Traefik. Choix de la pile : [ADR-017](../docs/adr/adr-017.md). Identité visuelle : logo montre sur fond
+la gateway Traefik. Choix de la pile : [ADR-017](../../docs/adr/adr-017.md). Identité visuelle : logo montre sur fond
 émeraude (`src/components/Brand.tsx`, `public/favicon.svg`), thème vert émeraude **clair ou sombre** (préférence du
 système, bascule mémorisée dans le navigateur).
 
@@ -17,15 +17,15 @@ système, bascule mémorisée dans le navigateur).
 
 Le front est l'unique interface graphique de la plateforme. Il permet, selon le rôle de la personne connectée :
 
-- de suivre les ventes du jour en temps réel (KPI calculés par Flink, comparés à hier à la même heure) ;
+- de suivre les ventes du jour en temps réel (KPI calculés par Spark Structured Streaming, comparés à hier à la même heure) ;
 - de consulter et faire avancer les commandes (préparation, expédition, livraison, annulation) ;
 - de lire et éditer le catalogue de montres (GraphQL, union des attributs par type de montre) ;
 - de surveiller le remplissage des entrepôts et les stocks sous le seuil ;
 - de recevoir les **alertes en direct** (Server-Sent Events) avec un son, un toast et la cloche de notifications
-  (non lues depuis la dernière ouverture), y compris les alertes de **fraude** par client (`fraud_*`, job Flink
-  `FraudDetectionJob`) ;
+  (non lues depuis la dernière ouverture), y compris les alertes de **fraude** par client (`fraud_*`, job Spark
+  `fraud_detection`) ;
 - d'exporter en CSV (Excel) les tableaux filtrés (commandes, comptes, accès refusés, santé, audit) ;
-- pour l'administrateur : voir toute la chaîne de données (API → Debezium → Kafka → Flink → lake), la santé des
+- pour l'administrateur : voir toute la chaîne de données (API → Debezium → Kafka → Spark Structured Streaming → lake), la santé des
   services, les logs (Loki) et le journal d'audit, les consoles techniques, et gérer comptes et rôles.
 
 Principes :
@@ -117,15 +117,15 @@ ui/console/
 | [`src/lib/`](src/lib/README.md) | État et services transverses : session JWT, SSE, alertes sonores, compteurs « À traiter », formats, thème clair/sombre et état d'interface mémorisé, infobulles automatiques. |
 | [`src/pages/`](src/pages/README.md) | Les huit onglets et l'écran de connexion. |
 
-Image de production : [`ui/console/`](../docker/images/frontend/) (`Dockerfile`, `nginx.conf`,
-`placeholder.html`).
+Image de production : `Dockerfile`, `nginx.conf`, `placeholder.html` de ce dossier (voir la section 9,
+« Image Docker »).
 
 ## 4. Fonctionnement technique et fonctionnel
 
 ### Onglets, routes et rôles
 
 La table `SECTIONS` de `src/App.tsx` filtre la barre latérale selon le rôle (reflet de
-[`docs/security/rbac_matrix.md`](../docs/security/rbac_matrix.md)). Toute route inconnue redirige vers `/`.
+[`docs/security/rbac_matrix.md`](../../docs/security/rbac_matrix.md)). Toute route inconnue redirige vers `/`.
 
 | Section | Onglet (route) | Rôles | Pastille « À traiter » | Fichier |
 |---|---|---|---|---|
@@ -211,7 +211,7 @@ du catalogue (`contracts/graphql/catalog.v1.graphql`) n'est **pas** généré : 
 `EventSource` ne permet pas d'envoyer l'en-tête `Authorization` : `subscribeAlerts()` utilise `fetch` en flux
 (`TextDecoderStream`), découpe les événements sur les lignes vides et ne garde que la ligne `data: {json}`. Le
 serveur (`data/dashboard-api/app/main.py`) interroge la table `alerts` (schéma `analytics`, écrite par les jobs
-Flink) chaque seconde, envoie `event: alert` pour chaque nouvelle ligne et un commentaire `: keep-alive`. En cas
+Spark Structured Streaming) chaque seconde, envoie `event: alert` pour chaque nouvelle ligne et un commentaire `: keep-alive`. En cas
 de coupure, reconnexion au bout de 2 s.
 
 `liveAlerts()` est un singleton (une seule connexion pour toute la console) : il charge d'abord l'historique
@@ -243,7 +243,7 @@ sequenceDiagram
   B->>T: GET /v1/dashboard/summary (Bearer)
   T->>A: ForwardAuth /v1/auth/verify
   T->>D: requête + X-User-Sub / X-User-Roles
-  D-->>B: JSON (KPI Flink, schéma analytics)
+  D-->>B: JSON (KPI Spark, schéma analytics)
   B->>T: GET /v1/dashboard/alerts/stream (Bearer, fetch en flux)
   loop chaque seconde
     D-->>B: event: alert / data: {...}  ou  : keep-alive
@@ -269,7 +269,7 @@ sequenceDiagram
 
 ```bash
 make up                      # socle : bases, gateway, 8 services (dont shop), front (image construite au premier lancement)
-make up-stream               # + Kafka, Debezium, Flink : sans lui, ni KPI, ni alertes, ni audit
+make up-stream               # + Kafka, Debezium, Spark Streaming : sans lui, ni KPI, ni alertes, ni audit
 # puis http://localhost:8080 (GATEWAY_PORT)
 make restart s=frontend      # reconstruit l'image et relance après une modification du front
 make logs s=frontend         # logs Nginx du conteneur
@@ -295,12 +295,9 @@ npm test           # tests Vitest (src/lib/format.test.ts)
 La pile Docker doit tourner (`make up`) pour que le proxy `/v1` réponde. En dev, `/tools.json` n'est pas servi
 (page Outils sans ports).
 
-### Image Docker (`ui/console/Dockerfile`)
+### Image Docker
 
-1. Étape `build` (`node:${NODE_VERSION}-alpine`) : copie `contracts/` et `ui/console/`, `npm ci` (ou `npm install`)
-   puis `npm run build`. Sans `package.json`, une page d'attente (`placeholder.html`) est servie.
-2. Étape finale `nginx:${NGINX_VERSION}` : `dist/` dans `/usr/share/nginx/html`, `nginx.conf` comme gabarit
-   (`/etc/nginx/templates/`, les `${*_PORT}` sont remplacés au démarrage), healthcheck `wget http://127.0.0.1/`.
+Voir la section 9, « Image Docker ».
 
 ### Variables d'environnement
 
@@ -316,7 +313,7 @@ La pile Docker doit tourner (`make up`) pour que le proxy `/v1` réponde. En dev
 | `TRAEFIK_DASHBOARD_PORT` | Port du tableau de bord Traefik (`/tools.json`) | `8085` |
 | `GRAFANA_PORT` | Port de Grafana (`/tools.json`) | `3000` |
 | `JAEGER_PORT` | Port de Jaeger (`/tools.json`) | `16686` |
-| `FLINK_UI_PORT` | Port de l'interface Flink (`/tools.json`) | `8084` |
+| `SPARK_UI_PORT` | Port de l'interface Spark du driver de streaming (`/tools.json`) | `4040` |
 | `FLUENT_BIT_PORT` | Entrée Forward de Fluent Bit (driver de logs) | `24224` |
 | `DEMO_PASSWORD` | Mot de passe des comptes de démonstration créés par `seed-auth` (à saisir sur l'écran de connexion, qui ne liste plus ces comptes) | `CHANGE_ME` (remplacé par `make init`) |
 
@@ -332,7 +329,7 @@ Job `front` de `.github/workflows/ci.yml` (déclenché par `ui/console/**` ou le
 ```bash
 # Ce que voit la page Outils
 curl -s http://localhost:8080/tools.json
-# {"swagger":"8083","pgadmin":"5050","mongo_express":"8081","minio":"9001","traefik":"8085","grafana":"3000","jaeger":"16686","flink":"8084"}
+# {"swagger":"8083","pgadmin":"5050","mongo_express":"8081","minio":"9001","traefik":"8085","grafana":"3000","jaeger":"16686","spark":"4040"}
 
 # Rejouer à la main ce que fait l'écran de connexion puis la Vue d'ensemble
 TOKEN=$(curl -s -X POST http://localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
@@ -400,11 +397,49 @@ Quel fichier ouvrir pour… :
 - **Pièges** : le décodage du JWT côté front ne vérifie rien (affichage seulement) ; les comptes « du jour » de
   `lib/todo.ts` lisent au plus 100 commandes (maximum du contrat, sans total) et s'affichent « 100+ » quand
   l'API indique une page suivante (`next_cursor`) ; un menu ou un thème « bloqué » se réinitialise en vidant les
-  clés `watchstore.*` du `localStorage` ; légendes écrites à la main à tenir à jour avec `streaming/jobs` et
-  `services/` : `FLINK_READS` et `API_SERVICES` (`Flow.tsx`), texte Flink de `Tools.tsx`, `ALERT_TYPE` (`lib/format.ts`,
+  clés `watchstore.*` du `localStorage` ; légendes écrites à la main à tenir à jour avec `data/spark-streaming/jobs` et
+  `services/` : `API_SERVICES` (`Flow.tsx`), texte Spark Streaming de `Tools.tsx`, `ALERT_TYPE` (`lib/format.ts`,
   vérifié par `format.test.ts`).
 
+## 9. Image Docker
+
+`ui/console/Dockerfile` construit l'image `watchstore/frontend:dev` du conteneur `frontend` (`ui/console/compose.yaml`).
+Ce conteneur est la route par défaut de Traefik (`PathPrefix(/)`, priorité 1) : le navigateur charge l'application sur
+`http://localhost:8080`, puis appelle l'API `/v1/...` à la même adresse, sans CORS.
+
+```mermaid
+flowchart LR
+  CON["contracts/ (OpenAPI, GraphQL)"] -->|"npm run gen:api"| BUILD["étape node : npm ci + npm run build"]
+  FE["ui/console/ (SolidJS)"] --> BUILD
+  PH["placeholder.html"] -.->|"si pas de package.json"| BUILD
+  BUILD -->|"dist/"| NG["étape nginx<br/>nginx.conf (gabarit)"]
+  NAV["Navigateur"] -->|"GET / :8080"| TR["Traefik"]
+  TR -->|"route / priorité 1"| NG
+  NG -->|"/tools.json : ports des consoles"| NAV
+```
+
+| Fichier | Rôle |
+|---|---|
+| `Dockerfile` | Étape `node:${NODE_VERSION}-alpine` : `contracts/` dans `/app/contracts`, `ui/console/` dans `/app/frontend`, `npm ci` (ou `npm install`) puis `npm run build` ; sans `package.json`, `placeholder.html` devient `dist/index.html`. Étape `nginx:${NGINX_VERSION}` : `nginx.conf` comme gabarit, `dist/` dans `/usr/share/nginx/html`, `HEALTHCHECK` wget |
+| `nginx.conf` | Port 80 : `try_files $uri /index.html` (application monopage), `/tools.json` (`Cache-Control: no-store`), cache de 7 jours sur js, css, svg, png, woff2 |
+| `placeholder.html` | Page d'attente servie tant que `package.json` n'existe pas |
+
+- `npm run build` génère d'abord les types TypeScript depuis `contracts/` : un contrat qui casse le front fait échouer
+  le build de l'image (et le job CI `front`).
+- Gabarit Nginx : l'image officielle remplace au démarrage les `${VAR}` définies dans l'environnement (`$uri` reste
+  intact). `ui/console/compose.yaml` fournit `SWAGGER_PORT`, `PGADMIN_PORT`, `MONGO_EXPRESS_PORT`,
+  `MINIO_CONSOLE_PORT`, `TRAEFIK_DASHBOARD_PORT`, `GRAFANA_PORT`, `JAEGER_PORT` et `SPARK_UI_PORT`.
+
+```bash
+make build s=frontend && make restart s=frontend
+curl -s http://localhost:8080/tools.json
+# {"swagger":"8083","pgadmin":"5050","mongo_express":"8081","minio":"9001","traefik":"8085","grafana":"3000","jaeger":"16686","spark":"4040"}
+```
+
+Nouvelle console dans la page Outils : ajouter sa variable dans `ui/console/compose.yaml` et dans le JSON de
+`nginx.conf`. Une variable absente de l'environnement reste écrite `${X}` dans `/tools.json`.
+
 ---
-Liens : [README racine](../README.md) · [public/](public/README.md) · [scripts/](scripts/README.md) · [src/](src/README.md) ·
+Liens : [README parent (ui/)](../README.md) · [public/](public/README.md) · [scripts/](scripts/README.md) · [src/](src/README.md) ·
 [src/api/](src/api/README.md) · [src/components/](src/components/README.md) · [src/lib/](src/lib/README.md) ·
 [src/pages/](src/pages/README.md)

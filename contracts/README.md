@@ -6,7 +6,7 @@ Seul dossier partagé par tous les langages. On l'écrit **avant** le code (cont
 |---|---|
 | `openapi/*.v1.yaml` | services Python (modèles Pydantic générés), front (types générés), Swagger UI, tests de contrat |
 | `graphql/catalog.v1.graphql` | service PHP Catalogue (chargé tel quel), front, service Commandes |
-| `events/event_envelope.schema.json` | producteurs (outbox Python, générateur), Flink (Java), PySpark |
+| `events/event_envelope.schema.json` | producteurs (outbox Python, générateur), PySpark (temps réel et lake) |
 | `logs/log_record.schema.json` | tous les services (Python, PHP), collecteur Fluent Bit, service Logs |
 
 Validation : `make test` (qui lance `python ci/validate_contracts.py`). Changement incompatible : nouveau fichier `v2`.
@@ -21,7 +21,7 @@ seulement ces fichiers.
 
 Ce dossier ne contient **aucun code exécutable**. Il est :
 
-- copié dans les images (`COPY contracts /contracts` dans `docker/images/python`, `php`, `swagger`,
+- copié dans les images (`COPY contracts /contracts` dans les Dockerfile des services Python, de `services/catalog-service`, de `gateway/swagger`,
   `COPY contracts /app/contracts` dans `ui/console`) ;
 - monté en lecture seule dans Swagger UI (`./contracts/openapi` dans `gateway/compose.yaml`) ;
 - lu par la CI (`ci/validate_contracts.py`, `datamodel-codegen`, `graphql-inspector`, `npm run build` du front).
@@ -37,13 +37,13 @@ flowchart LR
   C -->|"graphql : SDL chargé tel quel"| CAT["services/catalog-service (PHP)"]
   C -->|"catalog/attribute_templates.json"| CAT
   C -->|"events : enveloppe"| LIBPY["libs/python events.py<br/>(outbox)"]
-  C -->|"events : enveloppe"| FL["streaming/ (Flink)<br/>EventEnvelope.java"]
+  C -->|"events : enveloppe"| FL["data/spark-streaming<br/>jobs/common.py"]
   C -->|"events : enveloppe"| LK["data/lakehouse/jobs/staging.py"]
   C -->|"logs : format de log"| LOGS["libs/python logs.py<br/>libs/php JsonLogFormatter<br/>observability/fluent-bit normalize.lua"]
   CI["CI + pre-commit<br/>ci/validate_contracts.py"] -.->|"valide"| C
 ```
 
-- **Dépendances entrantes** (qui l'utilise) : tous les services, le front, Flink, le lake, Fluent Bit, Swagger UI, la CI.
+- **Dépendances entrantes** (qui l'utilise) : tous les services, le front, Spark Structured Streaming, le lake, Fluent Bit, Swagger UI, la CI.
 - **Dépendances sortantes** : aucune. `contracts/` ne dépend de rien.
 - **Protocoles décrits** : HTTP REST (`openapi/`), GraphQL sur HTTP (`graphql/`), messages Kafka JSON (`events/`),
   lignes JSON sur la sortie standard (`logs/`), document JSON MongoDB (`catalog/`).
@@ -114,7 +114,7 @@ flowchart TD
 À l'exécution, les contrats ne « transitent » pas : ce sont les messages et requêtes qui respectent leur format.
 Exemple pour une commande : le front envoie un corps conforme à `CreateOrderRequest` (`openapi/orders.v1.yaml`) ;
 Orders écrit dans `orders.outbox` un JSON conforme à `events/event_envelope.schema.json` ; Debezium le publie ;
-Flink (`EventEnvelope.java`) et le lake (`data/lakehouse/jobs/staging.py`) le relisent ; chaque log émis en chemin suit
+Spark Structured Streaming (`data/spark-streaming/jobs/common.py`) et le lake (`data/lakehouse/jobs/staging.py`) le relisent ; chaque log émis en chemin suit
 `logs/log_record.schema.json`.
 
 ## 6. Démarrage et exécution

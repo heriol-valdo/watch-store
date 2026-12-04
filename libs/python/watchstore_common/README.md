@@ -31,7 +31,7 @@ flowchart LR
 
 | Sens | Qui / quoi | Protocole |
 |---|---|---|
-| Entrant | Les 6 services Python (imports), l'image `docker/images/python`, la CI | Python |
+| Entrant | Les 6 services Python (imports), les Dockerfile des services Python, la CI | Python |
 | Sortant | Auth (`service_token`), services appelés (`resilience`) | HTTP (httpx) |
 | Sortant | Collecteur OpenTelemetry (`telemetry`) | OTLP gRPC |
 | Sortant | Table `outbox` du schéma du service (`events`) | SQL (connexion fournie par le service) |

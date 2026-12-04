@@ -4,7 +4,7 @@
 
 Ce dossier définit le **format unique d'une ligne de log** dans tout WatchStore (ADR-020) : chaque service écrit une
 ligne JSON par événement sur sa sortie standard, quel que soit son langage. Le collecteur Fluent Bit ramène aussi à
-ce format les logs des composants qu'on ne contrôle pas (PostgreSQL, Kafka, Flink, Traefik...).
+ce format les logs des composants qu'on ne contrôle pas (PostgreSQL, Kafka, Spark, Traefik...).
 
 Ce format permet trois choses : la recherche par étiquettes dans Loki (`service`, `language`, `level`), le suivi d'une
 requête de bout en bout (`trace_id`), et l'alimentation du **journal d'audit chaîné** (lignes `category = "audit"`).
@@ -19,7 +19,7 @@ flowchart LR
   S -.-> LUA["observability/fluent-bit/normalize.lua"]
   PY -->|"stdout JSON"| D["pilote Docker fluentd"]
   PHP -->|"stdout JSON"| D
-  X["Flink, PostgreSQL, Kafka,<br/>Traefik (texte)"] --> D
+  X["Spark, PostgreSQL, Kafka,<br/>Traefik (texte)"] --> D
   D --> FB["Fluent Bit<br/>parse + normalize + masque"]
   LUA --- FB
   FB -->|"tous"| LOKI[("Loki")]
@@ -54,7 +54,7 @@ Champs (obligatoires : `ts`, `level`, `service`, `language`, `category`, `msg`) 
 |---|---|---|---|
 | `ts` | string `date-time` | oui | horodatage de l'événement |
 | `level` | `debug`, `info`, `warning`, `error`, `critical` | oui | niveau (Fluent Bit ramène `warn`, `fatal`, `panic`... à ces valeurs) |
-| `service` | string (ex. `orders`, `catalog`, `flink-taskmanager`) | oui | émetteur ; déduit du nom de conteneur s'il manque |
+| `service` | string (ex. `orders`, `catalog`, `spark-streaming`) | oui | émetteur ; déduit du nom de conteneur s'il manque |
 | `language` | `python`, `php`, `java`, `typescript`, `infra` | oui | langage de l'émetteur |
 | `category` | `app`, `access`, `audit`, `security` | oui | `audit` = action ou refus à conserver dans le journal infalsifiable ; `app` par défaut |
 | `msg` | string | oui | **nom stable** de l'événement (`login_failed`, `saga_step`, `access_denied`...), pas une phrase libre |
@@ -71,7 +71,7 @@ Champs (obligatoires : `ts`, `level`, `service`, `language`, `category`, `msg`) 
   `setup_logging()` installe `JsonFormatter` sur le logger racine. En PHP, Monolog utilise `JsonLogFormatter`.
   Jamais d'écriture dans un fichier.
 - **Collecte** (`observability/fluent-bit/fluent-bit.conf`) : entrée `forward` (pilote Docker `fluentd`), parseurs (JSON ou
-  regex Flink / PostgreSQL / Kafka), filtre Lua `normalize`, puis `rewrite_tag` qui copie les lignes
+  regex Spark / PostgreSQL / Kafka), filtre Lua `normalize`, puis `rewrite_tag` qui copie les lignes
   `category = audit` vers `audit.*` ; sorties Loki (`docker.*`) et Kafka `watchstore.audit.v1` (`audit.*`).
 - **Audit** : `from_log_record()` transforme une ligne en entrée d'audit (`occurred_at` ← `ts`, `action` ← `msg`, champs
   inconnus dans `details`) ; chaque entrée est chaînée par `SHA-256(prev_hash + JSON canonique)`.

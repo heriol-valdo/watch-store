@@ -1,8 +1,8 @@
 <?php
 // Point de départ du service __NAME__ (PHP) : à remplacer par le vrai code (Symfony).
 // Respecte déjà les conventions : /healthz, /metrics, logs JSON au format commun sur la sortie standard.
-// Copié par scripts/new-service.sh (make new-service LANG=php) dans services/__NAME__/public/, nom et route
-// substitués ; servi par FrankenPHP (image services/catalog-service, port 8000).
+// Copié par scripts/new-service.sh (make new-service LANG=php) dans services/__DIR__/public/, nom et route
+// substitués ; servi par FrankenPHP (Dockerfile du service, même recette que services/catalog-service, port 8000).
 // Entrées : toute requête HTTP ; SERVICE_NAME lu dans l'environnement (posé par le compose.yaml du service).
 // Sorties : une ligne de log JSON (category access) par requête sur la sortie standard ;
 //   GET /healthz -> {"status": "ok", "service": ...} ; GET /metrics -> jauge watchstore_up sans label (format

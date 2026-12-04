@@ -32,7 +32,7 @@ docs/security/
 
 | Fichier | Rôle | Quand le lire |
 |---|---|---|
-| `rbac_matrix.md` | Tableau action × rôle (L = lire, E = écrire, non = 403), scopes des comptes techniques (`svc-orders`, `svc-catalog`, `svc-web`), note sur Flink et PySpark (aucun appel d'API, rôle PostgreSQL `svc_analytics`), mécanismes d'implémentation | Avant d'ajouter une route, un rôle ou un compte technique ; pour expliquer un 403 |
+| `rbac_matrix.md` | Tableau action × rôle (L = lire, E = écrire, non = 403), scopes des comptes techniques (`svc-orders`, `svc-catalog`, `svc-web`), note sur PySpark (aucun appel d'API, rôle PostgreSQL `svc_analytics`), mécanismes d'implémentation | Avant d'ajouter une route, un rôle ou un compte technique ; pour expliquer un 403 |
 
 ## 4. Fonctionnement technique et fonctionnel
 

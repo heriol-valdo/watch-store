@@ -2,7 +2,7 @@
 
 ## 1. Présentation et rôle
 
-Paquet Python `app`, chargé par uvicorn (`app.main:app`, port 8000) dans l'image `docker/images/python`.
+Paquet Python `app`, chargé par uvicorn (`app.main:app`, port 8000) dans l'image construite par `../Dockerfile`.
 Il offre une recherche sûre dans Loki (logs de tout le système) et tient le journal d'audit chaîné (`audit.events`).
 Le code suit le découpage imposé par le cours : un dossier par responsabilité, comme les couches d'un projet Spring Boot.
 

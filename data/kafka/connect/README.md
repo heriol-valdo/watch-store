@@ -54,7 +54,7 @@ data/kafka/connect/
    `watchstore.<aggregate_type>.v1`, clé = `aggregate_id`, en-têtes `event_type`, `event_id`.
 3. Pour le catalogue : chaque modification de `catalog.products` part, document complet, dans `watchstore.catalog.v1`.
 
-Détail des options : [connectors/README.md](connectors/README.md) et [docs/FLUX.md](../../docs/FLUX.md), section 7.
+Détail des options : [connectors/README.md](connectors/README.md) et [docs/FLUX.md](../../../docs/FLUX.md), section 7.
 
 ## 6. Démarrage et exécution
 

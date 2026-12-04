@@ -23,7 +23,7 @@ flowchart LR
   IN["services/stock-service<br/>svc_inventory"] -->|SQL| PG
   PA["services/payment-service<br/>svc_payments"] -->|SQL| PG
   AU["services/auth-service<br/>svc_auth"] -->|SQL| PG
-  FL["Flink<br/>svc_analytics"] -->|"JDBC upsert"| PG
+  FL["Spark Structured Streaming<br/>svc_analytics"] -->|"JDBC upsert"| PG
   DA["data/dashboard-api<br/>svc_analytics"] -->|SQL| PG
   LG["services/logs-service<br/>svc_logs"] -->|"INSERT audit.events"| PG
   SH["services/shop-service<br/>svc_shop"] -->|"SQL (comptes, sessions)"| PG
@@ -49,7 +49,7 @@ data/databases/postgres/
 │   ├── 02_inventory.sql               schéma inventory + outbox + reserve_line()
 │   ├── 03_payments.sql                schéma payments (client, empreinte carte, prestataire) + outbox
 │   ├── 04_auth.sql                    schéma auth + 5 rôles applicatifs
-│   ├── 05_analytics.sql               résultats Flink (KPI, alertes dont fraude, remplissage)
+│   ├── 05_analytics.sql               résultats du temps réel (KPI, alertes dont fraude, remplissage)
 │   ├── 07_seed_reference.sql          entrepôts + stock initial des 34 montres
 │   ├── 08_publication_cdc.sql         publication logique watchstore_outbox
 │   ├── 09_audit.sql                   schéma audit (journal chaîné)
@@ -92,7 +92,7 @@ data/databases/postgres/
 | `svc_inventory` | init | propriétaire de `inventory` | `services/stock-service` |
 | `svc_payments` | init | propriétaire de `payments` | `services/payment-service` |
 | `svc_auth` | init | propriétaire de `auth` | `services/auth-service`, `seed-auth` |
-| `svc_analytics` | init | propriétaire de `analytics` | jobs Flink (écriture), `data/dashboard-api` (lecture) |
+| `svc_analytics` | init | propriétaire de `analytics` | Spark Structured Streaming (écriture), `data/dashboard-api` (lecture) |
 | `svc_logs` | init | propriétaire de `logs` (vide) ; `SELECT, INSERT` sur `audit.events` | `services/logs-service` |
 | `svc_shop` | init (ou `make db-add-schema NAME=shop` sur une base existante) | propriétaire de `shop` | `services/shop-service` |
 | `backup_ro` | init | `USAGE` + `SELECT` sur les tables et séquences de chaque schéma de service, `SELECT` sur `audit.events` | `tools/backup` (pg_dump), Grafana (source `pg-analytics`), lake (`extract_reference.py`), générateur de trafic |
@@ -118,7 +118,7 @@ event_type, payload jsonb, created_at)`. Le service y écrit l'événement **dan
 métier. La publication `watchstore_outbox` (`08_publication_cdc.sql`) couvre les trois tables ; Debezium s'y
 abonne avec le slot `watchstore_outbox_slot` (créé par Debezium), puis l'`EventRouter` route chaque ligne vers
 `watchstore.<aggregate_type>.v1` avec `aggregate_id` comme clé (voir
-[kafka-connect/connectors](../kafka-connect/connectors/README.md)). `aggregate_type` vaut par défaut le nom du
+[kafka-connect/connectors](../../kafka/connect/connectors/README.md)). `aggregate_type` vaut par défaut le nom du
 schéma ; `orders` écrit aussi `shipments` (topic `watchstore.shipments.v1`).
 
 ### Partitions et maintenance

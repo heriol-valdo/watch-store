@@ -11,10 +11,10 @@ Pour ajouter une décision : copier une fiche, prendre le numéro suivant, statu
 | [ADR-004](adr-004.md) | Partitionnement des commandes par mois | Volet 1 | Acceptée |
 | [ADR-005](adr-005.md) | Delta Lake sur MinIO comme format de table | Volet 2 | Acceptée |
 | [ADR-006](adr-006.md) | Catalogue de données déclaratif et versionné | Volet 2 | Acceptée |
-| [ADR-007](adr-007.md) | Architecture Kappa pragmatique plutôt que Lambda | Volet 2 et 4 | Acceptée |
-| [ADR-008](adr-008.md) | Apache Flink en Java pour le temps réel, Spark pour le lake | Volet 4 | Acceptée |
-| [ADR-009](adr-009.md) | Garantie exactly-once de bout en bout | Volet 4 | Acceptée |
-| [ADR-010](adr-010.md) | Architecture polyglotte : Python, PHP et Java, reliés par des contrats | Volet 3 | Acceptée |
+| [ADR-007](adr-007.md) | Architecture Kappa pragmatique plutôt que Lambda | Volet 2 et 4 | Acceptée (révisée par ADR-021) |
+| [ADR-008](adr-008.md) | Apache Flink en Java pour le temps réel, Spark pour le lake | Volet 4 | Remplacée par ADR-021 |
+| [ADR-009](adr-009.md) | Garantie exactly-once de bout en bout | Volet 4 | Acceptée (révisée par ADR-021) |
+| [ADR-010](adr-010.md) | Architecture polyglotte : Python, PHP et Java, reliés par des contrats | Volet 3 | Acceptée (révisée par ADR-021) |
 | [ADR-011](adr-011.md) | Traefik comme API gateway | Volet 3 | Acceptée |
 | [ADR-012](adr-012.md) | Saga orchestrée par le service Commandes et patterns de résilience | Volet 3 | Acceptée |
 | [ADR-013](adr-013.md) | JWT signé, RBAC, et service Auth en Python | Transverse | Acceptée (révisée) |
@@ -25,11 +25,13 @@ Pour ajouter une décision : copier une fiche, prendre le numéro suivant, statu
 | [ADR-018](adr-018.md) | Debezium pour publier les événements (outbox et change stream) | Volet 2 et 4 | Acceptée |
 | [ADR-019](adr-019.md) | Un monorepo pour des microservices indépendants | Transverse | Acceptée |
 | [ADR-020](adr-020.md) | Service Logs : collecte unique, stockage Loki, recherche sûre et audit chaîné | Volet 3 (transverse) | Acceptée |
+| [ADR-021](adr-021.md) | Spark Structured Streaming à la place de Flink pour le temps réel | Volet 4 | Acceptée (remplace ADR-008) |
+| [ADR-022](adr-022.md) | Arborescence du dépôt selon le découpage Market | Transverse | Acceptée |
 
 ## 1. Présentation et rôle
 
 Ce dossier garde la trace des **décisions d'architecture** de WatchStore : pourquoi PostgreSQL et MongoDB, pourquoi
-Flink en Java, pourquoi une Saga orchestrée, pourquoi Traefik, Debezium, Delta Lake, un monorepo… Chaque fiche
+Spark Structured Streaming (qui a remplacé Flink, ADR-021), pourquoi une Saga orchestrée, pourquoi Traefik, Debezium, Delta Lake, un monorepo… Chaque fiche
 répond à une question qui sera posée en soutenance ou par un nouveau développeur : « pourquoi ce choix plutôt qu'un
 autre ? ». Le code dit **comment** ; l'ADR dit **pourquoi** et à quel prix.
 
@@ -37,11 +39,11 @@ autre ? ». Le code dit **comment** ; l'ADR dit **pourquoi** et à quel prix.
 
 ```mermaid
 flowchart LR
-  ADR["docs/adr/<br/>adr-001 … adr-020"]
+  ADR["docs/adr/<br/>adr-001 … adr-022"]
   ADR -->|"données (1-6)"| DATA["data/databases/postgres, data/databases/mongo,<br/>data/lakehouse/ (Delta), catalogue de données"]
-  ADR -->|"temps réel (7-9, 18)"| RT["streaming/ (Flink),<br/>data/kafka/connect (Debezium)"]
+  ADR -->|"temps réel (7-9, 18, 21)"| RT["data/spark-streaming,<br/>data/kafka/connect (Debezium)"]
   ADR -->|"services (10-13, 16, 17)"| SVC["services/, libs/, gateway/traefik,<br/>ui/console/"]
-  ADR -->|"exploitation (14, 15, 19, 20)"| OPS["data/cron, observability/prometheus,<br/>observability/grafana, services/logs-service,<br/>organisation du dépôt"]
+  ADR -->|"exploitation (14, 15, 19, 20, 22)"| OPS["data/cron, observability/prometheus,<br/>observability/grafana, services/logs-service,<br/>organisation du dépôt"]
   FLUX["docs/FLUX.md"] -->|"cite"| ADR
   CODE["en-têtes du code<br/>(ex. ADR-009, ADR-018)"] -->|"cite"| ADR
 ```
@@ -56,28 +58,33 @@ docs/adr/
 ├── README.md        index (ce fichier)
 ├── adr-001.md       PostgreSQL pour les données transactionnelles
 ├── …
-└── adr-020.md       Service Logs : collecte unique, Loki, audit chaîné
+├── adr-020.md       Service Logs : collecte unique, Loki, audit chaîné
+├── adr-021.md       Spark Structured Streaming à la place de Flink
+└── adr-022.md       Arborescence du dépôt selon le découpage Market
 ```
 
 | Fichier | Rôle |
 |---|---|
 | `README.md` | Index : tableau ci-dessus (numéro, décision, volet du sujet, statut) |
-| `adr-NNN.md` (20 fichiers) | Une décision. Structure identique : titre `# ADR-NNN : …`, **Statut**, **Volet**, puis `## Contexte`, `## Options` (tableau points forts / points faibles), `## Décision`, `## Conséquences` |
+| `adr-NNN.md` (22 fichiers) | Une décision. Structure identique : titre `# ADR-NNN : …`, **Statut**, **Volet**, puis `## Contexte`, `## Options` (tableau points forts / points faibles), `## Décision`, `## Conséquences` |
 
-Statuts actuels : 18 « Acceptée », ADR-013 « Acceptée (révisée) », ADR-014 « Proposée ».
+Statuts actuels : 16 « Acceptée » (dont ADR-021, qui remplace ADR-008, et ADR-022), ADR-013 « Acceptée (révisée) »,
+ADR-007, 009 et 010 « Acceptée (révisée par ADR-021) », ADR-014 « Proposée », ADR-008 « Remplacée par ADR-021 ».
 
 ## 4. Fonctionnement technique et fonctionnel
 
 - **Cycle de vie** : « Proposée » (en relecture) → « Acceptée » (fusionnée) ; une décision remplacée reste dans le
-  dépôt et est marquée « révisée » ou remplacée par une nouvelle fiche qui la cite. On ne supprime pas une ADR.
+  dépôt et est marquée « révisée » ou « Remplacée par ADR-0xx » (cas d'ADR-008, remplacée par ADR-021). On ne supprime pas une ADR.
 - **Volets** : correspondance avec le sujet (Volet 1 bases de données, Volet 2 lake, Volet 3 API et sécurité,
   Volet 4 temps réel, Transverse).
 - **Regroupements utiles** :
   - données : ADR-001 à 006 (PostgreSQL, MongoDB, schéma par service, partitions, Delta, catalogue de données) ;
-  - flux : ADR-007 (Kappa), 008 (Flink), 009 (exactly-once), 018 (Debezium) ;
+  - flux : ADR-007 (Kappa), 008 (Flink, remplacée), 009 (exactly-once), 018 (Debezium), 021 (Spark Structured
+    Streaming) ;
   - services : ADR-010 (polyglotte), 011 (Traefik), 012 (Saga et résilience), 013 (JWT, RBAC), 016 (catalogue PHP
     GraphQL), 017 (SolidJS) ;
-  - exploitation : ADR-014 (cron), 015 (observabilité, statut « dégradé »), 019 (monorepo), 020 (logs et audit).
+  - exploitation : ADR-014 (cron), 015 (observabilité, statut « dégradé »), 019 (monorepo), 020 (logs et audit), 022
+    (arborescence Market).
 
 ## 5. Flux de données et interactions
 
@@ -115,7 +122,7 @@ grep -rn "ADR-012" --include=*.py services/   # code qui applique une décision
 
 ## 8. Guide de navigation et de maintenance
 
-- **Nouvelle décision** : copier `adr-020.md` en `adr-021.md`, garder les quatre sections, statut « Proposée », ajouter
+- **Nouvelle décision** : copier `adr-022.md` en `adr-023.md`, garder les quatre sections, statut « Proposée », ajouter
   la ligne au tableau, ouvrir une pull request.
 - **Décision révisée** : modifier la fiche en le signalant dans le statut (cas d'ADR-013) ou écrire une nouvelle fiche
   qui la remplace, et mettre à jour l'index.

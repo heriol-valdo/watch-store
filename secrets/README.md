@@ -7,7 +7,7 @@ seul ce README est versionné. Chaque membre de l'équipe génère les siens.
 
 Ce dossier contient les secrets qui ne peuvent pas passer par une variable d'environnement : la paire de clés
 RSA qui signe et vérifie les jetons JWT, et le fichier de mots de passe lu par Debezium. Ils sont montés **en
-lecture seule** dans `/run/secrets/` des conteneurs qui en ont besoin (règle 5 de `docker/README.md` : aucun
+lecture seule** dans `/run/secrets/` des conteneurs qui en ont besoin (règle 3 du README racine, section 8 : aucun
 secret dans une image ni dans un compose).
 
 ## 2. Positionnement dans l'architecture
@@ -94,7 +94,7 @@ openssl rsa -pubin -in secrets/jwt_public.pem -noout -text | head -1
 ```
 
 Quel fichier ouvrir pour… : la génération → `scripts/init-env.sh` ; les montages → `services/*/compose.yaml`
-et `data/kafka/compose.yaml` ; l'usage des clés → `services/auth-service/app/tokens.py`.
+et `data/kafka/compose.yaml` ; l'usage des clés → `services/auth-service/app/security/tokens.py`.
 
 ## 8. Guide de navigation et de maintenance
 
@@ -105,4 +105,4 @@ et `data/kafka/compose.yaml` ; l'usage des clés → `services/auth-service/app/
 - `gitleaks` (CI et pre-commit) et `detect-private-key` (pre-commit, qui exclut ce README) bloquent une clé committée par erreur.
 
 ---
-Liens : [README parent](../README.md) · [scripts/](../scripts/README.md) · [docker/](../docker/README.md)
+Liens : [README racine](../README.md) · [scripts/](../scripts/README.md)

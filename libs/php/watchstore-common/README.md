@@ -128,4 +128,4 @@ Démonstration du disjoncteur : `make chaos-stock` (Inventory arrêté 60 s) ; c
 - Différence avec Python : le disjoncteur PHP est « au taux » (Ganesha ne gère pas la stratégie « count »
   avec Redis) et ne publie pas de métrique `circuit_breaker_state`.
 
-Liens : [README parent](../README.md) · [src](src/README.md) · [service catalog](../../../services/catalog/README.md)
+Liens : [README parent](../README.md) · [src](src/README.md) · [service catalog](../../../services/catalog-service/README.md)

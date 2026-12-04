@@ -46,7 +46,7 @@ data/kafka/connect/connectors/
 | `tombstones.on.delete` | `false` | la purge des outbox ne produit aucun message |
 | `transforms.outbox.type` | `io.debezium.transforms.outbox.EventRouter` | routeur d'événements outbox |
 | `table.field.event.id / key / type / payload` | `event_id`, `aggregate_id`, `event_type`, `payload` | colonnes de la table outbox |
-| `table.expand.json.payload` | `true` | publie le `jsonb` comme objet JSON et non comme chaîne échappée (sinon Flink rejette tout en DLQ) |
+| `table.expand.json.payload` | `true` | publie le `jsonb` comme objet JSON et non comme chaîne échappée (sinon Spark Structured Streaming rejette tout en DLQ) |
 | `table.fields.additional.placement` | `event_type:header:event_type,event_id:header:event_id` | en-têtes Kafka |
 | `route.by.field` / `route.topic.replacement` | `aggregate_type` / `watchstore.${routedByValue}.v1` | topic choisi par ligne |
 | `key.converter` | `StringConverter` | clé = `aggregate_id` en texte |

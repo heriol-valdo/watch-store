@@ -2,7 +2,7 @@
 
 ## 1. Présentation et rôle
 
-Paquet Python `app`, chargé par uvicorn (`app.main:app`, port 8000) dans l'image `docker/images/python`.
+Paquet Python `app`, chargé par uvicorn (`app.main:app`, port 8000) dans l'image construite par `../Dockerfile`.
 Il contient toute la logique d'Auth : routes HTTP, émission des JWT RS256, hachage des secrets, limitation des
 tentatives de connexion, accès au schéma PostgreSQL `auth` et script de données de démonstration.
 Le code suit le découpage imposé par le cours : un dossier par responsabilité, comme les couches d'un projet Spring Boot.

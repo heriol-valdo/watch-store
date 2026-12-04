@@ -8,7 +8,7 @@ le conteneur `postgres`. Ils ne font qu'appeler les fonctions définies par
 exécuté à l'initialisation** (le script d'init ne lance que `/sql/[0-9]*.sql`).
 
 Le SQL est dans des fichiers parce qu'Ofelia (format gcfg) interdit `;`, `#` et `"` dans une commande
-(voir [data/cron](../../../cron/README.md)).
+(voir [data/cron](../../../../cron/README.md)).
 
 ## 2. Positionnement dans l'architecture
 

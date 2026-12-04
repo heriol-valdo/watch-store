@@ -20,7 +20,7 @@ découvre seul ses cibles par le socket Docker.
 ```mermaid
 flowchart LR
   DS["socket Docker"] -->|"docker_sd_configs (10 s)"| PR["prometheus :9090"]
-  PR -->|"scrape 5 s"| T["services :8000/metrics<br/>traefik :8082, fluent-bit :2020,<br/>flink :9249, kafka-exporter :9308"]
+  PR -->|"scrape 5 s"| T["services :8000/metrics<br/>traefik :8082, fluent-bit :2020,<br/>spark-streaming :9108, kafka-exporter :9308"]
   PR -->|"honor_labels"| PU["pushgateway :9091"]
   LK["jobs du lake"] -->|push| PU
   GR["Grafana"] -->|PromQL| PR
@@ -65,7 +65,7 @@ Un job batch jamais réussi depuis le démarrage de la Pushgateway (sans persist
 
 ## 5. Flux de données et interactions
 
-Entrées : `/metrics` des conteneurs étiquetés (labels dans `services/*/compose.yaml`, `docker/compose/*.yaml`),
+Entrées : `/metrics` des conteneurs étiquetés (labels dans `services/*/compose.yaml`, `data/*/compose.yaml`, `gateway/`, `observability/`),
 Pushgateway (`data/lakehouse/jobs/common.py`). Sorties : séries pour Grafana (`observability/grafana`) et pour
 `data/dashboard-api` (`http://prometheus:9090`). Sans profil `obs`, `/v1/platform/health` répond 503.
 

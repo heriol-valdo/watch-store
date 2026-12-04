@@ -28,14 +28,14 @@ pilote fluentd eux-mêmes (pas de boucle).
 ```
 observability/fluent-bit/
 ├── fluent-bit.conf     point d'entrée : SERVICE, INPUT, FILTER, OUTPUT
-├── parsers.conf        parseurs json, flink, postgres, kafka
+├── parsers.conf        parseurs json, spark, postgres, kafka
 └── normalize.lua       format commun + masquage
 ```
 
 | Fichier | Rôle |
 |---|---|
-| `fluent-bit.conf` | entrée `forward` ; filtre `parser` (json, flink, postgres, kafka) ; filtre `lua` (`normalize`) ; filtre `rewrite_tag` (copie `audit.*`) ; sorties `loki` et `kafka` |
-| `parsers.conf` | un `[PARSER]` par format : JSON des services (`ts` ISO 8601), regex Log4j de Flink, regex PostgreSQL, regex Kafka |
+| `fluent-bit.conf` | entrée `forward` ; filtre `parser` (json, spark, postgres, kafka) ; filtre `lua` (`normalize`) ; filtre `rewrite_tag` (copie `audit.*`) ; sorties `loki` et `kafka` |
+| `parsers.conf` | un `[PARSER]` par format : JSON des services (`ts` ISO 8601), regex Log4j de Spark, regex PostgreSQL, regex Kafka |
 | `normalize.lua` | fonction `normalize(tag, ts, record)` : `service`, `language`, `level`, `category`, `msg`, masquage |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -44,7 +44,7 @@ observability/fluent-bit/
 2. **Parseurs** sur `log`, `Reserve_Data On` (les autres champs sont gardés) : le premier qui réussit gagne.
 3. **normalize.lua** :
    - `service` = nom du conteneur sans `/watchstore-` ni `-1` (sauf si déjà présent dans le JSON) ;
-   - `language` = `java` pour `flink-jobmanager`, `flink-taskmanager`, `flink-submit`, `kafka-connect` ; `php` pour
+   - `language` = `java` pour `kafka-connect` ; `php` pour
      `catalog` ; `typescript` pour `frontend` ; sinon `infra` (les services Python l'écrivent eux-mêmes) ;
    - `level` ramené à `debug`, `info`, `warning`, `error`, `critical` (`fatal`, `panic` → `critical`) ;
    - `category` = `app` par défaut ; `msg` = `msg` ou la ligne brute ;

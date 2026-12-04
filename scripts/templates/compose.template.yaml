@@ -1,4 +1,4 @@
-# Service __NAME__ (__LANG_LABEL__). Créé depuis scripts/templates ; inclus par compose.yaml à la racine.
+# Service __NAME__ (__LANG_LABEL__). Dossier services/__DIR__, créé depuis scripts/templates ; inclus par docker-compose.yml à la racine.
 # Chemins relatifs à la racine du dépôt (project_directory: . dans l'inclusion).
 x-logging: &logging
   driver: fluentd
@@ -8,8 +8,8 @@ services:
   __NAME__:
     build:
       context: .
-      dockerfile: docker/images/__LANG__/Dockerfile
-      args: { SERVICE_DIR: services/__NAME__, PYTHON_VERSION: "${PYTHON_VERSION}", PHP_FRANKENPHP_VERSION: "${PHP_FRANKENPHP_VERSION}" }
+      dockerfile: services/__DIR__/Dockerfile
+      args: { SERVICE_DIR: services/__DIR__, PYTHON_VERSION: "${PYTHON_VERSION}", PHP_FRANKENPHP_VERSION: "${PHP_FRANKENPHP_VERSION}" }
     image: watchstore/__NAME__:dev
     restart: unless-stopped
     logging: *logging

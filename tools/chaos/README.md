@@ -8,7 +8,7 @@ propriétés exigées par le sujet :
 | Script | Cible make | Panne | Ce qu'on démontre |
 |---|---|---|---|
 | `stop_service.sh` | `make chaos-stock` (= `stop_service.sh inventory 60`) | Le service `inventory` est arrêté 60 s | Résilience de la Saga : timeouts, disjoncteur ouvert dans Orders, statut « dégradé » dans Grafana |
-| `kill_flink_taskmanager.sh` | `make chaos-flink` | `SIGKILL` du conteneur `flink-taskmanager`, puis redémarrage | Reprise de Flink depuis le dernier checkpoint, sans perte ni doublon (vérifiée par `make check-counts`) |
+| `kill_spark_streaming.sh` | `make chaos-spark` | `SIGKILL` du conteneur `spark-streaming` (le driver Spark), puis redémarrage | Reprise de chaque requête depuis son checkpoint, sans perte ni doublon en base (vérifiée par `make check-counts`) |
 
 Les scripts tournent **sur la machine** (pas dans un conteneur) et pilotent Docker Compose depuis la racine du dépôt.
 
@@ -16,10 +16,10 @@ Les scripts tournent **sur la machine** (pas dans un conteneur) et pilotent Dock
 
 ```mermaid
 flowchart LR
-  MK["Makefile<br/>chaos-stock, chaos-flink"] --> S1["stop_service.sh"]
-  MK --> S2["kill_flink_taskmanager.sh"]
+  MK["Makefile<br/>chaos-stock, chaos-spark"] --> S1["stop_service.sh"]
+  MK --> S2["kill_spark_streaming.sh"]
   S1 -->|"docker compose stop / start"| INV["inventory"]
-  S2 -->|"docker compose --profile stream kill -s SIGKILL / start"| TM["flink-taskmanager"]
+  S2 -->|"docker compose --profile stream kill -s SIGKILL / start"| TM["spark-streaming"]
   ORD["orders (Saga)"] -->|"HTTP réservations"| INV
   ORD -.->|"circuit_breaker_state"| PROM["Prometheus / Grafana"]
   TM -->|"checkpoints"| MINIO[("MinIO<br/>watchstore-checkpoints")]
@@ -28,27 +28,27 @@ flowchart LR
 ```
 
 Dépendances : uniquement le CLI `docker compose` (aucun protocole applicatif). Les effets s'observent dans les
-réponses HTTP des services, dans Prometheus et Grafana (profil `obs`) et dans l'interface Flink (profil `stream`).
+réponses HTTP des services, dans Prometheus et Grafana (profil `obs`) et dans l'interface Spark (http://localhost:4040, profil `stream`).
 
 ## 3. Structure détaillée
 
 ```
 tools/chaos/
 ├── README.md
-├── kill_flink_taskmanager.sh
+├── kill_spark_streaming.sh
 └── stop_service.sh
 ```
 
 | Fichier | Rôle |
 |---|---|
 | `stop_service.sh` | `stop_service.sh <service> [secondes]` : `docker compose stop`, pause (60 s par défaut), `docker compose start`. Générique : fonctionne pour n'importe quel service. **Point d'entrée** de `make chaos-stock`. |
-| `kill_flink_taskmanager.sh` | `docker compose --profile stream kill -s SIGKILL flink-taskmanager`, pause de 10 s, `docker compose --profile stream start flink-taskmanager`. **Point d'entrée** de `make chaos-flink`. |
+| `kill_spark_streaming.sh` | Lit `/status` (port 9108), `docker compose --profile stream kill -s SIGKILL spark-streaming`, pause de 10 s, `docker compose --profile stream start spark-streaming`, puis attend dans les logs le redémarrage des requêtes (jusqu'à 3 min). **Point d'entrée** de `make chaos-spark`. |
 
 ## 4. Fonctionnement technique et fonctionnel
 
 **Panne du stock (`chaos-stock`).** Pendant l'arrêt, chaque `POST /v1/orders` échoue à l'étape de réservation.
 Le client résilient de Orders (`libs/python/watchstore_common/src/watchstore_common/resilience.py`, réglages dans
-`services/orders-service/app/config.py` : `breaker_failure_threshold = 5`, `breaker_reset_timeout_s = 15.0`) :
+`services/orders-service/app/core/config.py` : `breaker_failure_threshold = 5`, `breaker_reset_timeout_s = 15.0`) :
 
 1. compte les échecs réseau consécutifs ; la commande est annulée (`inventory_unavailable`) et l'API répond **503** ;
 2. après 5 échecs, le disjoncteur **s'ouvre** : réponse immédiate `503 DEPENDENCY_UNAVAILABLE` avec `Retry-After: 15`,
@@ -58,11 +58,11 @@ Le client résilient de Orders (`libs/python/watchstore_common/src/watchstore_co
 `GET /v1/platform/health` (profil `obs`) passe la cible en `degraded` si elle ne répond plus ou dépasse 1 % d'erreurs
 5xx sur 5 minutes.
 
-**Panne de Flink (`chaos-flink`).** Le `SIGKILL` empêche tout arrêt propre. Le JobManager détecte la perte du
-TaskManager et relance les jobs (stratégie `exponential-delay`) depuis le dernier checkpoint `EXACTLY_ONCE` stocké dans
-MinIO (`s3://watchstore-checkpoints/flink`) : offsets Kafka et état sont restaurés ensemble. Les écritures dans
-`analytics` sont idempotentes (`INSERT ... ON CONFLICT`), le sink Kafka est transactionnel : rejouer un événement ne
-crée pas de doublon (ADR-009).
+**Panne de Spark Structured Streaming (`chaos-spark`).** Le `SIGKILL` empêche tout arrêt propre. Au redémarrage,
+chaque requête repart de son checkpoint dans MinIO (`s3a://watchstore-checkpoints/spark-streaming/<requête>`) : le
+micro-lot interrompu est rejoué avec les mêmes offsets et l'état du lot précédent. Les écritures dans `analytics` sont
+idempotentes (`INSERT ... ON CONFLICT`) : rejouer un micro-lot ne crée pas de doublon en base (ADR-009, ADR-021). Le
+topic `watchstore.alerts.v1` est au moins une fois : une alerte peut y être republiée.
 
 ## 5. Flux de données et interactions
 
@@ -82,7 +82,7 @@ sequenceDiagram
   O-->>G: 201 (disjoncteur refermé)
 ```
 
-Pour Flink : trafic continu → `kill -9` du TaskManager → redémarrage → reprise au checkpoint → `make check-counts`
+Pour Spark : trafic continu → `kill -9` du driver → redémarrage → reprise au checkpoint → `make check-counts`
 compare `payment_captured` dans `watchstore.payments.v1` et `SUM(value)` de `analytics.kpi_windows`
 (`metric = 'orders_count'`).
 
@@ -100,7 +100,7 @@ paramètres sont positionnels.
 ```bash
 make chaos-stock                          # inventory arrêté 60 s
 bash tools/chaos/stop_service.sh payments 30
-make chaos-flink && sleep 120 && make check-counts
+make chaos-spark && sleep 120 && make check-counts
 ```
 
 ## 7. Exemples pratiques
@@ -110,31 +110,33 @@ $ make chaos-stock
 >> arrêt de inventory pour 60 s
 >> redémarrage de inventory
 
-$ make chaos-flink
->> kill -9 du TaskManager
+$ make chaos-spark
+>> kill -9 du driver Spark
 >> redémarrage
->> suivre la reprise sur http://localhost:8084 puis lancer : make check-counts
+>> reprise depuis les checkpoints (jusqu'à 3 min : téléchargement des jars au premier lancement seulement)
+>> puis lancer : make check-counts (écart attendu : 0)
 
 $ make check-counts
 Kafka (payment_captured) : 1287
-Flink (orders_count)      : 1287
+Spark (orders_count)      : 1287
 Écart                     : 0
 ```
 
 Observer le disjoncteur dans Prometheus (http://localhost:9090) : `circuit_breaker_state{target="inventory"}`.
-Les KPI des 10 dernières minutes ne sont pas encore calculés (tolérance de retard de `KpiRealtimeJob`) : un écart
-positif juste après la reprise se résorbe quand le trafic continue.
+Les KPI des 10 dernières minutes ne sont pas encore calculés (micro-lot toutes les 10 s, tolérance de retard de 10 min
+de `kpi_payments`) : un écart positif juste après la reprise se résorbe quand le trafic continue.
 
 ## 8. Guide de navigation et de maintenance
 
 - **Nouvelle panne** : un script ici (shebang + `set -euo pipefail`) et une cible `chaos-*` dans le `Makefile`.
-- **Régler le disjoncteur** : `services/orders-service/app/config.py` (Python), `libs/php/watchstore-common/src/ResilientClient.php` (PHP).
-- **Checkpoints** : `FLINK_PROPERTIES` dans `data/kafka/compose.yaml`, intervalle par job dans `streaming/`.
+- **Régler le disjoncteur** : `services/orders-service/app/core/config.py` (Python), `libs/php/watchstore-common/src/ResilientClient.php` (PHP).
+- **Checkpoints** : `STREAMING_CHECKPOINTS` dans `data/spark-streaming/compose.yaml`, déclencheur par requête dans
+  `data/spark-streaming/jobs/`.
 - Logs : `make logs s=orders` (réponses 503 `DEPENDENCY_UNAVAILABLE`, message « inventory indisponible (circuit ouvert) »),
-  `make logs s=flink-jobmanager`, `make logs s=flink-taskmanager` ; ou Grafana > Explore > Loki, `{service="orders"}`.
-- `flink-taskmanager` est dans le profil `stream` : `kill_flink_taskmanager.sh` passe `--profile stream` à
+  `make logs s=spark-streaming` ; ou Grafana > Explore > Loki, `{service="orders"}`.
+- `spark-streaming` est dans le profil `stream` : `kill_spark_streaming.sh` passe `--profile stream` à
   `docker compose kill` et `start` (sans lui, Compose répond « no such service »).
-- Piège : sans trafic, ni le disjoncteur ni la reprise de Flink ne sont visibles.
+- Piège : sans trafic, ni le disjoncteur ni la reprise de Spark ne sont visibles.
 
 ---
 Liens : [README parent](../README.md) · [traffic-generator/](../traffic-generator/README.md)

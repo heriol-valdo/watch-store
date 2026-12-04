@@ -11,7 +11,7 @@
 | `jobs/catalog_refresh.py` | cron 04:00 | catalogue de données (`conf/catalog.yaml`) > `docs/lake/out/catalog.html` |
 | `jobs/time_travel_demo.py` | soutenance | historique et retour à une version |
 
-Zones et règles de passage : [`docs/lake/zones.md`](../docs/lake/zones.md). Planning : `data/cron/ofelia.ini`
+Zones et règles de passage : [`docs/lake/zones.md`](../../docs/lake/zones.md). Planning : `data/cron/ofelia.ini`
 (heure locale, `TZ` du `.env`). Les jobs batch traitent la journée de la veille (`--date`) et poussent une
 métrique de succès vers la Pushgateway ; sans le profil `obs`, ils réussissent quand même (avertissement dans le log).
 
@@ -21,9 +21,9 @@ métrique de succès vers la Pushgateway ; sans le profil `obs`, ils réussissen
 les topics Kafka dans une zone **raw** (Delta Lake sur MinIO), puis des jobs nocturnes PySpark nettoient,
 contrôlent, pseudonymisent et modélisent les données jusqu'à des tables prêtes à l'usage.
 
-Choix : [ADR-005](../docs/adr/adr-005.md) (Delta Lake sur MinIO), [ADR-006](../docs/adr/adr-006.md) (catalogue
-déclaratif), [ADR-007](../docs/adr/adr-007.md) (Kappa pragmatique : raw permet de tout rejouer),
-[ADR-008](../docs/adr/adr-008.md) (Spark pour le lake), [ADR-014](../docs/adr/adr-014.md) (cron Ofelia).
+Choix : [ADR-005](../../docs/adr/adr-005.md) (Delta Lake sur MinIO), [ADR-006](../../docs/adr/adr-006.md) (catalogue
+déclaratif), [ADR-007](../../docs/adr/adr-007.md) (Kappa pragmatique : raw permet de tout rejouer),
+[ADR-008](../../docs/adr/adr-008.md) (Spark pour le lake), [ADR-014](../../docs/adr/adr-014.md) (cron Ofelia).
 
 Fonctionnalités : ingestion continue exactly-once, qualité de données déclarative avec quarantaine,
 pseudonymisation RGPD (`customer_key`), modèle en étoile (faits + dimensions), tables de consommation,
@@ -57,7 +57,7 @@ flowchart LR
 | Sortant | fichier | volume `./docs/lake/out` | `catalog.html` |
 | Déclenché par | `cron` (Ofelia) | `docker exec` (`job-exec`) | conteneur `watchstore-lake-batch-1` |
 
-Le lake est indépendant de Flink : il consomme les mêmes topics avec ses propres checkpoints.
+Le lake est indépendant de Spark Structured Streaming : il consomme les mêmes topics avec ses propres checkpoints.
 
 ## 3. Structure détaillée
 
@@ -227,4 +227,4 @@ Fichiers Delta visibles dans la console MinIO : http://localhost:9001, bucket `w
 ---
 
 Liens : [README racine](../README.md) · [conf/](conf/README.md) · [jobs/](jobs/README.md) · [tests/](tests/README.md) ·
-[docs/lake/zones.md](../docs/lake/zones.md) · [docs/FLUX.md, section 12](../docs/FLUX.md#12-data-lake)
+[docs/lake/zones.md](../../docs/lake/zones.md) · [docs/FLUX.md, section 12](../../docs/FLUX.md#12-data-lake)

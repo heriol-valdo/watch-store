@@ -91,7 +91,7 @@ Pas de `schemas/` ni d'`exceptions/` : le contrat n'a pas de schéma nommé et l
 
 | Fichier / dossier | Rôle |
 |---|---|
-| `compose.yaml` | **Démarrage** : image `docker/images/python`, `DATABASE_URL` (`svc_analytics`), `PROMETHEUS_URL`, `KAFKA_CONNECT_URL`, `SPARK_STREAMING_URL`, `FRAUD_BLOCK_MINUTES`, montage d'`ofelia.ini`, routeur Traefik sur les trois préfixes, labels Prometheus. |
+| `compose.yaml` | **Démarrage** : image construite depuis `data/dashboard-api/Dockerfile`, `DATABASE_URL` (`svc_analytics`), `PROMETHEUS_URL`, `KAFKA_CONNECT_URL`, `SPARK_STREAMING_URL`, `FRAUD_BLOCK_MINUTES`, montage d'`ofelia.ini`, routeur Traefik sur les trois préfixes, labels Prometheus. |
 | `pyproject.toml` | **Config** de développement et pytest (non utilisé par l'image). |
 | `requirements.txt` | uvicorn ; le reste vient de `libs/python`. |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py`, configuration dans `app/core/config.py`. |

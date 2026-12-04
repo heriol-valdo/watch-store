@@ -326,7 +326,7 @@ remboursement**, le traitement est manuel.
    chacun écrivant ses propres événements outbox (`stock_*`, `payment_*`).
 5. **Finalisation** : `repository.transition` change le statut, écrit l'historique, l'outbox et fige la
    réponse.
-6. **Restitution** : réponse HTTP au client ; en aval, Debezium → Kafka → Flink (`KpiRealtimeJob`,
+6. **Restitution** : réponse HTTP au client ; en aval, Debezium → Kafka → Spark Structured Streaming (`kpi_realtime`,
    `OrderPeakJob` lisent surtout `watchstore.payments.v1`) et lake PySpark (zone raw puis staging,
    curated) ; le Dashboard lit les agrégats `analytics` et pousse les alertes en SSE au front.
 
@@ -339,7 +339,7 @@ flowchart LR
   RP --> OB[("orders.outbox")]
   SG -->|HTTP| EXT["catalog / inventory / payments"]
   OB -->|Debezium| K[["watchstore.orders.v1"]]
-  K --> FL["Flink"] & LK["Lake"]
+  K --> FL["Spark Streaming"] & LK["Lake"]
   M --> RESP["Réponse JSON (code figé)"]
 ```
 
@@ -351,7 +351,7 @@ Prérequis : `.env` créé par `make init` (secrets et clés JWT dans `secrets/`
 
 ```bash
 make up                                  # socle : orders démarre avec les 6 autres services
-make up-stream                           # + Kafka, Debezium, Flink (outbox publiée)
+make up-stream                           # + Kafka, Debezium, Spark Structured Streaming (outbox publiée)
 make restart s=orders                    # reconstruire et relancer après modification du code
 make logs s=orders                       # suivre les logs
 docker compose ps orders                 # état et healthcheck (/healthz)

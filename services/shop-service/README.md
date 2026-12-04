@@ -1,7 +1,7 @@
 # Service shop (Python / FastAPI) : API de la boutique en ligne
 
 Créé par `make new-service` (modèle `scripts/templates/python`), puis écrit à la main. API publique **du navigateur**
-pour le site marchand [`ui/storefront/`](../../storefront/README.md) : catalogue, comptes clients facultatifs, commande,
+pour le site marchand [`ui/storefront/`](../../ui/storefront/README.md) : catalogue, comptes clients facultatifs, commande,
 paiement et suivi. Le navigateur ne parle qu'à ce service (sous `/api`, via le Nginx du storefront) ; c'est lui qui
 appelle les API internes de la plateforme avec le compte technique `svc-web`, dont la clé reste côté serveur.
 
@@ -24,7 +24,7 @@ orchestre les services existants pour un visiteur anonyme ou un client connecté
   donc un compte créé plus tard retrouve tout l'historique. La Saga d'Orders fait prix, réservation et paiement.
 - **Paiement jamais rejoué** : la clé d'idempotence vient du navigateur (une par tentative) ; un double clic ou un
   rechargement renvoie la même commande, sans second débit (Orders et Payments respectent la clé).
-- **Fraude** : avant de payer, l'état du client est lu au Dashboard (alertes du job Flink `FraudDetectionJob`) ; un client
+- **Fraude** : avant de payer, l'état du client est lu au Dashboard (alertes du job Spark `fraud_detection`) ; un client
   bloqué est refusé (403) sans appel à la Saga. S'y ajoute une limite de débit par adresse IP et par e-mail.
 - **Comptes clients facultatifs**, séparés des comptes de la console (schéma `auth`) : mot de passe scrypt, session
   opaque en cookie HttpOnly `ws_session`. Un client n'obtient jamais de JWT de la plateforme.
@@ -44,7 +44,7 @@ flowchart LR
   SHOP -->|"GET/POST /v1/customers, POST/GET /v1/orders"| ORD["orders (Saga)"]
   SHOP -->|"GET /v1/fraud/customers/{id}"| DASH["dashboard"]
   ORD --> PAY["payments<br/>(simulation ou Stripe test)"]
-  PAY -.->|"outbox -> Debezium -> watchstore.payments.v1"| FL["Flink FraudDetectionJob"]
+  PAY -.->|"outbox -> Debezium -> watchstore.payments.v1"| FL["Spark fraud_detection"]
   FL -.->|"analytics.alerts"| DASH
 ```
 
@@ -87,7 +87,7 @@ services/shop-service/
 
 | Fichier / dossier | Rôle |
 |---|---|
-| `compose.yaml` | **Démarrage** : image `docker/images/python` (`SERVICE_DIR=services/shop-service`), `DATABASE_URL` (`svc_shop`, `SHOP_DB_PWD`), `SVC_API_KEY` (= `SVC_WEB_API_KEY`), `STRIPE_PUBLISHABLE_KEY`, clé publique JWT montée, labels Prometheus ; dépend de `fluent-bit`, `orders` (démarré) et `postgres` (healthy). Aucun label Traefik, aucun port publié. |
+| `compose.yaml` | **Démarrage** : image `services/shop-service/Dockerfile` (`SERVICE_DIR=services/shop-service`), `DATABASE_URL` (`svc_shop`, `SHOP_DB_PWD`), `SVC_API_KEY` (= `SVC_WEB_API_KEY`), `STRIPE_PUBLISHABLE_KEY`, clé publique JWT montée, labels Prometheus ; dépend de `fluent-bit`, `orders` (démarré) et `postgres` (healthy). Aucun label Traefik, aucun port publié. |
 | `pyproject.toml` | **Config** de développement et pytest (non utilisé par l'image). |
 | `requirements.txt` | Dépendances du modèle Python + `email-validator` (type `EmailStr`). |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py`. |
@@ -179,7 +179,7 @@ sequenceDiagram
 ```
 
 Le bloc final montre la boucle de fraude : trois refus, trois cartes différentes ou six tentatives en 10 minutes pour
-un même client produisent une alerte critique (`streaming/alert_rules.yaml`, section `fraud`), lue par le Dashboard au
+un même client produisent une alerte critique (`data/spark-streaming/alert_rules.yaml`, section `fraud`), lue par le Dashboard au
 paiement suivant. Il faut le profil `stream` pour que cette boucle fonctionne ; sans lui, aucun client n'est bloqué.
 
 ## 6. Démarrage et exécution
@@ -207,7 +207,7 @@ make logs s=shop
 | `JWT_PUBLIC_KEY_PATH`, `OTLP_ENDPOINT`, `LOG_LEVEL`, `TZ` | Communs | `/run/secrets/jwt_public.pem`, `otel-collector:4317`, `INFO`, `Europe/Paris` |
 
 Le paiement Stripe réel (mode test) exige **aussi** `STRIPE_SECRET_KEY` dans le service payments (voir
-[payments](../payments/README.md)).
+[payments](../payment-service/README.md)).
 
 ## 7. Exemples pratiques
 
@@ -242,7 +242,7 @@ LEFT JOIN shop.sessions s ON s.account_id = a.account_id AND s.expires_at > now(
 | Ajouter un champ produit à la boutique | `app/clients/catalog_client.py` (`PRODUCT_FIELDS`), puis `ui/storefront/src/api.ts` et `format.ts` |
 | Changer un message d'erreur de paiement | `app/services/checkout_service.py` (`checkout`) |
 | Changer les plafonds anti-rafale | `app/core/config.py` (`Settings`) ou variables d'environnement dans `compose.yaml` |
-| Changer la règle de blocage | `streaming/alert_rules.yaml`, `FraudDetectionJob` et `data/dashboard-api/app/main.py` (`fraud_status`) |
+| Changer la règle de blocage | `data/spark-streaming/alert_rules.yaml`, `data/spark-streaming/jobs/fraud_detection.py` et `data/dashboard-api/app/main.py` (`fraud_status`) |
 | Changer le relais `/api` | `ui/storefront/default.conf.template` |
 
 ## 8. Guide de navigation et de maintenance
@@ -267,4 +267,4 @@ LEFT JOIN shop.sessions s ON s.account_id = a.account_id AND s.expires_at > now(
   version d'Orders qui renverrait toujours `next_cursor: null`, seules les 100 dernières commandes seraient vues.
 
 ---
-Liens : [README parent (services)](../README.md) · [app/](app/README.md) · [tests/](tests/README.md) · [ui/storefront/](../../storefront/README.md)
+Liens : [README parent (services)](../README.md) · [app/](app/README.md) · [tests/](tests/README.md) · [ui/storefront/](../../ui/storefront/README.md)

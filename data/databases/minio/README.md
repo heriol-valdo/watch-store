@@ -15,13 +15,13 @@ flowchart LR
   S3 --- B1["watchstore-lake"] & B2["watchstore-checkpoints"] & B3["watchstore-media"] & B4["watchstore-backups (versionné)"]
   LK["lake (PySpark)"] -->|S3A| B1
   LK -->|checkpoints streaming| B2
-  FL["Flink"] -->|"checkpoints, savepoints"| B2
+  FL["Spark Structured Streaming"] -->|"checkpoints"| B2
   CA["services/catalog-service"] -->|"URL d'images"| B3
   BK["make backup-check"] --> B4
 ```
 
 Montage : `./data/databases/minio/init.sh` → `/init.sh:ro` (entrypoint `/bin/sh /init.sh`). `minio-init` attend que `minio`
-soit sain ; `lake-ingest`, `flink-submit` et `backup` attendent que `minio-init` ait réussi.
+soit sain ; `lake-ingest`, `spark-streaming` et `backup` attendent que `minio-init` ait réussi.
 
 ## 3. Structure détaillée
 
@@ -39,7 +39,7 @@ data/databases/minio/
 | Bucket | Utilisé par | Contenu |
 |---|---|---|
 | `watchstore-lake` | `data/lakehouse/jobs/*` (`s3a://watchstore-lake`) | tables Delta raw, staging, curated, consumption, quarantaine |
-| `watchstore-checkpoints` | Flink (`s3://watchstore-checkpoints/flink`, `flink-savepoints`), lake (`/lake`) | état de reprise |
+| `watchstore-checkpoints` | Spark Structured Streaming (`s3a://watchstore-checkpoints/spark-streaming`), lake (`/lake`) | état de reprise |
 | `watchstore-media` | `services/catalog-service` (`MediaUrls.php`) | images des produits (`products/<id>/...`) |
 | `watchstore-backups` | `tools/backup/backup_restore.sh` | dumps PostgreSQL et MongoDB horodatés, versionnés |
 
@@ -56,7 +56,7 @@ Entrées : `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_BUCKETS`. Sortie : b
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `MINIO_IMAGE` / `MINIO_MC_IMAGE` | images serveur et client | `pgsty/silo:latest` / `pgsty/mc:latest` |
-| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | compte administrateur (aussi utilisé par le lake et Flink) | `watchstore` / `CHANGE_ME` |
+| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | compte administrateur (aussi utilisé par le lake et Spark Structured Streaming) | `watchstore` / `CHANGE_ME` |
 | `MINIO_BUCKETS` | buckets à créer | `"watchstore-lake watchstore-checkpoints watchstore-media watchstore-backups"` |
 | `MINIO_API_PORT` / `MINIO_CONSOLE_PORT` | ports hôte | `9000` / `9001` |
 

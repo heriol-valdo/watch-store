@@ -7,7 +7,7 @@ Route publique via la gateway : `__ROUTE__` (voir `compose.yaml`).
 
 > Ce fichier est à la fois la documentation du **modèle** `scripts/templates/php` et le README de départ de
 > chaque service PHP généré : `scripts/new-service.sh` copie tout le dossier du modèle dans
-> `services/__NAME__/` puis remplace, dans les fichiers `.php` et `.md`, le nom et la route du service.
+> `services/__DIR__/` puis remplace, dans les fichiers `.php` et `.md`, le nom et la route du service.
 
 ## 1. Présentation et rôle
 
@@ -25,10 +25,10 @@ avec l'option `db`, un schéma PostgreSQL et un rôle `svc_<nom>`.
 ```mermaid
 flowchart LR
   MK["make new-service<br/>NAME=… LANG=php ROUTE=…"] --> SCRIPT["scripts/new-service.sh"]
-  SCRIPT -->|"cp -Rn + substitution"| SVC["services/__NAME__/<br/>README.md, public/index.php"]
-  SCRIPT -->|"compose.template.yaml"| COMPOSE["services/__NAME__/compose.yaml"]
-  SCRIPT -->|"ligne include"| ROOT["compose.yaml racine"]
-  COMPOSE -->|"build"| IMG["services/catalog-service<br/>FrankenPHP :8000"]
+  SCRIPT -->|"cp -Rn + substitution"| SVC["services/__DIR__/<br/>README.md, Dockerfile, public/index.php"]
+  SCRIPT -->|"compose.template.yaml"| COMPOSE["services/__DIR__/compose.yaml"]
+  SCRIPT -->|"ligne include"| ROOT["docker-compose.yml"]
+  COMPOSE -->|"build"| IMG["services/__DIR__/Dockerfile<br/>FrankenPHP :8000"]
   T["Traefik __ROUTE__<br/>ForwardAuth → auth"] -->|"HTTP"| SVC
   P["Prometheus"] -->|"GET /metrics"| SVC
   SVC -->|"stdout JSON (pilote fluentd)"| FB["Fluent Bit → Loki"]
@@ -40,8 +40,9 @@ sur la sortie standard ; aucune base ni aucun appel tant que le vrai code n'est 
 ## 3. Structure détaillée
 
 ```
-(modèle scripts/templates/php, ou services/__NAME__ une fois généré)
+(modèle scripts/templates/php, ou services/__DIR__ une fois généré)
 ├── README.md          ce fichier
+├── Dockerfile         image FrankenPHP (même recette que services/catalog-service)
 └── public/
     ├── README.md
     └── index.php      point d'entrée provisoire
@@ -53,6 +54,7 @@ Fichiers ajoutés par le script dans le service généré (absents du modèle) :
 | Fichier / dossier | Rôle |
 |---|---|
 | `README.md` | Documentation du modèle et README initial du service (nom et route substitués). |
+| `Dockerfile` | Image du service : FrankenPHP, extensions, Composer, `libs/php`, `contracts/` ; `composer install` seulement si `composer.json` existe. |
 | `public/index.php` | **Point d'entrée** provisoire, servi par FrankenPHP : `/healthz`, `/metrics`, 404 sinon. [public/README.md](public/README.md) |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -60,9 +62,9 @@ Fichiers ajoutés par le script dans le service généré (absents du modèle) :
 - `scripts/new-service.sh <nom> php <route> [db|nodb]` valide le nom (`^[a-z][a-z0-9-]{1,30}$`) et la route
   (`^/v[0-9]+/[a-z0-9/-]+$`), copie le modèle **sans écraser** les fichiers existants (`cp -Rn`), écrit le
   `compose.yaml` (labels Traefik et Prometheus, pilote de logs, clé publique JWT montée, `DATABASE_URL`
-  si `db`), ajoute l'inclusion dans le `compose.yaml` racine et, avec `db`, déclare le schéma dans
+  si `db`), ajoute l'inclusion dans `docker-compose.yml` et, avec `db`, déclare le schéma dans
   `PG_SERVICE_SCHEMAS` et le mot de passe dans `.env.example` / `.env`.
-- L'image `services/catalog-service` copie le dossier du service dans `/app` ; s'il existe un `composer.json`,
+- Le `Dockerfile` copié (même recette que `services/catalog-service/Dockerfile`) copie le dossier du service dans `/app` ; s'il existe un `composer.json`,
   elle lance `composer install` (avec la bibliothèque `libs/php/watchstore-common` copiée sous `/libs/php`).
 - `public/index.php` journalise chaque requête (`category=access`) puis répond selon le chemin.
 

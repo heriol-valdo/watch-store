@@ -5,12 +5,12 @@
 Site marchand public de WatchStore : accueil, catalogue par catégorie, recherche et tri, fiche produit avec stock en
 direct, panier, paiement par carte (simulé ou Stripe en mode test), compte client facultatif et suivi de commande
 sans compte. Application monopage TypeScript / SolidJS, compilée par Vite et servie par Nginx
-(image [`ui/storefront`](../docker/images/storefront/README.md)) sur **son propre port** (`STOREFRONT_PORT`,
+(image construite par `ui/storefront/Dockerfile`, voir la section 9) sur **son propre port** (`STOREFRONT_PORT`,
 8090 par défaut).
 
-Elle est **totalement séparée** de la console d'exploitation [`ui/console/`](../frontend/README.md) (port de la gateway,
+Elle est **totalement séparée** de la console d'exploitation [`ui/console/`](../console/README.md) (port de la gateway,
 8080) : pas de Traefik, pas de JWT, pas de rôle. Le navigateur n'appelle qu'une API, `/api/...`, que le Nginx du
-conteneur relaie vers le service [`shop`](../services/shop/README.md) ; c'est shop qui parle aux services internes.
+conteneur relaie vers le service [`shop`](../../services/shop-service/README.md) ; c'est shop qui parle aux services internes.
 
 ## 2. Positionnement dans l'architecture
 
@@ -147,7 +147,7 @@ Scénarios de démonstration :
 |---|---|
 | Achat accepté | ajouter une montre, payer avec `4242 4242 4242 4242`, date future, cryptogramme quelconque |
 | Paiement refusé | carte `4000 0000 0200 0000` (finit par 0000) : message « Votre paiement a été refusé » |
-| Blocage anti-fraude (profil `stream`) | trois refus en moins de 10 minutes avec le même e-mail ; une fois l'alerte `fraud_repeated_refusals` écrite par Flink (fenêtre glissante d'une minute, retard toléré de 2 min : compter quelques minutes), une carte valide reçoit 403 « Paiement temporairement bloqué » pendant 30 min |
+| Blocage anti-fraude (profil `stream`) | trois refus en moins de 10 minutes avec le même e-mail ; une fois l'alerte `fraud_repeated_refusals` écrite par Spark Structured Streaming (fenêtre glissante d'une minute, retard toléré de 2 min : compter quelques minutes), une carte valide reçoit 403 « Paiement temporairement bloqué » pendant 30 min |
 | Suivi sans compte | `/suivi`, e-mail + référence affichée à la confirmation |
 
 | Pour… | Ouvrir |
@@ -173,5 +173,41 @@ Scénarios de démonstration :
 - Pièges : l'origine des photos autorisée par la CSP est `MINIO_PUBLIC_ORIGIN` (voir le README de l'image) ;
   aucune clé Stripe live.
 
+## 9. Image Docker
+
+`ui/storefront/Dockerfile` construit l'image `watchstore/storefront:dev` (Node pour construire, Nginx pour servir).
+Ce Nginx est aussi le relais de l'API : `/api/` part vers le service `shop` (`http://shop:8000`). Le port 80 est publié
+sur `${BIND_ADDRESS}:${STOREFRONT_PORT}` (8090) **sans Traefik**.
+
+```mermaid
+flowchart LR
+  SF["ui/storefront/ (SolidJS)"] --> BUILD["étape node<br/>npm ci + npm run build"]
+  BUILD -->|"dist/"| NG["étape nginx<br/>conf.d/default.conf"]
+  NAV["Navigateur"] -->|"http://localhost:8090"| NG
+  NG -->|"/api/ vers http://shop:8000"| SHOP["shop"]
+```
+
+| Fichier | Rôle |
+|---|---|
+| `Dockerfile` | Étape `node:${NODE_VERSION}-alpine` : `npm ci` (ou `npm install`), `npm run build` (`tsc --noEmit && vite build`). Étape `nginx:${NGINX_VERSION}` : `ENV MINIO_PUBLIC_ORIGIN=http://localhost:9000`, gabarit dans `/etc/nginx/templates/`, `dist/` dans `/usr/share/nginx/html`, `HEALTHCHECK` wget sur `http://127.0.0.1/` |
+| `default.conf.template` | Port 80 : `/api/` vers `shop:8000` (`Host`, `X-Real-IP`, `X-Forwarded-For`, lecture 30 s) ; application monopage ; cache 7 jours des fichiers statiques ; CSP et en-têtes de sécurité ; `server_tokens off` ; corps limité à 64 ko |
+
+- Contrairement à la console : aucune génération depuis `contracts/` et aucune page d'attente.
+- CSP : scripts et cadres Stripe, connexions `api.stripe.com`, images `${MINIO_PUBLIC_ORIGIN}` (photos MinIO,
+  `http://localhost:${MINIO_API_PORT}` posé par `ui/storefront/compose.yaml`), Google Fonts. S'y ajoutent
+  `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options DENY`, déclarés au niveau `server`.
+- Piège : un `location` qui déclare son propre `add_header` n'hérite plus de ceux du `server`.
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `NODE_VERSION` / `NGINX_VERSION` (build) | versions, partagées avec la console | `22` / `1.27-alpine` |
+| `STOREFRONT_PORT` | port publié | `8090` |
+| `MINIO_PUBLIC_ORIGIN` | origine des photos autorisée par la CSP | `http://localhost:9000` |
+
+```bash
+docker compose build storefront && docker compose up -d storefront   # ou make restart s=storefront
+curl -sI http://localhost:8090/ | grep -iE 'content-security|x-frame'
+```
+
 ---
-Liens : [README racine](../README.md) · [public/](public/README.md) · [src/](src/README.md) · [services/shop-service](../services/shop/README.md) · [ui/storefront](../docker/images/storefront/README.md) · [ui/console/ (console)](../frontend/README.md)
+Liens : [README parent (ui/)](../README.md) · [public/](public/README.md) · [src/](src/README.md) · [services/shop-service](../../services/shop-service/README.md) · [ui/console/ (console)](../console/README.md)

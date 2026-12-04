@@ -1,5 +1,7 @@
 # Planning : 2 personnes, 4 semaines
 
+> Note : ce planning date d'avant ADR-021 et ADR-022. Les mentions de Flink désignent le temps réel, aujourd'hui en Spark Structured Streaming (`data/spark-streaming/`) ; `docker/`, `streaming/`, `infra/` correspondent à `data/`, `gateway/`, `observability/`.
+
 Du lundi 02/11/2026 au vendredi 27/11/2026. Suivi quotidien dans [`WatchStore_Planning_2_personnes.xlsx`](WatchStore_Planning_2_personnes.xlsx) (statut, avancement, charge).
 
 ## Point de départ
@@ -38,7 +40,7 @@ Priorités : **Must** = preuve exigée par le sujet ; **Should** = utile, à fai
 | T04 | P1 | Services Python au vert derrière la gateway : auth (comptes de démo), orders, inventory, payments, dashboard, logs | Chaque conteneur « healthy » dans `make ps` ; connexion admin réussie par la gateway (http://localhost:8080) | T03 | Must | 1.5 |
 | T05 | P1 | Catalogue PHP : installation Composer dans l'image, GraphQL qui répond, catalogue d'exemple chargé | Requête `products` renvoie les 4 montres d'exemple | T03 | Must | 1.5 |
 | T06 | P1 | Parcours commande de bout en bout par la gateway : payée, refusée avec stock rendu, 401, 403, idempotence | `make test-e2e` vert | T04, T05 | Must | 1 |
-| T07 | P2 | `make up-stream` : Kafka, Debezium (connecteurs enregistrés), Flink construit et jobs soumis | Une commande créée apparaît dans watchstore.orders.v1 ; 5 jobs « RUNNING » sur http://localhost:8084 | T03 | Must | 2 |
+| T07 | P2 | `make up-stream` : Kafka, Debezium (connecteurs enregistrés), Spark Structured Streaming démarré (historique : Flink à l'époque du planning) | Une commande créée apparaît dans watchstore.orders.v1 ; 5 jobs « RUNNING » sur http://localhost:8084 | T03 | Must | 2 |
 
 Charge estimée : P1 5.0 jours, P2 5.0 jours (capacité : 5 jours chacun).
 
@@ -51,7 +53,7 @@ Charge estimée : P1 5.0 jours, P2 5.0 jours (capacité : 5 jours chacun).
 | T10 | P1 | Front complet avec les vraies données : 5 onglets, formulaire produit, alertes en direct | Démonstration de la slide 8 du sujet (créer, modifier, relire une montre) | T05, T06 | Must | 1.5 |
 | T12 | P2 | Alerte de rupture en direct et KPI du jour : corriger les jobs, tester avec `make demo-rupture` | Alerte visible dans la Vue d'ensemble sans recharger la page | T07, T10 | Must | 2 |
 | T13 | P2 | Coder le taux de rupture (aujourd'hui affiché à 0 %) | Taux cohérent avec le nombre de références épuisées | T12 | Must | 1 |
-| T14 | P2 | Démonstration de panne : `make chaos-flink` puis `make check-counts` | Reprise depuis le checkpoint ; écart de comptage relevé et noté | T12 | Must | 1 |
+| T14 | P2 | Démonstration de panne : `make chaos-spark` puis `make check-counts` | Reprise depuis le checkpoint ; écart de comptage relevé et noté | T12 | Must | 1 |
 | T15 | P2 | `make up-obs` : toutes les cibles collectées, les 2 tableaux Grafana remplis, `make chaos-stock` | Service Stock arrêté : « dégradé » dans Grafana, alerte déclenchée (preuve du sujet) | T04 | Must | 1 |
 | T11 | P1 | Pagination par curseur de la liste des commandes ; lecture groupée du stock dans le Catalogue | Liste de plus de 50 commandes paginée ; un seul appel au Stock par requête GraphQL | T06 | Should | 1 |
 

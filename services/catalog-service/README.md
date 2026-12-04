@@ -395,6 +395,39 @@ Erreurs fréquentes et pièges :
   reconstruire l'image (le fichier est copié dans `/contracts`).
 - `/healthz` et `/metrics` ne sont ni tracés ni comptés ; une route inconnue est comptée avec `handler="none"`.
 
+## 9. Image Docker
+
+`services/catalog-service/Dockerfile` construit l'image `watchstore/catalog:dev` (contexte = racine du dépôt,
+argument `SERVICE_DIR=services/catalog-service`). Elle repose sur FrankenPHP : serveur web Caddy et PHP dans un seul
+processus, à l'écoute du port 8000 comme tous les services. Un service créé par `make new-service LANG=php` reçoit
+une copie de cette recette (`scripts/templates/php/Dockerfile`).
+
+```mermaid
+flowchart LR
+  LIB["libs/php/watchstore-common"] --> IMG["services/catalog-service/Dockerfile"]
+  SV["composer.json, src/, config/, public/"] --> IMG
+  CON["contracts/ (SDL GraphQL, gabarits)"] --> IMG
+  IMG --> C["conteneur catalog :8000"]
+```
+
+| Élément | Détail |
+|---|---|
+| Base | `dunglas/frankenphp:${PHP_FRANKENPHP_VERSION}` (défaut `1-php8.3`) |
+| Extensions | `mongodb redis pdo_pgsql opcache zip intl` (`install-php-extensions`) |
+| Dépendances | Composer 2 ; `libs/php` copié dans `/libs/php` ; le chemin `../../libs/php` du `composer.json` est réécrit en `/libs/php` (`sed`) avant `composer install --no-dev --prefer-dist --optimize-autoloader` |
+| Contrats | `contracts/` copié dans `/contracts` : le SDL GraphQL est lu tel quel |
+| Exécution | `ENV SERVER_NAME=:8000 APP_ENV=prod` ; dossier `var/` inscriptible ; `HEALTHCHECK` par `php -r` sur `http://localhost:8000/healthz` (10 s, 5 essais) |
+
+```bash
+make build s=catalog && make restart s=catalog
+docker compose exec catalog php -m | grep -E 'mongodb|redis'      # extensions présentes
+```
+
+Docker Desktop sous Linux : si `install-php-extensions` ne résout pas `pecl.php.net`, créer le builder
+`watchstore-dns` (le `Makefile` le détecte et exporte `BUILDX_BUILDER`) ; voir `docs/FLUX.md`, section 15.
+Nouvelle extension PHP : ligne `install-php-extensions` du Dockerfile ; nouvelle dépendance : `composer.json`.
+
+---
 Liens : [README racine](../../README.md) · [services](../README.md) · [config](config/README.md) ·
 [config/packages](config/packages/README.md) · [public](public/README.md) · [src](src/README.md) ·
 [src/Catalog](src/Catalog/README.md) · [src/Controller](src/Controller/README.md) ·

@@ -51,8 +51,8 @@ tableaux référencent les sources par uid, ce qui rend les JSON portables. Les 
 
 ## 5. Flux de données et interactions
 
-Entrées : Prometheus (métriques des services, Traefik, Flink, Fluent Bit, kafka-exporter), Loki (logs normalisés),
-PostgreSQL `analytics` (KPI, alertes, remplissage écrits par Flink), Jaeger (traces). Sortie : affichage seulement.
+Entrées : Prometheus (métriques des services, Traefik, Spark Structured Streaming, Fluent Bit, kafka-exporter), Loki (logs normalisés),
+PostgreSQL `analytics` (KPI, alertes, remplissage écrits par Spark Structured Streaming), Jaeger (traces). Sortie : affichage seulement.
 
 ## 6. Démarrage et exécution
 

@@ -4,15 +4,15 @@
 
 Ce dossier simule le **site marchand** : des visiteurs regardent des montres, en mettent au panier, commandent ou
 abandonnent. Tout passe par les vraies interfaces, de sorte que ce qui s'affiche ensuite (KPI, alertes, lake) provient
-du parcours réel API → outbox → Debezium → Kafka → Flink → `analytics` → Dashboard.
+du parcours réel API → outbox → Debezium → Kafka → Spark Structured Streaming → `analytics` → Dashboard.
 
-Il contient aussi `compare_counts.py`, qui prouve l'**exactly-once** après une panne de Flink (ADR-009).
+Il contient aussi `compare_counts.py`, qui prouve l'**exactly-once** après une panne du driver Spark Structured Streaming (ADR-009, ADR-021).
 
 | Fichier | Fonction |
 |---|---|
 | `generate.py` | Sessions de navigation (Kafka `watchstore.clickstream.v1`) et commandes (`POST /v1/orders` via Traefik) |
 | `customers.py` | 160 clients fictifs déterministes |
-| `compare_counts.py` | Compare les `payment_captured` de Kafka et la somme `orders_count` calculée par Flink |
+| `compare_counts.py` | Compare les `payment_captured` de Kafka et la somme `orders_count` calculée par Spark Structured Streaming |
 | `Dockerfile` | Image `watchstore/traffic-generator:dev` |
 
 ## 2. Positionnement dans l'architecture
@@ -27,7 +27,7 @@ flowchart LR
   T --> ORD["orders (Saga)"]
   TG -->|"product_view, add_to_cart, checkout_started"| K[["Kafka<br/>watchstore.clickstream.v1"]]
   TG -->|"SQL lecture (backup_ro)"| PG[("PostgreSQL<br/>orders.customers, analytics.kpi_windows")]
-  K --> FL["Flink AbandonedCartJob"]
+  K --> FL["Spark Streaming abandoned_cart"]
   ORD -->|"outbox, Debezium"| K2[["watchstore.payments.v1 ..."]]
   K2 --> CC["compare_counts.py"]
 ```
@@ -55,7 +55,7 @@ tools/traffic-generator/
 | `Dockerfile` | `python:${PYTHON_VERSION}-slim` (argument de build passé par `tools/compose.yaml`, `3.12` par défaut) + `httpx`, `confluent-kafka`, `asyncpg` ; copie les `*.py` ; `CMD ["python", "generate.py"]`. Contexte de build = ce dossier (`tools/compose.yaml`). |
 | `generate.py` | Boucle infinie de sessions ; options `--rate`, `--burst`, `--declined`. |
 | `customers.py` | `customers(n=160)` : liste de dicts `{email, first_name, last_name, phone, country_code}`, graine fixe `2026`. |
-| `compare_counts.py` | `kafka_count()` et `flink_count()`, affiche l'écart. |
+| `compare_counts.py` | `kafka_count()` et `spark_count()`, affiche l'écart. |
 
 Un `__pycache__/` peut apparaître localement : il est ignoré par git (`.gitignore`).
 
@@ -147,7 +147,7 @@ $ make demo
 
 $ make check-counts
 Kafka (payment_captured) : 1287
-Flink (orders_count)      : 1287
+Spark (orders_count)      : 1287
 Écart                     : 0
 ```
 
@@ -168,7 +168,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 ## 8. Guide de navigation et de maintenance
 
 - **Nouveau scénario** : option `argparse` dans `generate.py` puis cible dans le `Makefile` (activer `--profile stream --profile demo`).
-- **Nouveau type de clic** : `click(session, "<event_type>", ...)` ; vérifier qu'un job Flink ou le lake le lit.
+- **Nouveau type de clic** : `click(session, "<event_type>", ...)` ; vérifier qu'un job de `data/spark-streaming` ou le lake le lit.
 - Logs : sortie directe de `make demo` ; en arrière-plan `docker compose logs -f traffic-generator`.
 - **`401` en boucle** : `SVC_WEB_API_KEY` du `.env` différente de celle enregistrée par `seed-auth` (relancer `make seed`).
 - **`405` au démarrage** : la route `/v1/auth` n'est pas encore connue de Traefik ; le conteneur redémarre seul (`restart: on-failure`).

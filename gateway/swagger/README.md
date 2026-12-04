@@ -86,5 +86,42 @@ curl -s http://localhost:8083/all/watchstore.v1.json | python3 -c 'import sys,js
   lue au démarrage du conteneur (redémarrer `swagger-ui` après ajout d'un fichier).
 - Logs : `docker compose logs swagger-ui` ; erreurs de fusion dans la sortie de `docker compose build swagger-ui`.
 
+## 9. Image Docker
+
+Le conteneur `swagger-ui` (`gateway/compose.yaml`, socle, `http://localhost:8083`) est construit par
+`gateway/swagger/Dockerfile` (contexte de build = racine du dépôt). Tag produit : `watchstore/swagger-ui:dev`.
+
+```mermaid
+flowchart LR
+  CON["contracts/"] -->|"COPY au build"| MERGE["étape merge<br/>merge_contracts.py"]
+  MERGE -->|"watchstore.v1.json"| UI["swaggerapi/swagger-ui"]
+  CON -->|"volume :ro au démarrage<br/>contracts/openapi"| UI
+  EP["contracts-entrypoint.sh"] -->|"URLS"| UI
+  NAV["Navigateur :8083"] --> UI
+```
+
+| Étape | Contenu |
+|---|---|
+| `merge` | `python:${PYTHON_VERSION}-slim`, `pyyaml==6.0.2` : `python /merge_contracts.py /contracts /out/watchstore.v1.json` |
+| finale | `swaggerapi/swagger-ui:${SWAGGER_UI_VERSION}` : le JSON fusionné est copié dans `/usr/share/nginx/html/all/` |
+
+- La fusion est faite **au build** : un contrat modifié n'apparaît dans « Toutes les API » qu'après
+  `docker compose build swagger-ui`.
+- Les contrats individuels sont **montés** au démarrage (`./contracts/openapi` en lecture seule) : un simple
+  redémarrage suffit.
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `SWAGGER_UI_VERSION` | image Swagger UI | `v5.17.14` |
+| `PYTHON_VERSION` | étape de fusion | `3.12` |
+| `SWAGGER_PORT` | port publié | `8083` |
+
+```bash
+docker compose up -d --build swagger-ui
+curl -s http://localhost:8083/all/watchstore.v1.json | python3 -c 'import sys,json; print(len(json.load(sys.stdin)["paths"]))'
+```
+
+Échec de build = contrat YAML invalide (vérifier avec `make test`).
+
 ---
 Parent : [infra](../README.md)

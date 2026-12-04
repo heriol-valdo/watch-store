@@ -5,7 +5,7 @@
 Racine des bibliothèques PHP partagées du monorepo. Elle ne contient qu'un paquet,
 [`watchstore-common`](watchstore-common/README.md) (`watchstore/common`) : vérification JWT et rôles,
 logs JSON au format commun, client HTTP résilient. Règle du monorepo (ADR-010) : une bibliothèque commune
-par langage (`libs/python`, `libs/php`, `streaming/common`), jamais de code partagé entre langages, et
+par langage (`libs/python`, `libs/php`), jamais de code partagé entre langages, et
 rien de métier.
 
 ## 2. Positionnement dans l'architecture

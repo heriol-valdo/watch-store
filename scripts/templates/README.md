@@ -4,7 +4,8 @@
 
 Ce dossier contient le **code de départ** et le **fichier Compose type** d'un nouveau microservice. Il n'est
 jamais lancé tel quel : `scripts/new-service.sh` (appelé par `make new-service`) le recopie dans
-`services/<nom>/` en remplaçant des jetons (`__NAME__`, `__ROUTE__`, `__DB__`…).
+`services/<nom>-service/` en remplaçant des jetons (`__NAME__`, `__DIR__`, `__ROUTE__`, `__DB__`…). Le service
+Docker (et nom d'hôte) garde le nom court `<nom>`.
 
 Le service généré obtient d'office, sans modifier aucun autre fichier :
 
@@ -25,10 +26,10 @@ flowchart LR
   T1["scripts/templates/python/"] -->|"cp -Rn"| SH
   T2["scripts/templates/php/"] -->|"cp -Rn"| SH
   T3["compose.template.yaml"] -->|"sed (jetons)"| SH
-  SH --> SVC["services/&lt;nom&gt;/<br/>code + compose.yaml"]
+  SH --> SVC["services/&lt;nom&gt;-service/<br/>code en couches, Dockerfile, compose.yaml"]
   SH -->|"ligne d'inclusion"| ROOT["docker-compose.yml (racine)"]
   SH -->|"PG_SERVICE_SCHEMAS + &lt;NOM&gt;_DB_PWD"| ENV[".env.example / .env"]
-  SVC -->|"build"| IMG["docker/images/&lt;langage&gt;/Dockerfile"]
+  SVC -->|"build"| IMG["services/&lt;nom&gt;-service/Dockerfile"]
   SVC -->|"labels"| TR["Traefik"] & PR["Prometheus"]
   SVC -->|"logs"| FB["Fluent Bit → Loki"]
 ```
@@ -36,7 +37,7 @@ flowchart LR
 | Sens | Composant | Relation |
 |---|---|---|
 | Entrant | `scripts/new-service.sh` | Seul lecteur du dossier. |
-| Sortant (à l'exécution du service généré) | `docker/images/python` ou `services/catalog-service` | Image construite pour le service. |
+| Sortant (à l'exécution du service généré) | `Dockerfile` copié depuis `python/` ou `php/` | Image construite pour le service (même recette que `services/orders-service` ou `services/catalog-service`). |
 | Sortant | Traefik, Prometheus, Fluent Bit, PostgreSQL, Auth (clé publique) | Branchés par labels et variables du `compose.yaml` généré. |
 
 ## 3. Structure détaillée
@@ -46,14 +47,19 @@ scripts/templates/
 ├── README.md               ce fichier
 ├── compose.template.yaml   compose type d'un service (jetons + lignes « # @db »)
 ├── python/                 code de départ Python / FastAPI       → python/README.md
-│   ├── README.md           devient services/<nom>/README.md
+│   ├── README.md           devient services/<nom>-service/README.md
+│   ├── Dockerfile          image du service (Python slim, libs/python, uvicorn)
 │   ├── requirements.txt
 │   └── app/
 │       ├── README.md
 │       ├── __init__.py
-│       └── main.py         /healthz, /metrics, log JSON
+│       ├── main.py         assemble les couches : /metrics, log JSON
+│       ├── core/           logging.py : logs JSON au format commun
+│       ├── routers/        health.py : GET /healthz
+│       ├── schemas/  services/  repositories/   couches vides, à remplir
 └── php/                    code de départ PHP / FrankenPHP       → php/README.md
-    ├── README.md           devient services/<nom>/README.md
+    ├── README.md           devient services/<nom>-service/README.md
+    ├── Dockerfile          image du service (FrankenPHP)
     └── public/
         ├── README.md
         └── index.php       /healthz, /metrics, 404 sinon
@@ -61,7 +67,7 @@ scripts/templates/
 
 | Fichier | Rôle |
 |---|---|
-| `compose.template.yaml` | Compose du futur service : build depuis `docker/images/__LANG__/Dockerfile`, image `watchstore/__NAME__:dev`, logs `fluentd`, dépendances `fluent-bit` et `postgres` (`# @db`), variables (`SERVICE_NAME`, `DATABASE_URL`, `JWT_PUBLIC_KEY_PATH`, `OTLP_ENDPOINT`, `AUTH_URL`…), labels Traefik et Prometheus. |
+| `compose.template.yaml` | Compose du futur service : build depuis `services/__DIR__/Dockerfile` (`SERVICE_DIR=services/__DIR__`), image `watchstore/__NAME__:dev`, logs `fluentd`, dépendances `fluent-bit` et `postgres` (`# @db`), variables (`SERVICE_NAME`, `DATABASE_URL`, `JWT_PUBLIC_KEY_PATH`, `OTLP_ENDPOINT`, `AUTH_URL`…), labels Traefik et Prometheus. |
 | `python/` | Modèle Python : voir [python/README.md](python/README.md). |
 | `php/` | Modèle PHP : voir [php/README.md](php/README.md). |
 
@@ -69,7 +75,8 @@ Jetons remplacés par `new-service.sh` :
 
 | Jeton | Remplacé par | Où |
 |---|---|---|
-| `__NAME__` | nom du service (`search`) | compose, `.py`, `.php`, `.md` |
+| `__NAME__` | nom du service et du conteneur (`search`) | compose, `.py`, `.php`, `.md`, `Dockerfile` |
+| `__DIR__` | dossier du service (`search-service`) | compose, `.py`, `.php`, `.md`, `Dockerfile` |
 | `__ROUTE__` | route publique (`/v1/search`) | `.py`, `.php`, `.md` |
 | `__ROUTE_RULE__` | ``PathPrefix(`/v1/search`)`` | compose |
 | `__LANG__` / `__LANG_LABEL__` | `python` / « Python / FastAPI » (ou `php` / « PHP / Symfony ») | compose |
@@ -79,12 +86,13 @@ Jetons remplacés par `new-service.sh` :
 ## 4. Fonctionnement technique
 
 1. Validation des arguments : nom `^[a-z][a-z0-9-]{1,30}$`, langage `python|php`, route `^/v[0-9]+/…`,
-   refus si `services/<nom>/compose.yaml` existe déjà.
-2. `cp -Rn scripts/templates/<langage>/. services/<nom>/` : copie **sans écraser** les fichiers existants.
-3. `compose.template.yaml` → `services/<nom>/compose.yaml` avec substitution des jetons, puis traitement des
+   refus si `services/<nom>-service/compose.yaml` existe déjà.
+2. `cp -Rn scripts/templates/<langage>/. services/<nom>-service/` : copie **sans écraser** les fichiers existants
+   (dont le `Dockerfile`).
+3. `compose.template.yaml` → `services/<nom>-service/compose.yaml` avec substitution des jetons, puis traitement des
    lignes `# @db`.
-4. Substitution de `__NAME__` et `__ROUTE__` dans les `.py`, `.php` et `.md` copiés.
-5. Ajout de la ligne d'inclusion avant le repère `# new-service: insérer ici` de `compose.yaml`.
+4. Substitution de `__NAME__`, `__DIR__` et `__ROUTE__` dans les `.py`, `.php`, `.md` et le `Dockerfile` copiés.
+5. Ajout de la ligne d'inclusion avant le repère `# new-service: insérer ici` de `docker-compose.yml`.
 6. Avec base : ajout du nom à `PG_SERVICE_SCHEMAS` et d'une ligne `<NOM>_DB_PWD=` avant le repère
    `# new-service-env:` dans `.env.example` (`CHANGE_ME`) et `.env` (secret aléatoire `openssl rand -hex 16`).
 
@@ -98,14 +106,14 @@ sequenceDiagram
   participant Dev as Développeur
   participant SH as new-service.sh
   participant T as scripts/templates
-  participant S as services/<nom>
+  participant S as services/<nom>-service
   participant DC as docker compose
   Dev->>SH: make new-service NAME=search LANG=python ROUTE=/v1/search
   SH->>T: lit python/ et compose.template.yaml
   SH->>S: copie + substitution des jetons
-  SH->>SH: compose.yaml (inclusion), .env.example/.env (schéma, mot de passe)
+  SH->>SH: docker-compose.yml (inclusion), .env.example/.env (schéma, mot de passe)
   Dev->>DC: docker compose up -d --build search
-  DC->>S: build docker/images/python, démarrage :8000
+  DC->>S: build services/search-service/Dockerfile, démarrage :8000
   Note over S: Traefik route /v1/search, Prometheus scrape /metrics,<br/>Fluent Bit collecte les logs JSON
 ```
 
@@ -130,7 +138,7 @@ Variables utilisées par le compose généré (toutes dans `.env.example`) : `PY
 ```bash
 $ make new-service NAME=search LANG=python ROUTE=/v1/search
 Base déjà initialisée ? Créer le schéma sans tout effacer : make db-add-schema NAME=search
-Service search créé. Vérifier : make config ; démarrer : docker compose up -d --build search
+Service search créé dans services/search-service. Vérifier : make config ; démarrer : docker compose up -d --build search
 À faire ensuite : contrat contracts/openapi/search.v1.yaml, .github/CODEOWNERS, matrice des droits.
 
 $ docker compose up -d --build search
@@ -141,14 +149,14 @@ $ curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/v1/search   # 401 sans
 | Besoin | Fichier |
 |---|---|
 | Changer ce que reçoit **tout** nouveau service (labels, variables, dépendances) | `compose.template.yaml` |
-| Changer le code de départ Python | `python/app/main.py`, `python/requirements.txt` |
+| Changer le code de départ Python | `python/app/` (couches), `python/requirements.txt`, `python/Dockerfile` |
 | Changer le code de départ PHP | `php/public/index.php` |
 | Changer la copie / les substitutions | `scripts/new-service.sh` |
 
 ## 8. Guide de maintenance
 
 - Un nouveau jeton doit être ajouté **à la fois** dans le modèle et dans les `sed` de `new-service.sh`
-  (le script ne substitue `__NAME__`/`__ROUTE__` que dans les `.py`, `.php` et `.md`).
+  (le script ne substitue `__NAME__`, `__DIR__` et `__ROUTE__` que dans les `.py`, `.php`, `.md` et `Dockerfile`).
 - Une ligne propre aux services avec base se termine par `   # @db` (trois espaces), sinon elle n'est pas traitée.
 - Les README du modèle deviennent ceux du service : ils doivent rester justes après substitution.
 - Les services existants ne sont **pas** mis à jour quand on change le modèle : reporter la modification à la main.

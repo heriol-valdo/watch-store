@@ -2,7 +2,8 @@
 
 ## 1. Présentation et rôle
 
-Ce dossier contient `validate_contracts.py`, le garde-fou du principe **contract-first** : avant tout build ou test,
+Ce dossier, à la racine du dépôt (découpage Market : `ci/` à côté de `services/`, `data/`...), contient
+`validate_contracts.py`, le garde-fou du principe **contract-first** : avant tout build ou test,
 chaque contrat de `contracts/` doit être syntaxiquement et sémantiquement valide. Un contrat cassé arrête la CI (job
 `contracts-and-secrets`), dont dépendent les jobs `python`, `php` et `front`.
 
@@ -77,7 +78,7 @@ par pre-commit dans son environnement isolé). Aucune variable d'environnement.
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| (aucune) | Le script ne lit que des fichiers, chemins relatifs à la racine | — |
+| (aucune) | Le script ne lit que des fichiers, chemins relatifs à la racine | aucun |
 
 ```bash
 python ci/validate_contracts.py     # depuis la racine du dépôt
@@ -96,6 +97,7 @@ OK  contracts/openapi/inventory.v1.yaml
 OK  contracts/openapi/logs.v1.yaml
 OK  contracts/openapi/orders.v1.yaml
 OK  contracts/openapi/payments.v1.yaml
+OK  contracts/openapi/shop.v1.yaml
 OK  contracts/graphql/catalog.v1.graphql
 OK  contracts/catalog/attribute_templates.json (JSON)
 OK  contracts/events/event_envelope.schema.json (JSON Schema)
@@ -125,7 +127,7 @@ ERR contracts/events/event_envelope.schema.json : 5 is not valid under any of th
   soit vérifié comme JSON Schema.
 - **Nouveau contrat OpenAPI** : rien à faire ici, le motif `contracts/openapi/*.yaml` le prend automatiquement.
 - Piège : lancé depuis un autre dossier, le script ne trouve aucun fichier et répond « succès » sans rien vérifier.
-- Le nom du job CI qui l'exécute : `contracts-and-secrets` (voir [.github/workflows/README.md](../../.github/workflows/README.md)).
+- Le nom du job CI qui l'exécute : `contracts-and-secrets` (voir [.github/workflows/README.md](../.github/workflows/README.md)).
 
 ---
-Liens : [README parent](../README.md) · [contracts/](../../contracts/README.md)
+Liens : [README racine](../README.md) · [contracts/](../contracts/README.md) · [workflows](../.github/workflows/README.md)

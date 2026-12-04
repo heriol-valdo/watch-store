@@ -65,7 +65,7 @@ services/logs-service/
 
 | Fichier / dossier | Rôle |
 |---|---|
-| `compose.yaml` | **Démarrage** : image `docker/images/python`, `DATABASE_URL` (rôle `svc_logs`), `LOKI_URL`, `KAFKA_BOOTSTRAP`, routeur Traefik `PathPrefix(/v1/logs) || PathPrefix(/v1/audit)` avec `api-chain@file`, labels Prometheus. |
+| `compose.yaml` | **Démarrage** : image `services/logs-service/Dockerfile`, `DATABASE_URL` (rôle `svc_logs`), `LOKI_URL`, `KAFKA_BOOTSTRAP`, routeur Traefik `PathPrefix(/v1/logs) || PathPrefix(/v1/audit)` avec `api-chain@file`, labels Prometheus. |
 | `pyproject.toml` | **Config** de développement et pytest (non utilisé par l'image). |
 | `requirements.txt` | uvicorn, aiokafka (le reste vient de `libs/python`). |
 | `app/` | Code (voir [app/README.md](app/README.md)) ; **point d'entrée** `app/main.py`. |

@@ -15,12 +15,12 @@ flowchart LR
   DZ["Debezium"] -->|orders, inventory, payments, shipments, catalog| K
   GEN["générateur de trafic"] -->|clickstream| K
   FB["Fluent Bit"] -->|audit| K
-  FL["Flink"] -->|alerts, *.dlq| K
+  FL["spark-streaming"] -->|alerts, *.dlq| K
   K --> FL & LK["lake raw_ingest"] & LG["services/logs-service (audit)"]
 ```
 
 Montage : `./data/kafka/topics` → `/kafka:ro` dans `kafka-init` (`data/kafka/compose.yaml`). `lake-ingest` et
-`flink-submit` attendent la fin de `kafka-init` (`service_completed_successfully`).
+`spark-streaming` attendent la fin de `kafka-init` (`service_completed_successfully`).
 
 ## 3. Structure détaillée
 
@@ -39,19 +39,19 @@ data/kafka/topics/
 
 | Topic | Part. | Options | Produit par | Consommé par |
 |---|---|---|---|---|
-| `watchstore.clickstream.v1` | 6 | rétention 7 j | générateur de trafic | Flink AbandonedCart, lake |
+| `watchstore.clickstream.v1` | 6 | rétention 7 j | générateur de trafic | Spark `abandoned_cart`, lake |
 | `watchstore.orders.v1` | 3 | 30 j | Debezium (outbox orders) | lake |
-| `watchstore.payments.v1` | 3 | 30 j | Debezium (outbox payments) | Flink KPI, PaymentFailureSpike, OrderPeak, lake |
-| `watchstore.inventory.v1` | 3 | 30 j | Debezium (outbox inventory) | Flink LowStock, WarehouseFill, KPI, lake |
+| `watchstore.payments.v1` | 3 | 30 j | Debezium (outbox payments) | Spark `kpi_realtime`, `payment_failure_spike`, `order_peak`, `fraud_detection`, lake |
+| `watchstore.inventory.v1` | 3 | 30 j | Debezium (outbox inventory) | Spark `low_stock_alert`, `warehouse_fill`, `kpi_realtime`, lake |
 | `watchstore.shipments.v1` | 3 | 30 j | Debezium (outbox orders, `aggregate_type=shipments`) | lake |
 | `watchstore.catalog.v1` | 1 | `cleanup.policy=compact` | Debezium (change stream MongoDB) | lake |
-| `watchstore.alerts.v1` | 1 | 7 j | Flink | lake |
+| `watchstore.alerts.v1` | 1 | 7 j | Spark Structured Streaming | lake |
 | `watchstore.audit.v1` | 1 | 30 j | Fluent Bit | services/logs-service, lake |
-| `watchstore.{clickstream,orders,payments,inventory}.v1.dlq` | 1 | 30 j | Flink (messages illisibles) | inspection manuelle |
+| `watchstore.{clickstream,orders,payments,inventory}.v1.dlq` | 1 | 30 j | Spark Structured Streaming (messages illisibles) | inspection manuelle |
 
 Facteur de réplication 1 (un seul broker). Une partition unique pour `audit.v1` garantit l'ordre du journal chaîné.
 Les topics internes de Kafka Connect (`_connect_configs`, `_connect_offsets`, `_connect_status`) sont créés par
-Kafka Connect, pas ici. Le détail des consommateurs (groupes) est dans [docs/FLUX.md](../../docs/FLUX.md), section 8.
+Kafka Connect, pas ici. Le détail des consommateurs (groupes) est dans [docs/FLUX.md](../../../docs/FLUX.md), section 8.
 
 ## 5. Flux de données et interactions
 

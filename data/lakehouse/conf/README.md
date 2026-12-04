@@ -96,4 +96,4 @@ make lake-job j="catalog_refresh.py" && xdg-open docs/lake/out/catalog.html
 
 ---
 
-Liens : [README parent (data/lakehouse/)](../README.md) · [docs/lake/zones.md](../../docs/lake/zones.md)
+Liens : [README parent (data/lakehouse/)](../README.md) · [docs/lake/zones.md](../../../docs/lake/zones.md)

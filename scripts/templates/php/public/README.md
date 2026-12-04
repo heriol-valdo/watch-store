@@ -1,11 +1,11 @@
 # public : racine web du service __NAME__ (modèle PHP)
 
-> Dossier du modèle `scripts/templates/php`, copié tel quel dans `services/__NAME__/public/` par
+> Dossier du modèle `scripts/templates/php`, copié tel quel dans `services/__DIR__/public/` par
 > `make new-service` (le nom et la route sont substitués dans les fichiers `.php` et `.md`).
 
 ## 1. Présentation et rôle
 
-Racine web servie par FrankenPHP (image `services/catalog-service`, port 8000). Elle contient le point d'entrée
+Racine web servie par FrankenPHP (image construite par le `Dockerfile` du service, port 8000). Elle contient le point d'entrée
 provisoire `index.php`, qui permet au service généré de démarrer, de passer son healthcheck et d'être
 collecté par Prometheus avant même d'avoir du code métier.
 

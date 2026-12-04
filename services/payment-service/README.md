@@ -49,7 +49,7 @@ flowchart LR
   ADM["admin"] -->|"via Traefik :8080<br/>/v1/payments"| P
   P -->|"SQL asyncpg"| PG[("PostgreSQL<br/>schéma payments + outbox")]
   PG -->|"WAL, Debezium"| K[["Kafka<br/>watchstore.payments.v1"]]
-  K --> F["Flink : KpiRealtimeJob,<br/>PaymentFailureSpikeJob, OrderPeakJob,<br/>FraudDetectionJob"]
+  K --> F["Spark Streaming : kpi_realtime,<br/>payment_failure_spike, order_peak,<br/>fraud_detection"]
   P -.->|"HTTPS (si STRIPE_SECRET_KEY)<br/>POST /v1/payment_intents"| S["Stripe (mode test)"]
   K --> L["Lake PySpark"]
   P -.->|"logs, /metrics, OTLP"| OBS["Fluent Bit, Prometheus, OTel"]
@@ -153,7 +153,7 @@ sequenceDiagram
   participant P as Payments
   participant S as Stripe (mode test)
   participant DB as PostgreSQL payments
-  participant K as Kafka / Flink
+  participant K as Kafka / Spark
   O->>P: POST /v1/payments (Idempotency-Key pay-ORDER_ID)
   P->>DB: SELECT ... WHERE idem_key
   alt déjà vu
@@ -251,4 +251,4 @@ SELECT event_type, payload->'payload' FROM payments.outbox ORDER BY created_at D
 ---
 
 Liens : [README racine](../../README.md) · [services/](../README.md) · [app/](app/README.md) · [tests/](tests/README.md) ·
-[Saga côté Orders](../orders/README.md)
+[Saga côté Orders](../orders-service/README.md)

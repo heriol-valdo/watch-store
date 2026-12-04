@@ -56,7 +56,7 @@ Aucun topic Kafka n'est produit directement par le code : Auth n'a pas de table 
 ```
 services/auth-service/
 ├── README.md
-├── compose.yaml            conteneur auth (inclus par compose.yaml à la racine)
+├── compose.yaml            conteneur auth (inclus par docker-compose.yml à la racine)
 ├── pyproject.toml          métadonnées et configuration pytest (développement local)
 ├── requirements.txt        dépendances installées dans l'image
 ├── app/                    code du service (voir app/README.md)
@@ -75,7 +75,7 @@ services/auth-service/
 
 | Fichier / dossier | Rôle |
 |---|---|
-| `compose.yaml` | Fichier de **démarrage** : image `docker/images/python`, variables, montage des clés, labels Traefik (`auth-public` sur `/v1/auth` avec `rate-limit@file`, `auth-admin` sur `/v1/admin` avec `api-chain@file`) et Prometheus. `user: ${HOST_UID:-1000}` pour lire la clé privée en `chmod 600`. |
+| `compose.yaml` | Fichier de **démarrage** : image `services/auth-service/Dockerfile`, variables, montage des clés, labels Traefik (`auth-public` sur `/v1/auth` avec `rate-limit@file`, `auth-admin` sur `/v1/admin` avec `api-chain@file`) et Prometheus. `user: ${HOST_UID:-1000}` pour lire la clé privée en `chmod 600`. |
 | `pyproject.toml` | **Config** de développement : dépendances, `watchstore-common` en éditable, pytest `asyncio_mode = "auto"`. Non utilisé par l'image. |
 | `requirements.txt` | Dépendances propres (uvicorn, bcrypt, redis), installées par l'image après `libs/python`. |
 | `app/` | Code applicatif ; **point d'entrée** `app/main.py` (`uvicorn app.main:app`). |
@@ -230,7 +230,7 @@ JOIN auth.roles r USING (role_id) GROUP BY u.email;
   - Comptes absents : `seed-auth` attend qu'auth soit sain ; relancer `make seed`.
   - Limite de connexion qui bloque tous les utilisateurs d'un même e-mail quelle que soit leur IP : vérifier que
     `FORWARDED_ALLOW_IPS` est bien posée (`docker compose exec auth env | grep FORWARDED`). uvicorn tourne avec
-    `--proxy-headers` (image `docker/images/python`) et ne lit `X-Forwarded-For` que si l'émetteur est autorisé ;
+    `--proxy-headers` (image `services/auth-service/Dockerfile`) et ne lit `X-Forwarded-For` que si l'émetteur est autorisé ;
     `"*"` est sûr ici car auth n'a aucun port publié et Traefik (sans `forwardedHeaders.trustedIPs`) remplace l'en-tête
     envoyé par le client. `request.client.host` est alors l'IP réelle du client.
 - `GET /v1/admin/denials` ne liste que les **échecs de connexion** (401 `bad_credentials` de `/v1/auth/login`), seuls

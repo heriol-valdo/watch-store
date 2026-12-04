@@ -87,7 +87,7 @@ dans `data/databases/postgres/sql/02_inventory.sql`, lignes asyncpg manipulées 
 
 Requête JSON → router → service → transaction asyncpg (tables `stock_levels`, `reservations`, `reservation_lines`,
 `stock_movements`, via `repositories/`) → `outbox()` dans la même transaction → réponse JSON. Debezium publie
-ensuite l'outbox dans `watchstore.inventory.v1`, lu par Flink (`LowStockAlertJob`, `WarehouseFillJob`,
+ensuite l'outbox dans `watchstore.inventory.v1`, lu par Spark Structured Streaming (`low_stock_alert`, `warehouse_fill`,
 `KpiRealtimeJob`) et le lake. La tâche `reservations_expire` suit le même chemin sans requête HTTP.
 
 ## 6. Démarrage et exécution

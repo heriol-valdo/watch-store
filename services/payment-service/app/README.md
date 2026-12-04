@@ -90,7 +90,7 @@ lignes asyncpg manipulées telles quelles), `security/` (JWT et rôles vérifié
 
 JSON de la Saga → `routers/payments.charge` → `services/payment_service.charge` → `decide` (simulation) ou `charge_stripe` + `stripe_outcome` (Stripe) → transaction
 (`payments`, `outbox`) → réponse `{payment_id, order_id, status, refusal_reason, provider}`. L'outbox part dans Kafka
-via Debezium (enveloppe `source="payments-service"`, clé `order_id`) et alimente les KPI Flink et la détection de
+via Debezium (enveloppe `source="payments-service"`, clé `order_id`) et alimente les KPI de Spark Structured Streaming et la détection de
 fraude par client (`FraudDetectionJob`, qui lit `customer_id`, `card_fingerprint` et `amount_cents`).
 
 ## 6. Démarrage et exécution
@@ -117,7 +117,7 @@ stripe_outcome(200, {"id": "pi_3", "status": "requires_action"})   # ('AUTHENTIC
 | ajouter une carte de test | `services/payment_rules.decide` + `tests/test_rules.py` |
 | exposer un nouveau champ | `repositories/payment_repository.PAYMENT_COLS` + contrat |
 | traiter un nouveau statut Stripe | `services/payment_rules.stripe_outcome` + `tests/test_rules.py` |
-| ajouter un champ à l'événement (lu par Flink) | `write_event` dans `services/payment_service.charge` + `streaming/jobs` |
+| ajouter un champ à l'événement (lu par le temps réel) | `write_event` dans `services/payment_service.charge` + `data/spark-streaming/jobs` |
 
 ## 8. Guide de navigation et de maintenance
 

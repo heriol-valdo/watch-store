@@ -35,7 +35,7 @@ Rangées de « Indicateurs par rôle » :
 | Rangée | Panneaux | Source |
 |---|---|---|
 | admin (exploitation) | statut par service, lag Kafka par groupe (`kafka_consumergroup_lag`), taux 5xx (`service:error_ratio:5m`), état des circuit breakers (`circuit_breaker_state` : 0 fermé, 1 demi-ouvert, 2 ouvert) | Prometheus |
-| service_account (paiement, antifraude) | durée du dernier checkpoint Flink ; échecs de paiement par minute (`analytics.kpi_windows`, `metric = 'payment_failures'`) | Prometheus, PostgreSQL |
+| service_account (paiement, antifraude) | durée du dernier micro-lot Spark Streaming, checkpoint compris (`watchstore_streaming_batch_duration_seconds`) ; échecs de paiement par minute (`analytics.kpi_windows`, `metric = 'payment_failures'`) | Prometheus, PostgreSQL |
 | logistics (entrepôts) | remplissage par entrepôt (`analytics.warehouse_fill`, dernière fenêtre) ; alertes de rupture et de saturation (`analytics.alerts`) | PostgreSQL |
 | analyst (BI) | fraîcheur des KPI (secondes depuis `max(computed_at)`) ; latence p95 de l'API Dashboard | PostgreSQL, Prometheus |
 | catalog_manager | requêtes et latence p95 du Catalogue vues par Traefik (`traefik_service_*`) | Prometheus |
@@ -49,13 +49,13 @@ Les panneaux citent leurs sources par uid (`prometheus`, `loki`, `pg-analytics`)
 
 ## 5. Flux de données et interactions
 
-Métriques (services, Traefik, Flink, kafka-exporter) → Prometheus → panneaux ; KPI Flink → `analytics` → panneaux
+Métriques (services, Traefik, spark-streaming, kafka-exporter) → Prometheus → panneaux ; KPI Spark → `analytics` → panneaux
 SQL ; logs → Fluent Bit → Loki → panneaux de logs.
 
 ## 6. Démarrage et exécution
 
 Profil `obs` (`make up-obs`), puis http://localhost:3000 > Dashboards > WatchStore. Les panneaux `analytics`
-supposent aussi le profil `stream` (Flink) et du trafic (`make demo`).
+supposent aussi le profil `stream` (Spark Structured Streaming) et du trafic (`make demo`).
 
 ## 7. Exemples pratiques
 

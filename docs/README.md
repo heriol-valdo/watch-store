@@ -6,7 +6,7 @@
 | `diagrams/` | sources Graphviz (.dot) et images : architecture, monorepo, PostgreSQL, Saga, lake |
 | `security/rbac_matrix.md` | matrice des droits et scopes des comptes techniques |
 | `data/lakehouse/zones.md` | zones du lakehouse et règles de passage |
-| `streaming/jobs.md` | jobs Flink, fenêtres, garanties |
+| `streaming/jobs.md` | jobs Spark Structured Streaming, fenêtres, garanties |
 | `logging.md` | chaîne des logs : format, collecte, stockage, recherche, audit |
 
 Régénérer une image : `dot -Tpng -Gdpi=200 docs/diagrams/architecture.dot -o docs/diagrams/architecture.png`.
@@ -24,7 +24,7 @@ dossier ; `docs/` renvoie vers le code et le code fait foi en cas d'écart.
 
 ```mermaid
 flowchart LR
-  D["docs/"] -->|"décrit"| CODE["services/, streaming/, data/lakehouse/,<br/>infra/, ui/console/"]
+  D["docs/"] -->|"décrit"| CODE["services/, data/, gateway/,<br/>observability/, ui/"]
   D -->|"s'appuie sur"| C["contracts/"]
   R["README.md racine"] -->|"renvoie vers"| D
   LB["conteneur lake-batch"] -->|"écrit docs/lake/out/catalog.html<br/>(volume monté, non versionné)"| D
@@ -52,14 +52,14 @@ docs/
 
 | Fichier / dossier | Rôle | Quand le lire |
 |---|---|---|
-| `FLUX.md` | Chemin d'une requête, authentification, Saga, outbox/Debezium, topics Kafka, Flink, Dashboard, front, lake, logs, observabilité, dépannage | Pour comprendre le système de bout en bout ou diagnostiquer une panne (section 15) |
+| `FLUX.md` | Chemin d'une requête, authentification, Saga, outbox/Debezium, topics Kafka, Spark Structured Streaming, Dashboard, front, lake, logs, observabilité, dépannage | Pour comprendre le système de bout en bout ou diagnostiquer une panne (section 15) |
 | `logging.md` | Format, collecte, stockage, recherche et audit des logs | Avant d'ajouter des logs ou de chercher un incident |
 | [`adr/`](adr/README.md) | Décisions d'architecture (contexte, options, décision, conséquences) | Pour savoir **pourquoi** un choix a été fait |
 | [`diagrams/`](diagrams/README.md) | Schémas Graphviz : architecture, monorepo, PostgreSQL, Saga, lake, logs | Pour une vue d'ensemble visuelle (soutenance, dossier) |
-| [`data/lakehouse/`](data/lakehouse/README.md) | Zones du lakehouse et planning des jobs batch | Avant de toucher `data/lakehouse/` |
+| [`data/lakehouse/`](../data/lakehouse/README.md) | Zones du lakehouse et planning des jobs batch | Avant de toucher `data/lakehouse/` |
 | [`planning/`](planning/README.md) | Planning sur 4 semaines à 2 personnes | Pour savoir qui fait quoi et quand |
 | [`security/`](security/README.md) | Matrice des droits (rôles × routes) et scopes | Avant d'ajouter une route ou un rôle |
-| [`streaming/`](streaming/README.md) | Jobs Flink, fenêtres, seuils, garanties | Avant de toucher `streaming/` |
+| [`streaming/`](streaming/README.md) | Jobs Spark Structured Streaming, fenêtres, seuils, garanties | Avant de toucher `data/spark-streaming/` |
 
 `*.png` de `diagrams/` sont **générés** depuis les `.dot` (mais versionnés).
 
@@ -98,7 +98,7 @@ La page `docs/lake/out/catalog.html` n'existe qu'après le job `catalog_refresh`
 
 | Question | Où lire |
 |---|---|
-| Pourquoi Flink et pas Spark pour le temps réel ? | `adr/adr-008.md` |
+| Pourquoi Spark Structured Streaming pour le temps réel (et plus Flink) ? | `adr/adr-021.md` (historique : `adr/adr-008.md`) |
 | Quel rôle peut appeler `PATCH /v1/orders/{id}/status` ? | `security/rbac_matrix.md` |
 | À quel rythme les KPI sont-ils mis à jour ? | `FLUX.md`, section 9 ; `streaming/README.md` |
 | À quelle heure tourne le job `curated` ? | `data/lakehouse/zones.md` (et `data/cron/ofelia.ini`) |
@@ -120,5 +120,5 @@ grep -rn "outbox" docs/*.md docs/*/*.md | head     # retrouver où un mécanisme
 
 ---
 Liens : [README parent](../README.md) · [adr/](adr/README.md) · [diagrams/](diagrams/README.md) ·
-[data/lakehouse/](data/lakehouse/README.md) · [planning/](planning/README.md) · [security/](security/README.md) ·
+[data/lakehouse/](../data/lakehouse/README.md) · [planning/](planning/README.md) · [security/](security/README.md) ·
 [streaming/](streaming/README.md)

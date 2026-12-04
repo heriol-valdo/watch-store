@@ -31,7 +31,7 @@ flowchart LR
 
 | Sens | Qui / quoi | Comment |
 |---|---|---|
-| Entrant | Images `docker/images/python` (installe chaque `libs/python/*/pyproject.toml`) et `services/catalog-service` (dépôt Composer `path`) | Construction d'image |
+| Entrant | Dockerfile des services Python (installent chaque `libs/python/*/pyproject.toml`) et `services/catalog-service` (dépôt Composer `path`) | Construction d'image |
 | Entrant | `services/catalog-service/composer.json` (`"watchstore/common": "*@dev"`, dépôt `../../libs/php/watchstore-common`) | Composer |
 | Sortant | Formats de `contracts/logs/log_record.schema.json`, `contracts/events/event_envelope.schema.json`, erreurs de `contracts/openapi` | Conventions |
 

@@ -6,7 +6,7 @@ code dans `app/`, tests dans `tests/`, dépendances dans `requirements.txt`.
 Route publique via la gateway : `__ROUTE__` (voir `compose.yaml`).
 
 > Ce fichier est un **modèle** : il vit dans `scripts/templates/python/` et `scripts/new-service.sh` le copie dans
-> `services/<nom>/` en remplaçant les marqueurs de nom et de route. Le texte ci-dessous décrit donc à la fois le modèle
+> `services/<nom>-service/` en remplaçant les marqueurs de nom et de route. Le texte ci-dessous décrit donc à la fois le modèle
 > et le service tel qu'il est juste après sa création.
 
 ## 1. Présentation et rôle
@@ -14,7 +14,7 @@ Route publique via la gateway : `__ROUTE__` (voir `compose.yaml`).
 Service __NAME__ : code de départ d'un microservice Python. Il ne fait encore rien de métier, mais respecte déjà
 toutes les conventions du dépôt, pour que la pile démarre dès le premier jour :
 
-- écoute sur le port 8000 (uvicorn, image commune `docker/images/python`) ;
+- écoute sur le port 8000 (uvicorn, image construite par son `Dockerfile`) ;
 - `GET /healthz` (utilisé par le `HEALTHCHECK` de l'image) et `GET /metrics` (collecté par Prometheus) ;
 - logs JSON au format `contracts/logs/` sur la sortie standard (collectés par Fluent Bit puis Loki) ;
 - route publique `__ROUTE__` derrière Traefik, protégée par le middleware `api-chain` (limitation de débit + jeton vérifié par Auth).
@@ -48,17 +48,23 @@ python/
 └── app/
     ├── README.md
     ├── __init__.py
-    └── main.py        point d'entrée : /healthz, /metrics, logs JSON
+    ├── main.py        point d'entrée : assemble les couches, /metrics
+    ├── core/          logging.py : logs JSON
+    ├── routers/       health.py : GET /healthz
+    ├── schemas/       (vide) objets d'entrée et de sortie
+    ├── services/      (vide) règles métier
+    └── repositories/  (vide) accès aux données
 ```
 
-Après `make new-service`, dans `services/<nom>/` : les mêmes fichiers, plus `compose.yaml` (généré depuis
+Après `make new-service`, dans `services/<nom>-service/` : les mêmes fichiers (dont `Dockerfile`), plus `compose.yaml` (généré depuis
 `scripts/templates/compose.template.yaml`) et un dossier `tests/` vide.
 
 | Fichier / dossier | Rôle |
 |---|---|
 | `README.md` | Documentation du service ; les marqueurs de nom et de route sont remplacés à la copie. |
 | `requirements.txt` | Dépendances installées par l'image (FastAPI, uvicorn, instrumentateur Prometheus, pydantic-settings, asyncpg, httpx, PyJWT), copié tel quel. |
-| `app/` | Code ; **point d'entrée** `app/main.py` (voir [app/README.md](app/README.md)). |
+| `Dockerfile` | Image du service : Python slim, `libs/python`, `requirements.txt`, `app/`, `contracts/`, uvicorn sur 8000 (même recette que `services/orders-service/Dockerfile`). |
+| `app/` | Code rangé en couches ; **point d'entrée** `app/main.py` (voir [app/README.md](app/README.md)). |
 | `compose.yaml` (généré) | **Démarrage** : image, variables, clé publique, labels Traefik et Prometheus ; lignes `# @db` gardées ou retirées selon `DB`. |
 | `tests/` (généré, vide) | Emplacement des tests pytest. |
 
@@ -69,11 +75,11 @@ Après `make new-service`, dans `services/<nom>/` : les mêmes fichiers, plus `c
 1. valide le nom (`^[a-z][a-z0-9-]{1,30}$`) et la route (`^/v[0-9]+/[a-z0-9/-]+$`) ;
 2. copie ce modèle sans écraser un fichier existant (`cp -Rn`) et crée `tests/` ;
 3. remplace les marqueurs dans les `*.py`, `*.php` et `*.md` (pas dans `requirements.txt`) ;
-4. écrit `compose.yaml` depuis `scripts/templates/compose.template.yaml` et l'inclut dans `compose.yaml` racine ;
+4. écrit `compose.yaml` depuis `scripts/templates/compose.template.yaml` et l'inclut dans `docker-compose.yml` ;
 5. avec `db` : ajoute le nom à `PG_SERVICE_SCHEMAS` et une variable `<NOM>_DB_PWD` dans `.env.example` (`CHANGE_ME`)
    et `.env` (valeur aléatoire).
 
-Le code de départ (`app/main.py`) n'utilise pas la bibliothèque commune : il définit son propre formateur JSON et
+Le code de départ (`app/main.py`, `app/core/logging.py`) n'utilise pas la bibliothèque commune : il définit son propre formateur JSON et
 expose `/metrics` avec `prometheus-fastapi-instrumentator`. Pour la vraie implémentation, passer à
 `watchstore_common.app_factory.create_app` (JWT, erreurs `{code, message, trace_id}`, traces), comme les 6 services Python.
 
@@ -109,7 +115,7 @@ docker compose exec __NAME__ curl -s localhost:8000/metrics | head
 
 | Pour… | Ouvrir |
 |---|---|
-| Écrire les routes | `app/main.py` |
+| Écrire les routes | `app/routers/` (puis `app.include_router` dans `app/main.py`) |
 | Ajouter une dépendance | `requirements.txt` puis `docker compose up -d --build __NAME__` |
 | Documenter l'API (Swagger UI) | `contracts/openapi/__NAME__.v1.yaml` |
 

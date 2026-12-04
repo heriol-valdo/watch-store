@@ -174,5 +174,23 @@ Restaurer à la main un schéma depuis un dump téléchargé : `pg_restore -h lo
 - Logs : la sortie s'affiche directement dans le terminal de `make backup-check` (conteneur `--rm`) ; elle passe aussi
   par Fluent Bit vers Loki (`service` = nom du conteneur).
 
+## 9. Image Docker
+
+`tools/backup/Dockerfile` construit l'image `watchstore/backup:dev` du conteneur ponctuel `backup` (profil `backup`,
+`tools/compose.yaml`), lancé par `make backup-check` (`docker compose --profile backup run --rm --build backup`).
+
+| Élément | Détail |
+|---|---|
+| Base | `postgres:${POSTGRES_VERSION}` : `pg_dump` et `pg_restore` ont la version du serveur. `POSTGRES_VERSION` doit être une variante `-alpine` (paquets installés avec `apk`) |
+| Paquets | `bash`, `mongodb-tools`, `minio-client` ; lien `mc` vers `mcli` (le script appelle l'un ou l'autre) |
+| Point d'entrée | `tools/backup/backup_restore.sh`, copié dans `/usr/local/bin` ; dossier de travail `/backups` |
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `POSTGRES_VERSION` (build) | base de l'image | `16-alpine` |
+| `BACKUP_DB_PWD`, `MONGO_BACKUP_PWD` | comptes de lecture | générés par `make init` |
+
+Ajouter un schéma ou une table vérifiée : `backup_restore.sh` (pas le Dockerfile).
+
 ---
-Liens : [README parent](../README.md) · [image backup](../../docker/images/backup/README.md)
+Liens : [README parent](../README.md) · [tools/compose.yaml](../compose.yaml)
