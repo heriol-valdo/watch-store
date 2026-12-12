@@ -14,7 +14,7 @@ repos:
       - id: detect-private-key
         exclude: ^secrets/README\.md$
       - id: check-added-large-files
-        args: [--maxkb=1024]
+        args: [--maxkb=5120]   # 5 Mo : supports de soutenance .pptx dans docs/
 
   - repo: https://github.com/gitleaks/gitleaks   # même outil que la CI : aucun secret dans le dépôt
     rev: v8.21.2
