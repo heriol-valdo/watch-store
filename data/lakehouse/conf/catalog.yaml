@@ -127,3 +127,11 @@ datasets:
     access: [admin, analyst]
     refresh: batch nocturne 01:40 (consumption.py, journée de la veille)
     description: nombre de commandes payées et chiffre d'affaires du jour
+  - name: consumption.quality_report
+    zone: consumption
+    source: staging.py (rapport de quality.split, une ligne par mesure)
+    owner: équipe Data
+    pii: false
+    access: [admin, analyst]
+    refresh: à chaque job staging (cron 00:45 à 01:00, journée de la veille)
+    description: rapport de qualité par journée et par entité (read, valid, rejected, warned, lignes rejetées par règle) ; lecture par make quality-report

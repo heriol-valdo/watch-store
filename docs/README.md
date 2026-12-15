@@ -2,7 +2,8 @@
 
 | Dossier | Contenu |
 |---|---|
-| `adr/` | 20 Architecture Decision Records |
+| `GUIDE_UTILISATION.md` | guide d'utilisation : installation, comptes, console, boutique, démonstrations |
+| `adr/` | 22 Architecture Decision Records |
 | `diagrams/` | sources Graphviz (.dot) et images : architecture, monorepo, PostgreSQL, Saga, lake |
 | `security/rbac_matrix.md` | matrice des droits et scopes des comptes techniques |
 | `data/lakehouse/zones.md` | zones du lakehouse et règles de passage |

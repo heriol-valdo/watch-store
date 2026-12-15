@@ -471,6 +471,7 @@ make hooks       # installe les vérifications pre-commit
 | `make chaos-stock`                            | Circuit breaker ouvert, service « dégradé » dans Grafana              |
 | `make chaos-spark` puis `make check-counts` | Arrêt brutal du driver Spark, reprise depuis les checkpoints sans écart |
 | `make restore-lake VERSION=n`                 | Retour à une version précédente du lake                                |
+| `make quality-report`                         | Rapport de qualité conservé du lake (lignes valides, rejetées, par règle) |
 | `make test-e2e`                               | 401 sans jeton, 403 avec un mauvais rôle, 201 avec le bon                |
 | `make backup-check`                           | Sauvegarde PostgreSQL + MongoDB et restauration vérifiée                |
 
@@ -573,6 +574,7 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 
 | Dossier                         | README                                              | Contenu                                                                                                                                                                                                                                                                              |
 | ------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Guide d'utilisation             | [docs/GUIDE_UTILISATION.md](docs/GUIDE_UTILISATION.md) | Installer, se connecter, utiliser la console et la boutique, démonstrations, rapport de qualité |
 | Vue d'ensemble des flux         | [docs/FLUX.md](docs/FLUX.md)                         | Chemin des données de bout en bout, ports, rôles, Saga, topics, jobs, dépannage                                                                                                                                                                                                   |
 | `services/`                   | [services/README.md](services/README.md)             | Les microservices métier, structure en couches                                                                                                                                                                                                                                      |
 | `services/orders-service/`    | [README](services/orders-service/README.md)          | Commandes, clients, Saga, réconciliation                                                                                                                                                                                                                                            |
