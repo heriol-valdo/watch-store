@@ -1,6 +1,6 @@
-// Organisation du monorepo par langage (Python, PHP, Java, TypeScript) autour de contracts/ :
+// Organisation du monorepo par langage (Python, PHP, TypeScript) autour de contracts/ :
 // modèles Pydantic générés, SDL GraphQL chargé tel quel, types TypeScript générés, enveloppe d'événement
-// partagée par Flink et le lake, format de log commun pour l'infrastructure.
+// partagée par le streaming et le lake, format de log commun pour l'infrastructure.
 // Le nœud « inf » cite compose.yaml, point d'entrée Docker Compose à la racine (inclut docker/compose/*.yaml).
 // Régénérer l'image :
 //   dot -Tpng -Gdpi=200 docs/diagrams/monorepo.dot -o docs/diagrams/monorepo.png
@@ -9,16 +9,14 @@ digraph M { rankdir=LR; fontname="DejaVu Sans"; nodesep=0.15; ranksep=0.6;
  edge [arrowsize=0.6, color="#5B6770", fontname="DejaVu Sans", fontsize=8];
  c [label="contracts/\nOpenAPI · GraphQL · événements · logs", fillcolor="#1F3A52", fontcolor="white"];
  subgraph cluster_py { label="Python"; style="rounded,filled"; fillcolor="#FFF6DA"; color="#B08A1E";
-   lpy [label="libs/python/watchstore_common"]; spy [label="services/orders · inventory · payments\ndashboard · auth · logs"]; lk [label="lake/ (PySpark)"]; }
+   lpy [label="libs/python/watchstore_common"]; spy [label="services/orders · inventory · payments\ndashboard · auth · logs"]; lk [label="data/lakehouse (PySpark)"]; ss [label="data/spark-streaming\n(Spark Structured Streaming)"]; }
  subgraph cluster_php { label="PHP"; style="rounded,filled"; fillcolor="#EEE7F6"; color="#6B4FA0";
    lphp [label="libs/php/watchstore-common"]; sphp [label="services/catalog"]; }
- subgraph cluster_java { label="Java"; style="rounded,filled"; fillcolor="#E4F0F6"; color="#2C6E8F";
-   jc [label="streaming/common"]; jj [label="streaming/jobs (Flink)"]; }
  subgraph cluster_ts { label="TypeScript"; style="rounded,filled"; fillcolor="#E9F1FB"; color="#2E6FD8";
    fe [label="frontend/ (SolidJS)"]; }
  inf [label="infra/ (dont fluent-bit/, loki/)\ncompose.yaml · Makefile · .github/", fillcolor="#EAF2EA"];
  c -> inf [label="format de log commun"];
  c -> spy [label="modèles Pydantic générés"]; c -> sphp [label="SDL chargé tel quel"]; c -> fe [label="types TS générés"];
- c -> jj [label="enveloppe d'événement"]; c -> lk [label="enveloppe d'événement"];
- lpy -> spy; lpy -> lk [style=invis]; lphp -> sphp; jc -> jj;
+ c -> ss [label="enveloppe d'événement"]; c -> lk [label="enveloppe d'événement"];
+ lpy -> spy; lpy -> lk [style=invis]; lphp -> sphp;
 }

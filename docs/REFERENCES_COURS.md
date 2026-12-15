@@ -265,7 +265,7 @@ Les TP couvrent Docker/Kubernetes, Kafka (une instance puis trois brokers KRaft,
 - **Technologies** : Spark Structured Streaming, PySpark, Kafka, Ofelia (cron), Delta Lake.
 - **Où dans le projet** :
   - [adr-007](adr/adr-007.md) : Kappa pragmatique plutôt que Lambda.
-  - [adr-021](adr/adr-021.md) : Spark Structured Streaming à la place de Flink.
+  - [adr-021](adr/adr-021.md) : Spark Structured Streaming pour le temps réel.
   - [kpi_realtime.py](../data/spark-streaming/jobs/kpi_realtime.py) : KPI par fenêtre avec watermark, upsert dans `analytics.kpi_windows`.
   - [fraud_detection.py](../data/spark-streaming/jobs/fraud_detection.py) : fenêtre glissante de 10 min par client (cartes distinctes).
   - [raw_ingest.py](../data/lakehouse/jobs/raw_ingest.py) : Kafka vers Delta raw, micro-lot chaque minute.
@@ -448,7 +448,7 @@ Les TP couvrent Docker/Kubernetes, Kafka (une instance puis trois brokers KRaft,
   - [run_streaming.py](../data/spark-streaming/run_streaming.py) : un driver `local[2]`, 12 requêtes.
   - [adr-021](adr/adr-021.md), [adr-009](adr/adr-009.md).
 - **Comment** : 7 jobs / 12 requêtes lisent payments, inventory et clickstream. Trigger `processingTime` 10 s ; modes append et update ; watermarks (2, 5, 10 min) pour borner l'état et accepter le retard ; trois types de fenêtres. Checkpoints dans `s3a://watchstore-checkpoints/spark-streaming` (offsets + état). `foreachBatch` écrit dans PostgreSQL `analytics` par upsert sur clé naturelle et `ON CONFLICT (alert_id) DO NOTHING`, d'où l'exactly-once effectif ; les alertes vont aussi dans `watchstore.alerts.v1` (at-least-once). Pas d'UDF Python (fonctions natives `F.*`). Preuve : `make chaos-spark` puis `make check-counts`.
-- **Pourquoi** : ADR-021, un seul moteur pour flux et lake, Python comme les services, moteur enseigné, moins de conteneurs que Flink. ADR-009 : chaque commande comptée une fois.
+- **Pourquoi** : ADR-021, un seul moteur pour flux et lake, Python comme les services, moteur enseigné, un seul conteneur borné à 1,5 Go. ADR-009 : chaque commande comptée une fois.
 - **Écarts** : mode `local[2]`, pas de cluster ni d'executors distribués ; sink Kafka non transactionnel (alertes et DLQ en at-least-once, dédoublonnage par `alertId`).
 
 ### 3.5 Ch3 : fondements Spark batch (MapReduce, DataFrame, shuffle)

@@ -5,18 +5,18 @@
 Les services publient leurs événements dans Kafka. Spark Structured Streaming les lit pour les chiffres et les
 alertes. Les résultats vont dans le schéma PostgreSQL `analytics`, lu par l'API Dashboard en lecture seule.
 
-Ce dossier remplace les 7 jobs Apache Flink en Java de l'ancien dossier `streaming/`. Les sorties sont les mêmes :
-mêmes tables, même topic d'alertes, mêmes identifiants d'alerte, mêmes variables `ALERT_*` et mêmes défauts.
+Le dossier contient 7 jobs, tous lancés par un seul driver. Leurs sorties forment un contrat pour le reste de la
+plateforme : tables `analytics`, topic d'alertes, identifiants déterministes, variables `ALERT_*` et leurs défauts.
 
-| Job (module) | Ancien job Flink | Lit | Écrit |
-|---|---|---|---|
-| `kpi_realtime` | `KpiRealtimeJob` | payments, inventory | `kpi_windows` : `orders_count`, `revenue_cents`, `payment_failures`, `stockout_rate` |
-| `low_stock_alert` | `LowStockAlertJob` | inventory | alerte `low_stock` |
-| `payment_failure_spike` | `PaymentFailureSpikeJob` | payments | alerte `payment_failure_spike` |
-| `abandoned_cart` | `AbandonedCartJob` | clickstream | alerte `abandoned_cart` |
-| `warehouse_fill` | `WarehouseFillJob` | inventory | `warehouse_fill`, alerte `warehouse_saturation` |
-| `order_peak` | `OrderPeakJob` | payments | alerte `order_peak` |
-| `fraud_detection` | `FraudDetectionJob` | payments | alertes `fraud_*` |
+| Job (module) | Lit | Écrit |
+|---|---|---|
+| `kpi_realtime` | payments, inventory | `kpi_windows` : `orders_count`, `revenue_cents`, `payment_failures`, `stockout_rate` |
+| `low_stock_alert` | inventory | alerte `low_stock` |
+| `payment_failure_spike` | payments | alerte `payment_failure_spike` |
+| `abandoned_cart` | clickstream | alerte `abandoned_cart` |
+| `warehouse_fill` | inventory | `warehouse_fill`, alerte `warehouse_saturation` |
+| `order_peak` | payments | alerte `order_peak` |
+| `fraud_detection` | payments | alertes `fraud_*` |
 
 Les alertes vont dans `analytics.alerts` et dans le topic `watchstore.alerts.v1`. Les messages illisibles vont dans
 `<topic>.dlq`.
@@ -64,15 +64,15 @@ data/spark-streaming/
 
 | Requête | Topic | Transformation Spark | Mode | Déclencheur |
 |---|---|---|---|---|
-| `kpi_payments` | payments | fenêtre fixe 1 min, watermark 10 min | update | 10 s |
-| `kpi_stockout` | inventory | règle à état (dernier disponible par couple) | append | 10 s |
-| `low_stock_alert` | inventory | règle à état (seuil franchi, réarmement) | append | 10 s |
-| `payment_failure_spike` | payments | fenêtre glissante 5 min / 1 min, watermark 2 min | append | 10 s |
-| `abandoned_cart` | clickstream | `session_window` 30 min, watermark 5 min | append | 10 s |
-| `warehouse_fill` | inventory | règle à état (unités par produit) | append | 10 s |
-| `order_peak` | payments | fenêtre fixe 1 min, puis règle à état | append | 10 s |
-| `fraud_velocity` | payments | fenêtre glissante 10 min / 1 min par client | append | 5 s |
-| `fraud_amount` | payments | règle à état (historique par client) | append | 5 s |
+| `kpi_payments` | fenêtre fixe 1 min, watermark 10 min | update | 10 s |
+| `kpi_stockout` | règle à état (dernier disponible par couple) | append | 10 s |
+| `low_stock_alert` | règle à état (seuil franchi, réarmement) | append | 10 s |
+| `payment_failure_spike` | fenêtre glissante 5 min / 1 min, watermark 2 min | append | 10 s |
+| `abandoned_cart` | `session_window` 30 min, watermark 5 min | append | 10 s |
+| `warehouse_fill` | règle à état (unités par produit) | append | 10 s |
+| `order_peak` | fenêtre fixe 1 min, puis règle à état | append | 10 s |
+| `fraud_velocity` | fenêtre glissante 10 min / 1 min par client | append | 5 s |
+| `fraud_amount` | règle à état (historique par client) | append | 5 s |
 | `dlq_payments`, `dlq_inventory`, `dlq_clickstream` | chaque topic | messages invalides | append | 60 s |
 
 ## 4. Fonctionnement technique et fonctionnel
@@ -97,7 +97,7 @@ lignes par micro-lot). Leur état est un fichier JSON par micro-lot, à côté d
 (`<checkpoint>/<requête>/state/<batch_id>.json`). Un micro-lot rejoué repart de l'état du lot précédent : le
 résultat est le même.
 
-**Identifiants d'alerte.** SHA-1 de `type|sujet|déclencheur`, comme avec Flink. Avec `ON CONFLICT (alert_id) DO
+**Identifiants d'alerte.** SHA-1 de `type|sujet|déclencheur`. Avec `ON CONFLICT (alert_id) DO
 NOTHING`, un rejeu ne crée jamais de doublon en base.
 
 **Garanties (ADR-009).**
@@ -105,21 +105,20 @@ NOTHING`, un rejeu ne crée jamais de doublon en base.
 | Sortie | Garantie | Comment |
 |---|---|---|
 | `kpi_windows`, `warehouse_fill` | exactement une fois en effet | upsert sur la clé naturelle ; micro-lot rejoué avec les mêmes offsets |
-| `alerts` | exactement une fois en effet | identifiant déterministe et `ON CONFLICT DO NOTHING` |
+| `alerts` | identifiant déterministe et `ON CONFLICT DO NOTHING` |
 | `watchstore.alerts.v1`, `*.dlq` | au moins une fois | le sink Kafka de Spark n'est pas transactionnel ; dédoublonner par `alertId` |
 
-Avec Flink, le sink Kafka était transactionnel. Ici, un message d'alerte peut être republié après une panne.
-Personne ne consomme ce topic en temps réel (le lake l'archive) : l'écart est assumé.
+Un message d'alerte peut donc être republié après une panne. Personne ne consomme ce topic en temps réel (le lake l'archive) : l'écart est assumé.
 
-**Différences assumées avec Flink.**
+**Garanties et limites.**
 
 - Fenêtres de session, glissantes et fixes : mêmes règles. Les fenêtres en mode append sont évaluées à leur
   clôture, au micro-lot qui suit le passage du watermark.
 - `stockout_rate` et `warehouse_fill` : une valeur par minute où le stock a bougé, écrite au micro-lot (sans
   attendre la fin de la minute) puis remplacée si la minute bouge encore.
-- `batch_id` de `kpi_windows` vaut le numéro du micro-lot Spark (Flink écrivait 0).
-- La DLQ est écrite une fois par topic, et non une fois par job.
-- Le retard des consommateurs (écran Flux) ne montre plus les jobs temps réel : Spark ne valide pas d'offsets dans
+- `batch_id` de `kpi_windows` vaut le numéro du micro-lot Spark.
+- La DLQ est écrite une fois par topic (et non une fois par job).
+- Le retard des consommateurs (écran Flux) ne montre pas les jobs temps réel : Spark ne valide pas d'offsets dans
   un groupe Kafka. L'avancement se lit dans `/status` et les métriques `watchstore_streaming_*`.
 - Changer `ALERT_FRAUD_WINDOW_MIN` change l'état de `fraud_velocity` : effacer son checkpoint.
 
@@ -156,17 +155,16 @@ Le conteneur lance `spark-submit run_streaming.py` avec les jars Kafka, S3A et J
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| `KAFKA_BOOTSTRAP` | Kafka | `kafka:9092` |
+| `KAFKA_BOOTSTRAP` | `kafka:9092` |
 | `ANALYTICS_JDBC_URL`, `ANALYTICS_DB_PWD` | PostgreSQL, rôle `svc_analytics` | compose |
 | `MINIO_STREAMING_KEY`, `MINIO_STREAMING_SECRET`, `MINIO_ENDPOINT` | S3A vers MinIO | compose |
-| `STREAMING_CHECKPOINTS` | racine des checkpoints | `s3a://watchstore-checkpoints/spark-streaming` |
-| `SPARK_DRIVER_MEMORY` | tas de la JVM | `768m` |
-| `STREAMING_JAVA_OPTS` | hors tas borné, GC série | compose |
-| `SPARK_UI_PORT` | interface Spark sur 127.0.0.1 | `4040` |
+| `STREAMING_CHECKPOINTS` | `s3a://watchstore-checkpoints/spark-streaming` |
+| `SPARK_DRIVER_MEMORY` | `768m` |
+| `STREAMING_JAVA_OPTS` | compose |
+| `SPARK_UI_PORT` | `4040` |
 | `ALERT_*` | seuils (voir `alert_rules.yaml`) | défauts du code |
 
-Mémoire mesurée sous trafic : environ 1,1 à 1,25 Go pour le conteneur (limite 1,5 Go). Flink demandait trois
-conteneurs (768 Mo + 1 280 Mo + client de soumission).
+Mémoire mesurée sous trafic : environ 1,1 à 1,25 Go pour le conteneur (limite 1,5 Go).
 
 Tests (Java 17 et pyspark 3.5.2 requis, ou l'image `watchstore/lake:dev`) :
 

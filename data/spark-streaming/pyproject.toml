@@ -1,4 +1,4 @@
-# Projet Python du streaming temps réel WatchStore : PySpark Structured Streaming (remplace les jobs Flink).
+# Projet Python du streaming temps réel WatchStore : PySpark Structured Streaming.
 # Dépendances d'exécution : pyspark 3.5.2, prometheus-client. En production, l'image data/spark fournit tout ;
 # ce fichier sert aux tests et à la CI (ruff check data/spark-streaming && cd data/spark-streaming && pytest -q).
 [project]

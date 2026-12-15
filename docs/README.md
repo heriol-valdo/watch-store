@@ -98,7 +98,7 @@ La page `docs/lake/out/catalog.html` n'existe qu'après le job `catalog_refresh`
 
 | Question | Où lire |
 |---|---|
-| Pourquoi Spark Structured Streaming pour le temps réel (et plus Flink) ? | `adr/adr-021.md` (historique : `adr/adr-008.md`) |
+| Pourquoi Spark Structured Streaming pour le temps réel ? | `adr/adr-021.md` (lake : `adr/adr-008.md`) |
 | Quel rôle peut appeler `PATCH /v1/orders/{id}/status` ? | `security/rbac_matrix.md` |
 | À quel rythme les KPI sont-ils mis à jour ? | `FLUX.md`, section 9 ; `streaming/README.md` |
 | À quelle heure tourne le job `curated` ? | `data/lakehouse/zones.md` (et `data/cron/ofelia.ini`) |

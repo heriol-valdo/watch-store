@@ -17,7 +17,7 @@ def test_enveloppe_valide_et_dlq(spark):
     assert any(json.loads(r.value)["raw"] == "pas du json" for r in dead_letters(df).collect())
 
 
-def test_identifiant_deterministe_identique_a_flink():
+def test_identifiant_deterministe():
     a = alert("low_stock", "warning", "WS-1", "e1", "m", 1_000)
     assert a["alert_id"] == hashlib.sha1(b"low_stock|WS-1|e1").hexdigest()
     assert alert("low_stock", "critical", "WS-1", "e1", "autre", 2_000)["alert_id"] == a["alert_id"]
@@ -25,7 +25,7 @@ def test_identifiant_deterministe_identique_a_flink():
                                          "subjectId": "WS-1", "message": "m", "eventTime": "1970-01-01T00:00:01.000Z"}
 
 
-def test_arrondi_comme_java():
+def test_arrondi_demi_vers_le_haut():
     assert round_half_up(0.66665, 4) == 0.6667 and round_half_up(2 / 3, 4) == 0.6667 and round_half_up(0.125, 2) == 0.13
 
 

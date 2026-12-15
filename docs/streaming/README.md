@@ -9,8 +9,7 @@ client de la boutique). Il précise pour chaque job son entrée, sa fenêtre ou 
 déclencheur, sa sortie et l'onglet du front qui l'affiche, ainsi que les garanties (écritures idempotentes, DLQ,
 reprise après panne).
 
-Le code est dans `data/spark-streaming/` ; ce dossier explique le comportement attendu. Ces jobs ont remplacé les
-anciens jobs Flink en Java (ADR-021).
+Le code est dans `data/spark-streaming/` ; ce dossier explique le comportement attendu. Choix du moteur : ADR-021.
 
 ## 2. Positionnement dans l'architecture
 

@@ -128,7 +128,7 @@ log(logger, logging.INFO, "admin_user_created", category="audit", user_sub=admin
 | Champs de chaque ligne de log | `logs.py` |
 | Codes et messages de refus | `security.py` |
 | Politique de retry ou de disjoncteur | `resilience.py` |
-| Champs de l'enveloppe d'événement | `events.py` + `contracts/events/event_envelope.schema.json` + lecteurs Java et PySpark |
+| Champs de l'enveloppe d'événement | `events.py` + `contracts/events/event_envelope.schema.json` + lecteurs PySpark |
 
 - Garder ces modules sans logique métier (règle du monorepo).
 - Le nom des métriques `http_requests_total` et `http_request_duration_seconds` est lu par `observability/prometheus/rules.yml`

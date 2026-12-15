@@ -608,8 +608,8 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 Code PySpark : `data/spark-streaming/` (point d'entrée `run_streaming.py`, un module par job dans `jobs/`, briques
 communes dans `jobs/common.py`). Un **seul driver** Spark en mode local (`local[2]`) fait tourner les 12 requêtes, dans
 le conteneur `spark-streaming` (profil `stream`, image `watchstore/lake:dev` construite par `data/spark/Dockerfile`).
-Ce code a remplacé les 7 jobs Flink en Java de l'ancien dossier `streaming/` (ADR-021) : mêmes tables, même topic
-d'alertes, mêmes identifiants d'alerte, mêmes variables `ALERT_*`. Référence technique :
+Choix du moteur : ADR-021. Les sorties (tables `analytics`, topic d'alertes, identifiants d'alerte, variables
+`ALERT_*`) forment un contrat pour le reste de la plateforme. Référence technique :
 [data/spark-streaming/README.md](../data/spark-streaming/README.md).
 
 ### Démarrage
@@ -637,7 +637,7 @@ Interface : http://localhost:4040 (onglet Structured Streaming). État des requ�
     naturelle. Rejouer un micro-lot réécrit les mêmes lignes : **exactement une fois en effet**.
   - Kafka (`alerts.v1`, DLQ) : **au moins une fois** (le sink Kafka de Spark n'est pas transactionnel). Un consommateur
     dédoublonne par `alertId`.
-- **Alertes** : identifiant **déterministe** (SHA-1 de `type|sujet|déclencheur`, même calcul que l'ancien code Flink) ;
+- **Alertes** : identifiant **déterministe** (SHA-1 de `type|sujet|déclencheur`, un rejeu donne le même identifiant) ;
   `ON CONFLICT (alert_id) DO NOTHING` : un rejeu ne crée jamais de doublon en base.
 
 ### Les 7 jobs
@@ -959,8 +959,8 @@ Le `Makefile` détecte ce builder (`docker buildx inspect watchstore-dns`) et ex
 ### Conteneurs tués, machine qui rame (mémoire)
 
 La pile complète (`make up-all`) consomme environ **5,7 Go** dans la VM Docker (mesure avec `docker stats` après
-`make demo`) ; Spark Structured Streaming tient dans un seul conteneur limité à 1,5 Go (1,1 à 1,25 Go mesurés) au
-lieu de trois conteneurs Flink. Le socle seul prend environ 1,2 Go : allouez 6 à 8 Go à la VM Docker Desktop (Settings > Resources > Memory).
+`make demo`) ; Spark Structured Streaming tient dans un seul conteneur limité à 1,5 Go (1,1 à 1,25 Go mesurés).
+Le socle seul prend environ 1,2 Go : allouez 6 à 8 Go à la VM Docker Desktop (Settings > Resources > Memory).
 Chaque gros consommateur a une taille fixée, sans quoi il prendrait une part de la RAM de la VM :
 
 | Composant | Réglage | Où |
