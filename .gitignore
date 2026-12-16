@@ -28,3 +28,8 @@ docs/lake/out/
 .claude/
 CLAUDE.md
 CLAUDE.local.md
+
+# Documents personnels de soutenance (hors livrable)
+docs/PREPARATION_SOUTENANCE.md
+docs/REFERENCES_COURS.md
+docs/*.pptx
