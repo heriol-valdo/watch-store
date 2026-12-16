@@ -2,6 +2,10 @@
 
 Les e-mails utilisent les domaines réservés aux exemples (example.com/.org/.net, RFC 2606) et les téléphones la plage
 réservée à la fiction par l'ARCEP (06 39 98 xx xx) : aucune donnée ne peut correspondre à une vraie personne.
+
+Utilisé par generate.py (customer_pool) : chaque client absent est créé par POST /v1/customers.
+Sortie de customers(n) : liste de dicts {email, first_name, last_name, phone, country_code} (FR 85 %, BE 7 %, CH 5 %, LU 3 %),
+identique à chaque appel (random.Random(2026)), sans doublon de couple prénom + nom. Aucun accès réseau.
 """
 import random
 import unicodedata

@@ -1,3 +1,8 @@
+# Relecteurs obligatoires par dossier : GitHub demande l'avis du ou des propriétaires sur chaque pull request
+# qui touche un chemin. La DERNIÈRE règle qui correspond l'emporte (d'où la règle générale « * » en premier).
+# Répartition : P1 = volets 1 et 3 (services, libs, front, PostgreSQL, MongoDB, Traefik, tests) ;
+# P2 = volets 2 et 4 (streaming, lake, logs, outils, CI, Kafka, observabilité) ; contrats et docs = les deux.
+# Elle suit docs/planning/PLANNING.md. Un nouveau service (make new-service) doit être ajouté ici.
 # Remplacer @personne-1 et @personne-2 par les identifiants git (voir docs/planning).
 *                      @personne-1 @personne-2
 /contracts/            @personne-1 @personne-2

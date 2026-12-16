@@ -1,13 +1,13 @@
 # Logs de tout le système (ADR-020)
 
 ```
- services Python / PHP     Flink (Java), PostgreSQL, Kafka, Traefik...
+ services Python / PHP     Spark, PostgreSQL, Kafka, Traefik...
    JSON au format commun      texte dans leur format propre
             \                        /
              sortie standard de chaque conteneur
                          |   pilote Docker "fluentd"
                    Fluent Bit  (collecteur unique)
-       parse : JSON, ou regex Flink / PostgreSQL / Kafka
+       parse : JSON, ou regex Spark / PostgreSQL / Kafka
        normalise : service, language, level, category
        masque : emails, jetons, numéros de carte
             |                                   |  category = audit
@@ -23,7 +23,7 @@
 | Question | Réponse |
 |---|---|
 | Où un service écrit-il ses logs ? | Sur la sortie standard, une ligne JSON par événement, format `contracts/logs/log_record.schema.json`. Jamais dans un fichier. |
-| Et les composants qu'on ne contrôle pas ? | Fluent Bit les reconnaît (regex Flink, PostgreSQL, Kafka) et les ramène au même format. |
+| Et les composants qu'on ne contrôle pas ? | Fluent Bit les reconnaît (regex Spark, PostgreSQL, Kafka) et les ramène au même format. |
 | Comment suivre une requête ? | Le `trace_id` OpenTelemetry est dans chaque ligne : `GET /v1/logs/trace/{trace_id}` ou le bouton « suivre la requête ». |
 | Combien de temps ? | Logs applicatifs : 7 jours dans Loki. Audit : sans limite dans PostgreSQL et dans la zone raw du lake. |
 | Qui peut lire ? | Rôle admin uniquement, par le service Logs (Grafana pour l'exploitation). |

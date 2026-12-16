@@ -1,4 +1,10 @@
-"""Format d'erreur unique de toutes les API : {code, message, trace_id} (voir contracts/openapi)."""
+"""Format d'erreur unique de toutes les API : {code, message, trace_id} (voir contracts/openapi).
+
+ApiError(status, code, message, headers) est levée par le code métier, security.py (401/403) et resilience.py (503) ;
+install_error_handlers() (appelée par app_factory.create_app) la transforme en réponse JSON avec le statut HTTP et les
+en-têtes donnés (ex. Retry-After). current_trace_id() lit le span OpenTelemetry courant (32 caractères hexadécimaux,
+« none » hors requête tracée) : il sert aussi à events.py pour relier un événement Kafka à sa requête d'origine.
+"""
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from opentelemetry import trace

@@ -2,6 +2,11 @@
 
 Le collecteur Fluent Bit les envoie dans Loki (recherche) et, pour category="audit", dans le topic
 watchstore.audit.v1 que le service Logs range dans le journal d'audit infalsifiable (ADR-020).
+
+Une ligne = {ts, level, service, language="python", category (app par défaut), msg, logger, trace_id, span_id} + champs
+libres passés à log(logger, niveau, "nom_stable", category="audit", user_sub=..., ...). setup_logging() remplace les
+handlers du logger racine (appelée par app_factory.create_app) et fait taire uvicorn.access (déjà tracé par Traefik/OTel).
+Équivalent PHP : libs/php/watchstore-common/src/JsonLogFormatter.php.
 """
 import json
 import logging

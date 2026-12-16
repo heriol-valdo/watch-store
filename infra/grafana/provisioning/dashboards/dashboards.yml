@@ -1,4 +1,0 @@
-apiVersion: 1
-providers:
-  - { name: watchstore, folder: WatchStore, type: file, allowUiUpdates: true, options: { path: /var/lib/grafana/dashboards } }
-# Les tableaux sont des fichiers JSON dans infra/grafana/dashboards/ (exportés depuis Grafana, puis commités).

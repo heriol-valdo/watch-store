@@ -1,4 +1,11 @@
-"""Création standard d'une application FastAPI WatchStore : mêmes conventions pour tous les services."""
+"""Création standard d'une application FastAPI WatchStore : mêmes conventions pour tous les services.
+
+Entrées : BaseServiceSettings, lue dans l'environnement (SERVICE_NAME, DATABASE_URL, OTLP_ENDPOINT, JWT_PUBLIC_KEY_PATH,
+LOG_LEVEL) ; chaque service en hérite pour ajouter ses propres variables (services/<nom>/app/config.py).
+Sortie : create_app() renvoie une FastAPI avec /docs et /openapi.json, logs JSON (logs.py), gestionnaire d'ApiError
+(errors.py), /metrics, /healthz et traces (telemetry.py), et initialise security.verifier avec la clé publique lue sur disque.
+Le service ajoute ensuite ses routes et son lifespan (pool asyncpg, clients HTTP, tâches de fond).
+"""
 from pathlib import Path
 
 from fastapi import FastAPI

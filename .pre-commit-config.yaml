@@ -1,6 +1,6 @@
 # Vérifications avant chaque commit : la version rapide et locale de la CI (.github/workflows/ci.yml).
 # Installation, une fois par clone : make hooks   (lancer sur tout le dépôt : pre-commit run --all-files)
-# Les tests unitaires, Maven, le build du front et les tests e2e restent en CI (trop lents pour un commit).
+# Les tests unitaires, le build du front et les tests e2e restent en CI (trop lents pour un commit).
 default_install_hook_types: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -14,7 +14,7 @@ repos:
       - id: detect-private-key
         exclude: ^secrets/README\.md$
       - id: check-added-large-files
-        args: [--maxkb=1024]
+        args: [--maxkb=5120]   # 5 Mo : supports de soutenance .pptx dans docs/
 
   - repo: https://github.com/gitleaks/gitleaks   # même outil que la CI : aucun secret dans le dépôt
     rev: v8.21.2
@@ -29,10 +29,10 @@ repos:
   - repo: local
     hooks:
       - id: validate-contracts
-        name: contrats OpenAPI et GraphQL valides
-        entry: python tools/ci/validate_contracts.py
+        name: contrats OpenAPI, GraphQL et schémas JSON valides
+        entry: python ci/validate_contracts.py
         language: python
-        additional_dependencies: [openapi-spec-validator, graphql-core, pyyaml]
+        additional_dependencies: [openapi-spec-validator, graphql-core, pyyaml, jsonschema]
         files: ^contracts/
         pass_filenames: false
       - id: compose-config

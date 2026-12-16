@@ -1,3 +1,10 @@
+// Schéma relationnel PostgreSQL (un schéma et un rôle par service, ADR-003) : orders (customers, orders et
+// order_lines partitionnées par mois, order_status_history, idempotency_keys, outbox), inventory (warehouses,
+// stock_levels, reservations, reservation_lines), payments (payments) et auth en bonus (users, roles,
+// user_roles). Les liens entre schémas (product_id, reservation_id, payment_id) sont logiques :
+// aucune clé étrangère ne traverse deux schémas (infra/postgres/sql/).
+// Régénérer l'image :
+//   dot -Tpng -Gdpi=200 docs/diagrams/pg_schema.dot -o docs/diagrams/pg_schema.png
 digraph ER {
   rankdir=LR; nodesep=0.3; ranksep=0.7; fontname="DejaVu Sans";
   node [shape=plain, fontname="DejaVu Sans", fontsize=9]; edge [arrowsize=0.6, color="#3B4A57"];

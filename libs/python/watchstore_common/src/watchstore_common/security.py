@@ -3,6 +3,12 @@
 La gateway a déjà vérifié signature et expiration (401). Chaque service revérifie le jeton
 avec la clé PUBLIQUE (défense en profondeur, aucun appel réseau) puis contrôle le rôle (403).
 Usage :  @router.get(..., dependencies=[require_role("analyst", "admin")])
+
+JwtVerifier : RS256, iss=watchstore-auth, aud=watchstore, claims exp, sub et roles obligatoires ; renvoie un Principal
+(sub, roles, scopes). Refus : 401 missing_token / expired_token / invalid_token, 403 role_not_allowed / scope_missing ;
+chaque refus est journalisé « access_denied » avec category="audit" (journal d'audit du service Logs).
+verifier est initialisé par app_factory.create_app ; current_principal et require_role(*rôles, scope=...) sont des
+dépendances FastAPI. Le scope n'est exigé que d'un compte technique (rôle service_account).
 """
 import logging
 from dataclasses import dataclass
