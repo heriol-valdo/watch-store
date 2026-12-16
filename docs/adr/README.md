@@ -12,7 +12,7 @@ Pour ajouter une décision : copier une fiche, prendre le numéro suivant, statu
 | [ADR-005](adr-005.md) | Delta Lake sur MinIO comme format de table                                       | Volet 2OSS           | Acceptée                         |
 | [ADR-006](adr-006.md) | Catalogue de données déclaratif et versionné                                  | Volet 2              | Acceptée                         |
 | [ADR-007](adr-007.md) | Architecture Kappa pragmatique plutôt que Lambda                                | Volet 2 et 4         | Acceptée                         |
-| [ADR-008](adr-008.md) | PySpark et Delta Lake pour le traitement du lake                                 | Volet 4              | Acceptée                         |
+| [ADR-008](adr-008.md) | PySpark et Delta Lake pour le traitement du lake                                 | Volet 2              | Acceptée                         |
 | [ADR-009](adr-009.md) | Garantie exactly-once de bout en bout                                            | Volet 4              | Acceptée                         |
 | [ADR-010](adr-010.md) | Architecture polyglotte : Python, PHP et TypeScript, reliés par des contrats    | Volet 3              | Acceptée                         |
 | [ADR-011](adr-011.md) | Traefik comme API gateway                                                        | Volet 3              | Acceptée                         |
