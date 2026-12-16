@@ -192,7 +192,7 @@ Les noms des conteneurs (et donc des hôtes) n'ont pas changé avec le découpag
 | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Les dossiers : `services/<nom>-service/`, `data/`, `gateway/`, `observability/`, `ui/`, `ci/`                  | Les **contrats communs** de `contracts/` (OpenAPI, GraphQL, enveloppe d'événement, format de log) |
 | Le code de chaque service est rangé en couches (`routers`, `schemas`, `services`, `clients`, `repositories`...) | Les routes `/v1/...`, les topics `watchstore.<domaine>.v1`, les schémas PostgreSQL                     |
-| Le temps réel : Spark Structured Streaming (Python) remplace l'ancien Flink (Java), voir [ADR-021](docs/adr/adr-021.md)    | Les tables `analytics`, les types d'alerte, les variables `ALERT_*` et leurs défauts                   |
+| Le temps réel : Spark Structured Streaming (PySpark), voir [ADR-021](docs/adr/adr-021.md)                                    | Les tables `analytics`, les types d'alerte, les variables `ALERT_*` et leurs défauts                   |
 | Chaque service a son propre `Dockerfile`                                                                                 | Les noms des conteneurs, les ports, les comptes et les commandes `make` (sauf `chaos-spark`)            |
 
 Décision : [ADR-022](docs/adr/adr-022.md).
@@ -382,8 +382,7 @@ Restitution : écran du front (onglets par rôle), Grafana (« Santé », « Ind
 Prérequis : Docker avec **Compose v2.20 ou plus récent**, `make`, `openssl`.
 Windows : WSL 2 ou Git Bash. Mémoire mesurée dans Docker (`docker stats`, après `make demo`) : environ 1,2 Go pour `make up`,
 environ 5,7 Go pour `make up-all`. Toutes les JVM ont une
-taille fixée : Kafka et Debezium `-Xmx512m`, `spark-streaming` limité à 1,5 Go (1,1 à 1,25 Go mesurés sous trafic,
-contre trois conteneurs pour l'ancien Flink), `lake-ingest` 512m, `lake-batch` 1g, MongoDB 0,25 Go de cache. Sous Docker Desktop, 6 à 8 Go pour la VM
+taille fixée : Kafka et Debezium `-Xmx512m`, `spark-streaming` limité à 1,5 Go (1,1 à 1,25 Go mesurés sous trafic), `lake-ingest` 512m, `lake-batch` 1g, MongoDB 0,25 Go de cache. Sous Docker Desktop, 6 à 8 Go pour la VM
 suffisent (Settings > Resources > Memory) ; une machine de 12 Go est confortable.
 
 Le premier lancement construit les images (environ 5 min) ; les suivants les réutilisent et démarrent en moins
@@ -472,6 +471,7 @@ make hooks       # installe les vérifications pre-commit
 | `make chaos-stock`                            | Circuit breaker ouvert, service « dégradé » dans Grafana              |
 | `make chaos-spark` puis `make check-counts` | Arrêt brutal du driver Spark, reprise depuis les checkpoints sans écart |
 | `make restore-lake VERSION=n`                 | Retour à une version précédente du lake                                |
+| `make quality-report`                         | Rapport de qualité conservé du lake (lignes valides, rejetées, par règle) |
 | `make test-e2e`                               | 401 sans jeton, 403 avec un mauvais rôle, 201 avec le bon                |
 | `make backup-check`                           | Sauvegarde PostgreSQL + MongoDB et restauration vérifiée                |
 
@@ -574,6 +574,7 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 
 | Dossier                         | README                                              | Contenu                                                                                                                                                                                                                                                                              |
 | ------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Guide d'utilisation             | [docs/GUIDE_UTILISATION.md](docs/GUIDE_UTILISATION.md) | Installer, se connecter, utiliser la console et la boutique, démonstrations, rapport de qualité |
 | Vue d'ensemble des flux         | [docs/FLUX.md](docs/FLUX.md)                         | Chemin des données de bout en bout, ports, rôles, Saga, topics, jobs, dépannage                                                                                                                                                                                                   |
 | `services/`                   | [services/README.md](services/README.md)             | Les microservices métier, structure en couches                                                                                                                                                                                                                                      |
 | `services/orders-service/`    | [README](services/orders-service/README.md)          | Commandes, clients, Saga, réconciliation                                                                                                                                                                                                                                            |

@@ -3,7 +3,7 @@
 # Sections : installation (init, config) · démarrage par couches (up, up-stream, up-lake, up-obs, up-all, up-assistant,
 #   stop, down, reset)
 #   · exploitation (ps, logs, build, restart, shell, seed, backup-check) · ajout d'un service (new-service,
-#   db-add-schema) · démonstrations (demo*, chaos-*, check-counts, lake-job, restore-lake) · tests (test, gen, hooks,
+#   db-add-schema) · démonstrations (demo*, chaos-*, check-counts, lake-job, quality-report, restore-lake) · tests (test, gen, hooks,
 #   test-e2e).
 # Appelle : scripts/*.sh, data/databases/postgres/add-schema.sh, tools/chaos/*.sh, docker compose (compose.yaml + profils
 #   stream, lake, obs, demo, backup, assistant). Variables lues dans .env (ports pour make urls, clés pour make test-e2e).
@@ -94,6 +94,8 @@ check-counts: ## Comptages Kafka et PostgreSQL après une reprise (exactly-once)
 	$(DC) --profile stream --profile demo run --rm traffic-generator python compare_counts.py
 lake-job: ## Lance un job du lake : make lake-job j="staging.py orders --date 2026-11-02"
 	$(DC) $(LAKE) exec lake-batch ./run-job.sh $(j)
+quality-report: ## Rapport de qualité du lake (consumption/quality_report) : make quality-report DAYS=30
+	$(DC) $(LAKE) exec lake-batch ./run-job.sh quality_report.py $(or $(DAYS),7)
 restore-lake: ## Retour à une version Delta : make restore-lake VERSION=12
 	$(DC) $(LAKE) exec lake-batch ./run-job.sh time_travel_demo.py $(VERSION)
 

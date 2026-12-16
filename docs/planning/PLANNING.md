@@ -1,12 +1,12 @@
 # Planning : 2 personnes, 4 semaines
 
-> Note : ce planning date d'avant ADR-021 et ADR-022. Les mentions de Flink désignent le temps réel, aujourd'hui en Spark Structured Streaming (`data/spark-streaming/`) ; `docker/`, `streaming/`, `infra/` correspondent à `data/`, `gateway/`, `observability/`.
+> Note : ce planning date d'avant ADR-022. Les dossiers `docker/`, `streaming/`, `infra/` correspondent aujourd'hui à `data/`, `gateway/`, `observability/`.
 
 Du lundi 02/11/2026 au vendredi 27/11/2026. Suivi quotidien dans [`WatchStore_Planning_2_personnes.xlsx`](WatchStore_Planning_2_personnes.xlsx) (statut, avancement, charge).
 
 ## Point de départ
 
-Le code des 7 services, des jobs Flink, du lake et du front est écrit, et la configuration Docker est validée, mais **rien n'a encore tourné**. Le mois est donc organisé ainsi : faire tourner le projet (semaine 1), compléter ce qui manque pour les preuves du sujet (semaines 2 et 3), puis mesurer et préparer la soutenance (semaine 4).
+Le code des 7 services, des jobs Spark Structured Streaming, du lake et du front est écrit, et la configuration Docker est validée, mais **rien n'a encore tourné**. Le mois est donc organisé ainsi : faire tourner le projet (semaine 1), compléter ce qui manque pour les preuves du sujet (semaines 2 et 3), puis mesurer et préparer la soutenance (semaine 4).
 
 ## Répartition
 
@@ -23,7 +23,7 @@ La frontière entre les deux passe par les contrats : les API et les événement
 | Jalon | Date | Démonstration attendue |
 |---|---|---|
 | **J1 · Le projet tourne** | ven. 06/11 | `make up` et `make up-stream` démarrent ; commande payée et refusée de bout en bout ; `make test-e2e` vert |
-| **J2 · Le cœur est complet** | ven. 13/11 | Alerte de rupture en direct ; reprise de Flink sans perte ; service dégradé dans Grafana ; front complet |
+| **J2 · Le cœur est complet** | ven. 13/11 | Alerte de rupture en direct ; reprise du driver Spark sans perte ; service dégradé dans Grafana ; front complet |
 | **J3 · Données et logs** | ven. 20/11 | 4 zones du lake et retour de version ; sauvegarde restaurée ; requête suivie dans les logs ; EXPLAIN mesurés |
 | **J4 · Gel des fonctionnalités** | mer. 25/11 | Mercredi : plus aucune fonctionnalité, seulement corrections, mesures et documentation |
 | **J5 · Prêt pour la soutenance** | ven. 27/11 | Dossier relu, démonstration chronométrée, chacun défend les deux moitiés |
@@ -40,7 +40,7 @@ Priorités : **Must** = preuve exigée par le sujet ; **Should** = utile, à fai
 | T04 | P1 | Services Python au vert derrière la gateway : auth (comptes de démo), orders, inventory, payments, dashboard, logs | Chaque conteneur « healthy » dans `make ps` ; connexion admin réussie par la gateway (http://localhost:8080) | T03 | Must | 1.5 |
 | T05 | P1 | Catalogue PHP : installation Composer dans l'image, GraphQL qui répond, catalogue d'exemple chargé | Requête `products` renvoie les 4 montres d'exemple | T03 | Must | 1.5 |
 | T06 | P1 | Parcours commande de bout en bout par la gateway : payée, refusée avec stock rendu, 401, 403, idempotence | `make test-e2e` vert | T04, T05 | Must | 1 |
-| T07 | P2 | `make up-stream` : Kafka, Debezium (connecteurs enregistrés), Spark Structured Streaming démarré (historique : Flink à l'époque du planning) | Une commande créée apparaît dans watchstore.orders.v1 ; 5 jobs « RUNNING » sur http://localhost:8084 | T03 | Must | 2 |
+| T07 | P2 | `make up-stream` : Kafka, Debezium (connecteurs enregistrés), Spark Structured Streaming démarré | Une commande créée apparaît dans watchstore.orders.v1 ; les 12 requêtes actives dans http://localhost:9108/status | T03 | Must | 2 |
 
 Charge estimée : P1 5.0 jours, P2 5.0 jours (capacité : 5 jours chacun).
 
@@ -67,7 +67,7 @@ Charge estimée : P1 4.5 jours, P2 5 jours (capacité : 5 jours chacun).
 | T18 | P1 | Brancher la sauvegarde et la restauration vérifiée (conteneur ponctuel + `make backup-check`) | Restauration dans une base jetable avec comptages identiques | T03 | Must | 1 |
 | T19 | P1 | Mesures EXPLAIN avant et après index, PostgreSQL et MongoDB | Plans et temps réels collés dans le dossier, avec le volume de données | T06 | Must | 0.5 |
 | T21 | P2 | `make up-all` : ingestion raw, staging, curated, consumption, cron, catalogue de données, time travel | 4 zones visibles dans la console MinIO ; `make restore-lake` démontré | T07, T16 | Must | 2.5 |
-| T23 | P2 | Logs : vérifier la collecte de tous les services (Python, PHP, Flink, bases), recherche, suivi par trace, vérification de l'audit | Une commande suivie dans les logs par son trace_id ; audit « intact » | T03 | Must | 1 |
+| T23 | P2 | Logs : vérifier la collecte de tous les services (Python, PHP, Spark, bases), recherche, suivi par trace, vérification de l'audit | Une commande suivie dans les logs par son trace_id ; audit « intact » | T03 | Must | 1 |
 | T17 | P1 | Création des partitions des mois suivants et purge des tables outbox, en tâche planifiée | Partition du mois suivant présente ; outbox vidée des événements publiés | T07 | Should | 1 |
 | T20 | P1 | Envoi d'images produit vers MinIO (URL présignée en écriture) depuis le formulaire | Image affichée sur la fiche produit | T10 | Should | 1.5 |
 | T22 | P2 | Ventes par marque en zone consumption (lignes de commande + dimension produits) | Table daily_sales_by_brand alimentée | T21 | Should | 1 |
@@ -92,7 +92,7 @@ Charge estimée : P1 5.0 jours, P2 5.0 jours (capacité : 5 jours chacun).
 
 | Élément | Pourquoi | Dans le dossier |
 |---|---|---|
-| Bonus Generative AI, Flink CEP, OpenMetadata, Keycloak | Hors des exigences du sujet | Perspectives |
+| Bonus Generative AI, OpenMetadata, Keycloak | Hors des exigences du sujet | Perspectives |
 | Test de charge k6 et bilan Black Friday | Utile mais non exigé | Perspective |
 | Alerte de force brute sur l'audit | Bonus | Perspective |
 

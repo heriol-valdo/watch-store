@@ -1,4 +1,4 @@
-"""Limite de débit anti-rafale, en mémoire et propre à chaque réplica (complète les règles Flink).
+"""Limite de débit anti-rafale, en mémoire et propre à chaque réplica (complète les règles de fraude du temps réel).
 
 Entrées : requête HTTP (IP lue dans X-Real-IP posé par Nginx du storefront, sinon l'IP de la connexion), e-mail, action
 (register, login, checkout, lookup).
@@ -36,7 +36,7 @@ def _purge(now: float) -> None:
 
 
 def limit(request: Request, email: str, action: str) -> None:
-    """Anti-rafale en mémoire (par réplica) : complète les règles Flink, qui voient l'historique complet."""
+    """Anti-rafale en mémoire (par réplica) : complète les règles de fraude du temps réel, qui voient l'historique complet."""
     now = time.monotonic()
     _purge(now)
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")

@@ -1,13 +1,13 @@
-"""Briques communes des jobs PySpark Structured Streaming (remplacent les jobs Flink, ADR-009).
+"""Briques communes des jobs PySpark Structured Streaming, garanties de l'ADR-009.
 
 Fournit :
-- env(clé, défaut) et les seuils ALERT_* (mêmes variables et mêmes défauts que l'ancien code Flink) ;
+- env(clé, défaut) et les seuils ALERT_* (défauts documentés dans alert_rules.yaml) ;
 - spark_session() : une seule SparkSession locale (un seul driver pour les 7 jobs), S3A vers MinIO pour les checkpoints ;
 - kafka_stream(spark, topic) : lecture Kafka (read_committed, offsets dans le checkpoint, départ au début du topic) ;
 - parse(df) / valid(df) / dead_letters(df) : enveloppe contracts/events/event_envelope.schema.json, messages illisibles
   vers <topic>.dlq ({"reason", "raw"}) ;
 - text / num / has : accès au payload JSON ;
-- alert(...) : alerte à identifiant déterministe SHA-1 de « type|sujet|déclencheur » (même calcul que Flink) ;
+- alert(...) : alerte à identifiant déterministe SHA-1 de « type|sujet|déclencheur » : un rejeu donne le même identifiant ;
 - Sinks : PostgresSink (upsert JDBC par le driver), publish_alerts (topic watchstore.alerts.v1), StateFiles (état des
   jobs à règles séquentielles, un fichier JSON par micro-lot à côté du checkpoint).
 Le code reste compatible Python 3.8 (image spark:3.5.2-python3).
@@ -31,7 +31,7 @@ MINUTE_MS = 60_000
 
 
 def env(key: str, default: str) -> str:
-    """Variable d'environnement ; absente ou vide = défaut (comme Pipelines.env côté Flink)."""
+    """Variable d'environnement ; absente ou vide = défaut."""
     v = os.environ.get(key)
     return default if v is None or not v.strip() else v
 
@@ -139,7 +139,7 @@ def valid(raw: DataFrame) -> DataFrame:
 
 
 def dead_letters(raw: DataFrame) -> DataFrame:
-    """Messages rejetés, au format de la DLQ Flink : {"reason": ..., "raw": ...}."""
+    """Messages rejetés, au format DLQ : {"reason": ..., "raw": ...}."""
     return (parse(raw).where(F.col("_reason").isNotNull())
             .select(F.to_json(F.struct(F.col("_reason").alias("reason"), F.col("value").alias("raw"))).alias("value")))
 
@@ -179,14 +179,14 @@ def iso(ms: int) -> str:
 
 
 def alert_json(a: dict) -> str:
-    """Même forme que le JSON Jackson de Flink (noms de champs Java) : lu par le lake (raw/alerts)."""
+    """JSON de l'alerte en camelCase (alertId, alertType...) : lu par le lake (raw/alerts)."""
     return json.dumps({"alertId": a["alert_id"], "alertType": a["alert_type"], "severity": a["severity"],
                        "subjectId": a["subject_id"], "message": a["message"], "eventTime": iso(a["event_time_ms"])},
                       ensure_ascii=False)
 
 
 def round_half_up(x: float, digits: int) -> float:
-    """Math.round de Java (demi vers le haut), pas l'arrondi bancaire de Python."""
+    """Arrondi demi vers le haut, pas l'arrondi bancaire de Python."""
     f = 10 ** digits
     return math.floor(x * f + 0.5) / f
 

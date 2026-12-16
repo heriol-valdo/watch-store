@@ -163,6 +163,7 @@ Au premier lancement, `spark-submit` télécharge les paquets JVM (`SPARK_PACKAG
 |---|---|
 | `make up-lake` | socle + streaming + `lake-ingest`, `lake-batch`, `cron` |
 | `make lake-job j="staging.py orders --date 2026-11-02"` | lance un job dans `lake-batch` (`./run-job.sh`) |
+| `make quality-report DAYS=7` | rapport de qualité conservé (`consumption/quality_report`) |
 | `make restore-lake VERSION=12` | historique puis RESTORE de `curated/fact_stock_snapshots` |
 | `ruff check lake && cd lake && pytest -q` | lint et tests (comme la CI, job `lake`) |
 

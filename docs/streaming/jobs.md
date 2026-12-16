@@ -4,8 +4,8 @@ Code : `data/spark-streaming/jobs/`, un module par job. Point d'entrée : `data/
 démarre les 12 requêtes dans **un seul driver Spark** (conteneur `spark-streaming`, profil `stream`). Interface Spark :
 http://localhost:4040 (onglet Structured Streaming). État des requêtes : `/status` sur le port 9108.
 
-Ces jobs remplacent les 7 jobs Flink en Java de l'ancien dossier `streaming/` (ADR-021) : mêmes tables, même topic
-d'alertes, mêmes identifiants d'alerte, mêmes variables `ALERT_*` et mêmes défauts. Ajouter un job = un module dans
+Les 7 jobs (choix du moteur : ADR-021) écrivent dans les tables `analytics` et le topic d'alertes, avec des
+identifiants d'alerte déterministes et des seuils réglés par les variables `ALERT_*`. Ajouter un job = un module dans
 `jobs/` qui expose `QUERIES`, puis l'ajouter à `jobs/__init__.py`.
 
 | Job (module) | Requête(s) | Entrée | Transformation | Retard toléré | Déclencheur | Sortie | Onglet |
@@ -65,7 +65,7 @@ mouvementé n'est pas compté tant qu'il ne bouge pas.
 
 Toutes les alertes passent par `jobs/common.py` : PostgreSQL (`ON CONFLICT (alert_id) DO NOTHING`, exactement une
 fois en effet) et Kafka (`publish_alerts`, **au moins une fois** : le sink Kafka de Spark n'est pas transactionnel).
-`alert_id` = SHA-1 de `type|sujet|déclencheur`, même calcul que l'ancien code Flink : un rejeu ne crée pas de doublon en
+`alert_id` = SHA-1 de `type|sujet|déclencheur`, déterministe : un rejeu ne crée pas de doublon en
 base, et un consommateur du topic dédoublonne par `alertId`.
 Seuils : variables `ALERT_*` lues par `jobs/common.py` (`Thresholds`, vide ou absente = défaut du code). Elles sont
 déclarées dans `.env.example` avec les défauts du code et passées au conteneur `spark-streaming`

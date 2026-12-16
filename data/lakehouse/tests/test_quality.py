@@ -24,3 +24,4 @@ def test_ligne_negative_en_quarantaine(spark, monkeypatch):
     valid, rejected, report = quality.split(df, "x")
     assert report == {"read": 3, "valid": 1, "rejected": 2, "warned": 0}
     assert rejected.filter("array_contains(_violations, 'range:on_hand')").count() == 1
+

@@ -21,7 +21,7 @@ chore(infra): ajout de Loki
 Une fois par clone : `make hooks` (il faut `pre-commit`, par exemple `pipx install pre-commit`). Chaque commit lance
 alors la version rapide de la CI (`.pre-commit-config.yaml`) : gitleaks (aucun secret), ruff, validité des contrats
 OpenAPI, GraphQL et schémas JSON, configuration Docker Compose, YAML et JSON valides, pas de clé privée ni de fichier de plus d'1 Mo.
-Tout le dépôt d'un coup : `pre-commit run --all-files`. Les tests, Maven et le build du front restent en CI.
+Tout le dépôt d'un coup : `pre-commit run --all-files`. Les tests et le build du front restent en CI.
 
 ## Pull requests
 

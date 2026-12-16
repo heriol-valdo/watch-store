@@ -10,7 +10,7 @@ contrat) a changé**, et enfin un parcours de bout en bout sur la pile Docker r�
 Principes :
 
 - **Contrats d'abord** : le job `contracts-and-secrets` conditionne les jobs `python`, `php` et `front`.
-- **Monorepo sélectif** : `dorny/paths-filter` évite de tester Java quand seul le front a changé.
+- **Monorepo sélectif** : `dorny/paths-filter` évite de tester Spark quand seul le front a changé.
 - **Même outillage qu'en local** : les vérifications rapides existent aussi en pre-commit (`.pre-commit-config.yaml`).
 
 ## 2. Positionnement dans l'architecture
@@ -24,7 +24,7 @@ flowchart LR
   CS --> PY
   CH --> PHP["php (catalog)"]
   CS --> PHP
-  CH --> JV["java (streaming)"]
+  CH --> JV["streaming (Spark)"]
   CH --> LK["lake"]
   CH --> FR["front"]
   CS --> FR
@@ -50,7 +50,7 @@ Le workflow lit tout le dépôt : `contracts/`, `services/`, `libs/`, `data/spar
 
 | Fichier | Rôle |
 |---|---|
-| `ci.yml` | Workflow `ci` : 9 jobs (`changes`, `contracts-and-secrets`, `python`, `php`, `log-pipeline`, `java`, `lake`, `front`, `e2e`). |
+| `ci.yml` | Workflow `ci` : 9 jobs (`changes`, `contracts-and-secrets`, `python`, `php`, `log-pipeline`, `streaming`, `lake`, `front`, `e2e`). |
 
 ## 4. Fonctionnement technique et fonctionnel
 
@@ -111,7 +111,7 @@ Reproduire en local :
 | `python` | `make test` (tous les services de `PY_SERVICES` + contrats), `make gen` (modèles) ou `cd services/<s> && JWT_PUBLIC_KEY_PATH=/dev/null pytest -q` ; `ruff check services/<s> libs/python` |
 | `php` | `cd services/catalog-service && composer install && vendor/bin/phpstan analyse src --level=6 && vendor/bin/phpunit tests` |
 | `log-pipeline` | `make config` |
-| `java` | `cd streaming && mvn -B verify` |
+| `streaming` | `ruff check data/spark-streaming && cd data/spark-streaming && pytest -q` |
 | `lake` | `ruff check lake && cd lake && pytest -q` |
 | `front` | `cd frontend && npm ci && npm run build` |
 | `e2e` | `make up` puis `make test-e2e` |
@@ -121,7 +121,7 @@ Les vérifications rapides avant commit s'installent avec `make hooks` (gitleaks
 ## 7. Exemples pratiques
 
 - Une PR qui ne touche que `ui/console/` lance `changes`, `contracts-and-secrets`, `log-pipeline` et `front` ; `python`,
-  `php`, `java`, `lake` sont `skipped` ; `e2e` ne tourne pas (PR).
+  `php`, `streaming`, `lake` sont `skipped` ; `e2e` ne tourne pas (PR).
 - Une PR qui modifie `contracts/openapi/orders.v1.yaml` sans régénérer `services/orders-service/app/schemas/contract_models.py` échoue à
   l'étape « Les modèles générés sont à jour avec le contrat » du job `python (orders)`.
 - Retirer un champ du schéma GraphQL fait échouer l'étape `graphql-inspector diff` (changement incompatible : créer un

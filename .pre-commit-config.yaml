@@ -1,6 +1,6 @@
 # Vérifications avant chaque commit : la version rapide et locale de la CI (.github/workflows/ci.yml).
 # Installation, une fois par clone : make hooks   (lancer sur tout le dépôt : pre-commit run --all-files)
-# Les tests unitaires, Maven, le build du front et les tests e2e restent en CI (trop lents pour un commit).
+# Les tests unitaires, le build du front et les tests e2e restent en CI (trop lents pour un commit).
 default_install_hook_types: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

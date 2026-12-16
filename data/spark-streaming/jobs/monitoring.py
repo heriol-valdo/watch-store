@@ -1,4 +1,4 @@
-"""État des requêtes pour Prometheus et pour l'écran Flux du Dashboard (remplace l'API REST et les métriques Flink).
+"""État des requêtes pour Prometheus et pour l'écran Flux du Dashboard.
 
 Serveur HTTP du driver (port STREAMING_METRICS_PORT, défaut 9108) :
 - /metrics : format Prometheus, une série par requête (label query) ;

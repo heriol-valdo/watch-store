@@ -10,7 +10,8 @@ Traitement : décodage de l'enveloppe (from_json), dédoublonnage sur event_id, 
 propres à l'entité, customer_id remplacé par customer_key (HMAC-SHA256 avec PII_HASH_SECRET), règles de qualité
 du jeu DATASETS[entité] (conf/quality_rules.yaml, via quality.split).
 Sorties : staging/<entité> (lignes valides) et quarantine/<entité> (rejets + _violations + rejected_at), Delta
-partitionné par process_date ; métrique staging-<entité> {read, valid, rejected, warned} vers la Pushgateway.
+partitionné par process_date ; rapport de qualité dans consumption/quality_report (une ligne par mesure) ;
+métrique staging-<entité> {read, valid, rejected, warned} vers la Pushgateway.
 """
 import argparse
 import hashlib
@@ -22,7 +23,7 @@ from common import ZONES, push_success, spark
 from delta.tables import DeltaTable
 from pyspark.sql import functions as F
 from pyspark.sql.types import StringType
-from quality import split
+from quality import save_report, split
 
 ENVELOPE = ("event_id STRING, event_type STRING, event_time TIMESTAMP, source STRING, "
             "schema_version INT, trace_id STRING, payload STRING")
@@ -103,6 +104,10 @@ def main() -> None:
         (frame.write.format("delta").mode("overwrite").option("replaceWhere", f"process_date = '{a.date}'")
          .option("mergeSchema", "true")               # nouvelles colonnes (lines, customer_key...) sur une table existante
          .partitionBy("process_date").save(target))
+    # Détail par règle : nombre de lignes rejetées portant chaque violation (une ligne peut en porter plusieurs)
+    per_rule = {f"regle:{r['v']}": r["n"] for r in
+                rejected.select(F.explode("_violations").alias("v")).groupBy("v").agg(F.count("*").alias("n")).collect()}
+    save_report(s, f"{ZONES['consumption']}/quality_report", DATASETS[a.entity], a.entity, a.date, {**report, **per_rule})
     push_success(f"staging-{a.entity}", report)
     print(f"staging {a.entity} {a.date} : {report}")
 

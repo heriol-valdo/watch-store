@@ -1,6 +1,6 @@
 """Dead letter queue : un message illisible ne fait jamais tomber un job ; il part dans <topic>.dlq avec la raison.
 
-Une requête par topic lu (payments, inventory, clickstream), et non une par job comme avec Flink : chaque message
+Une requête par topic lu (payments, inventory, clickstream), et non une par job : chaque message
 rejeté n'est écrit qu'une fois. Format : {"reason": "...", "raw": "<message d'origine>"}. Aucun consommateur
 (inspection manuelle). Sink Kafka de Spark : au moins une fois (un rejeu peut republier un message déjà rejeté).
 """

@@ -2,7 +2,8 @@
 
 | Dossier | Contenu |
 |---|---|
-| `adr/` | 20 Architecture Decision Records |
+| `GUIDE_UTILISATION.md` | guide d'utilisation : installation, comptes, console, boutique, démonstrations |
+| `adr/` | 22 Architecture Decision Records |
 | `diagrams/` | sources Graphviz (.dot) et images : architecture, monorepo, PostgreSQL, Saga, lake |
 | `security/rbac_matrix.md` | matrice des droits et scopes des comptes techniques |
 | `data/lakehouse/zones.md` | zones du lakehouse et règles de passage |
@@ -98,7 +99,7 @@ La page `docs/lake/out/catalog.html` n'existe qu'après le job `catalog_refresh`
 
 | Question | Où lire |
 |---|---|
-| Pourquoi Spark Structured Streaming pour le temps réel (et plus Flink) ? | `adr/adr-021.md` (historique : `adr/adr-008.md`) |
+| Pourquoi Spark Structured Streaming pour le temps réel ? | `adr/adr-021.md` (lake : `adr/adr-008.md`) |
 | Quel rôle peut appeler `PATCH /v1/orders/{id}/status` ? | `security/rbac_matrix.md` |
 | À quel rythme les KPI sont-ils mis à jour ? | `FLUX.md`, section 9 ; `streaming/README.md` |
 | À quelle heure tourne le job `curated` ? | `data/lakehouse/zones.md` (et `data/cron/ofelia.ini`) |

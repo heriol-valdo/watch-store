@@ -122,3 +122,22 @@ def split(df: DataFrame, dataset: str) -> tuple[DataFrame, DataFrame, dict[str, 
     warned = df.filter(~blocking & (F.size("_violations") > 0))   # règles non bloquantes : comptées seulement
     report = {"read": df.count(), "valid": valid.count(), "rejected": rejected.count(), "warned": warned.count(), **stats}
     return valid, rejected, report
+
+
+REPORT_SCHEMA = "dataset STRING, entity STRING, process_date DATE, metric STRING, value LONG, computed_at TIMESTAMP"
+
+
+def save_report(s, path: str, dataset: str, entity: str, day: str, report: dict[str, int]) -> None:
+    """Rapport de qualité conservé : une ligne par mesure (read, valid, rejected, warned, puis une par règle).
+
+    Table Delta partitionnée par process_date ; on réécrit seulement (process_date, entity) : relancer le job
+    sur la même journée remplace le rapport au lieu de le doubler. L'historique Delta garde les versions passées.
+    """
+    rows = [(dataset, entity, k, int(v)) for k, v in report.items()]
+    df = (s.createDataFrame(rows, "dataset STRING, entity STRING, metric STRING, value LONG")
+          .withColumn("process_date", F.lit(day).cast("date"))
+          .withColumn("computed_at", F.current_timestamp())
+          .select("dataset", "entity", "process_date", "metric", "value", "computed_at"))
+    (df.write.format("delta").mode("overwrite")
+     .option("replaceWhere", f"process_date = '{day}' AND entity = '{entity}'")
+     .partitionBy("process_date").save(path))

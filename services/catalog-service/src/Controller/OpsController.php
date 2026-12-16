@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** /healthz et /metrics : mêmes conventions que les services Python et Java. */
+/** /healthz et /metrics : mêmes conventions que les services Python. */
 final class OpsController
 {
     public function __construct(private readonly CollectorRegistry $registry) {}
