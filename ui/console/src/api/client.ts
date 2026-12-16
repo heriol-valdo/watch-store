@@ -26,9 +26,16 @@ const bearer: Middleware = {
   onResponse({ response }) {
     // Un jeton refusé par la gateway (expiré/révoqué) doit quitter l'espace privé immédiatement.
     if (response.status === 401 && session()) logout();
+    // Pendant une panne, un proxy peut renvoyer une page HTML au lieu du JSON du contrat : on la remplace par
+    // une erreur 502 au format commun, pour que l'écran affiche « Service indisponible » au lieu de planter.
+    if ((response.headers.get("content-type") ?? "").includes("text/html")) return unavailable();
     return response;
   },
 };
+
+const unavailable = () =>
+  new Response(JSON.stringify({ code: "SERVICE_UNAVAILABLE", message: BY_STATUS[502] }),
+    { status: 502, headers: { "Content-Type": "application/json" } });
 
 function make<P extends {}>(base: string) {
   const c = createClient<P>({ baseUrl: base });
@@ -88,7 +95,8 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
     body: JSON.stringify({ query, variables }),
   });
   if (r.status === 401 && session()) logout();
-  const body = await r.json();
+  let body: { data?: T; errors?: { message: string }[] };
+  try { body = await r.json(); } catch { throw new ApiProblem(r.status >= 500 ? r.status : 502, "SERVICE_UNAVAILABLE", BY_STATUS[502]!); }
   if (body.errors?.length) throw new Error(body.errors.map((e: { message: string }) => e.message).join(" ; "));
   return body.data as T;
 }
