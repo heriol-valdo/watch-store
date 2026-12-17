@@ -70,4 +70,6 @@ def handle(ctx, df: DataFrame, batch_id: int) -> None:
     store.save(batch_id, state)
 
 
-QUERIES = [Query("warehouse_fill", INVENTORY, stock_events, handle, mode="append", trigger="10 seconds")]
+# 1 s : cible logistics « événement vers écran p95 < 5 s » (make latency-check) ; topic inventory peu volumineux,
+# un micro-lot vide coûte quelques millisecondes, un micro-lot avec données environ 1,7 s
+QUERIES = [Query("warehouse_fill", INVENTORY, stock_events, handle, mode="append", trigger="1 second")]

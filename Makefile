@@ -94,6 +94,8 @@ alert-delay: ## Délai panne vers alerte (cible < 10 s) : make alert-delay s=pay
 	bash tools/chaos/alert_delay.sh $(or $(s),payments) $(or $(m),stop)
 check-counts: ## Comptages Kafka et PostgreSQL après une reprise (exactly-once)
 	$(DC) --profile stream --profile demo run --rm traffic-generator python compare_counts.py
+latency-check: ## Délais de bout en bout : stock vers onglet Logistique (p95 < 5 s), prix vers boutique (< 1 min)
+	$(DC) --profile stream --profile demo run --rm --build traffic-generator python latency_check.py $(if $(RUNS),--runs $(RUNS))
 load-test: ## Test de charge : latences API (p50/p95/p99), intégrité de la base, quotas, EXPLAIN ANALYZE
 	$(DC) --profile stream --profile demo run --rm --build traffic-generator python load_test.py $(if $(LEVELS),--levels $(LEVELS)) $(if $(DURATION),--duration $(DURATION))
 lake-job: ## Lance un job du lake : make lake-job j="staging.py orders --date 2026-11-02"

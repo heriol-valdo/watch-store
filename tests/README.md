@@ -12,7 +12,7 @@ Les tests **unitaires** restent à côté du code qu'ils testent (règle du mono
 | Tests | Où | Lancés par |
 |---|---|---|
 | Parcours de bout en bout | `tests/e2e/` | `make test-e2e`, job CI `e2e` |
-| Charge, intégrité sous charge, quotas, plans d'exécution | `tests/charge/` (script `tools/traffic-generator/load_test.py`) | `make load-test` |
+| Charge, intégrité sous charge, quotas, plans d'exécution, délais de bout en bout | `tests/charge/` (scripts `tools/traffic-generator/load_test.py` et `latency_check.py`) | `make load-test`, `make latency-check` |
 | Services Python | `services/{auth,orders,inventory,payments,logs}/tests/` | `make test` (auth, orders, payments, logs), job CI `python` (matrice des 6 services) |
 | Service PHP (Catalogue) | `services/catalog-service/tests/Unit/` | job CI `php` (`phpunit`) |
 | Jobs Spark Structured Streaming (PySpark) | `data/spark-streaming/tests/` | job CI `streaming` (`pytest -q`) |
