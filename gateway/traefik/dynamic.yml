@@ -10,7 +10,7 @@ http:
       forwardAuth:
         address: http://auth:8000/v1/auth/verify
         authResponseHeaders: [X-User-Sub, X-User-Roles]
-    rate-limit:                   # valeurs de départ, à ajuster après le test de charge
+    rate-limit:                   # validé par le test de charge (tests/charge) : au-dessus de la capacité d'une instance
       rateLimit: { average: 50, burst: 100 }
     api-chain:                    # protection standard d'une API métier
       chain: { middlewares: [rate-limit, jwt-auth] }

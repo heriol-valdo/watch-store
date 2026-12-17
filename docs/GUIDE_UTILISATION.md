@@ -93,6 +93,7 @@ Elles demandent le temps réel (`make up-stream` ou `make up-all`).
 | `make chaos-spark` puis `make check-counts` | arrêt brutal du traitement temps réel, reprise automatique, comptages identiques |
 | `make restore-lake VERSION=n` | historique d'une table du lake et retour à une version passée |
 | `make quality-report` | rapport de qualité des données du lake (section 7) |
+| `make load-test` | test de charge : latences, intégrité de la base sous charge, quotas (résultats : `tests/charge/README.md`) |
 | `make backup-check` | sauvegarde des bases et restauration vérifiée |
 
 ## 7. Le rapport de qualité des données

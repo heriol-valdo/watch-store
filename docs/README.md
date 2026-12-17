@@ -3,6 +3,8 @@
 | Dossier | Contenu |
 |---|---|
 | `GUIDE_UTILISATION.md` | guide d'utilisation : installation, comptes, console, boutique, démonstrations |
+| `GRILLE_COMPETENCES.md` | grille du bloc 1 (C1.1 à C2.4) : chaque critère relié à sa preuve et à sa commande |
+| `VEILLE_TECHNOLOGIQUE.md` | veille streaming et traitement : critères, solutions comparées, pistes surveillées |
 | `adr/` | 22 Architecture Decision Records |
 | `diagrams/` | sources Graphviz (.dot) et images : architecture, monorepo, PostgreSQL, Saga, lake |
 | `security/rbac_matrix.md` | matrice des droits et scopes des comptes techniques |
