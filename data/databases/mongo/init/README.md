@@ -31,7 +31,7 @@ data/databases/mongo/init/
 
 ## 4. Fonctionnement technique et fonctionnel
 
-**Validateur de `products`** (`validationLevel: strict`, `validationAction: error`) — champs obligatoires :
+**Validateur de `products`** (`validationLevel: strict`, `validationAction: error`). Champs obligatoires :
 `product_id` (motif `^WS-[0-9]{6}$`), `sku`, `name` (2 à 120 caractères), `brand`, `category` (`automatique`,
 `quartz`, `connectee`, `bracelet`), `price_cents` (entier ≥ 1, en centimes comme PostgreSQL), `currency` (`EUR`),
 `status` (`active`, `inactive`), `launch_date` (date, sert à la règle Black Friday), `attributes` (objet),

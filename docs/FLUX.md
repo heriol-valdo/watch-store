@@ -755,8 +755,8 @@ les appels `/v1` vont aux services par la gateway.
 
   Masquer un onglet n'est qu'un confort d'affichage (`RoleGuard`) : l'API renvoie 403 de toute façon.
 - **Alertes sonores** (`src/lib/alerts.ts`) : une seule connexion SSE pour toute la console ; à chaque nouvelle
-  alerte, un son généré par le navigateur (Web Audio) — **critique** : double bip aigu, **attention** : un bip,
-  **info** : silencieux (paniers abandonnés, trop fréquents) — au plus un son toutes les 3 s, et une notification en bas
+  alerte, un son généré par le navigateur (Web Audio). **Critique** : double bip aigu, **attention** : un bip,
+  **info** : silencieux (paniers abandonnés, trop fréquents). Au plus un son toutes les 3 s, et une notification en bas
   à droite. Le son se coupe dans l'en-tête (réglage gardé par le navigateur) ; « Tester le son » est dans le menu de compte.
 - Les compteurs « À traiter » de la barre latérale sont rafraîchis toutes les 20 s (`src/lib/todo.ts`).
 

@@ -1,4 +1,4 @@
-# ui/console/src/pages — les écrans de la console
+# ui/console/src/pages : les écrans de la console
 
 ## 1. Présentation et rôle
 
