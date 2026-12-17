@@ -39,3 +39,12 @@ vérifiée par le resolver en GraphQL. En cas de doute, refus (moindre droit).
 
 Le code de livraison (4 chiffres) n'est renvoyé qu'au compte technique de la boutique (GET /v1/orders/{id} avec
 service_account), qui ne le montre qu'au client (suivi par e-mail + référence) ; ni la logistique ni le livreur ne le voient.
+
+## Quotas
+
+| Où | Limite | Réponse au-delà | Comment l'intégrer |
+|---|---|---|---|
+| Toutes les routes `/v1/*` (Traefik, `gateway/traefik/dynamic.yml`) | 50 requêtes par seconde en moyenne, pointe 100, par adresse IP | `429 Too Many Requests` avec `Retry-After` | Attendre `Retry-After` puis rejouer ; avec une `Idempotency-Key`, rejouer une commande est sans risque |
+| `POST /v1/auth/login` (Redis, service Auth) | Tentatives de connexion limitées par couple e-mail et adresse IP, sur une fenêtre fixe (compteur Redis avec expiration) | `429 TOO_MANY_ATTEMPTS` | Afficher « réessayez plus tard » |
+
+Mesures : `tests/charge/README.md` (une rafale de 1 000 requêtes donne 844 réponses 429).

@@ -13,6 +13,7 @@ Il contient aussi `compare_counts.py`, qui prouve l'**exactly-once** après une 
 | `generate.py` | Sessions de navigation (Kafka `watchstore.clickstream.v1`) et commandes (`POST /v1/orders` via Traefik) |
 | `customers.py` | 160 clients fictifs déterministes |
 | `compare_counts.py` | Compare les `payment_captured` de Kafka et la somme `orders_count` calculée par Spark Structured Streaming |
+| `load_test.py` | Test de charge (`make load-test`) : latences p50/p95/p99, intégrité de la base sous charge, quotas, EXPLAIN ANALYZE ; résultats dans `tests/charge/` |
 | `Dockerfile` | Image `watchstore/traffic-generator:dev` |
 
 ## 2. Positionnement dans l'architecture
@@ -37,7 +38,7 @@ flowchart LR
 | Entrant | `Makefile` | `docker compose run --rm` | profils `stream` et `demo` activés |
 | Sortant | `traefik:8080` (`GATEWAY_URL`) | HTTP | jeton du compte technique `svc-web` (scope `orders:create`), GraphQL du catalogue, création de clients et de commandes |
 | Sortant | `kafka:9092` (`KAFKA_BOOTSTRAP`) | Kafka | producteur idempotent vers `watchstore.clickstream.v1` ; consommateur `read_committed` de `watchstore.payments.v1` (comptage) |
-| Sortant | `postgres:5432` (`ANALYTICS_DSN`) | SQL | rôle `backup_ro`, lecture seule de `orders.customers` et `analytics.kpi_windows` |
+| Sortant | `postgres:5432` (`ANALYTICS_DSN`) | SQL | rôle `backup_ro`, lecture seule de `orders.customers` et `analytics.kpi_windows` ; pour `load_test.py`, contrôles d'intégrité (`orders`, `inventory`) et `EXPLAIN ANALYZE` |
 
 ## 3. Structure détaillée
 
@@ -47,13 +48,15 @@ tools/traffic-generator/
 ├── Dockerfile
 ├── generate.py          point d'entrée par défaut (CMD de l'image)
 ├── customers.py         module importé par generate.py
-└── compare_counts.py    point d'entrée de make check-counts
+├── compare_counts.py    point d'entrée de make check-counts
+└── load_test.py         point d'entrée de make load-test
 ```
 
 | Fichier | Rôle |
 |---|---|
 | `Dockerfile` | `python:${PYTHON_VERSION}-slim` (argument de build passé par `tools/compose.yaml`, `3.12` par défaut) + `httpx`, `confluent-kafka`, `asyncpg` ; copie les `*.py` ; `CMD ["python", "generate.py"]`. Contexte de build = ce dossier (`tools/compose.yaml`). |
 | `generate.py` | Boucle infinie de sessions ; options `--rate`, `--burst`, `--declined`. |
+| `load_test.py` | Paliers de clients simultanés (`--levels`, `--duration`) ; carte de test 0000 pour que la Saga rende le stock ; rapport Markdown sur la sortie standard. |
 | `customers.py` | `customers(n=160)` : liste de dicts `{email, first_name, last_name, phone, country_code}`, graine fixe `2026`. |
 | `compare_counts.py` | `kafka_count()` et `spark_count()`, affiche l'écart. |
 

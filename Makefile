@@ -92,6 +92,8 @@ chaos-spark: ## Arrêt brutal (kill -9) du driver Spark Streaming : reprise depu
 	bash tools/chaos/kill_spark_streaming.sh
 check-counts: ## Comptages Kafka et PostgreSQL après une reprise (exactly-once)
 	$(DC) --profile stream --profile demo run --rm traffic-generator python compare_counts.py
+load-test: ## Test de charge : latences API (p50/p95/p99), intégrité de la base, quotas, EXPLAIN ANALYZE
+	$(DC) --profile stream --profile demo run --rm --build traffic-generator python load_test.py $(if $(LEVELS),--levels $(LEVELS)) $(if $(DURATION),--duration $(DURATION))
 lake-job: ## Lance un job du lake : make lake-job j="staging.py orders --date 2026-11-02"
 	$(DC) $(LAKE) exec lake-batch ./run-job.sh $(j)
 quality-report: ## Rapport de qualité du lake (consumption/quality_report) : make quality-report DAYS=30
