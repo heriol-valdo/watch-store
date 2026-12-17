@@ -69,7 +69,7 @@ data/spark-streaming/
 | `low_stock_alert` | règle à état (seuil franchi, réarmement) | append | 10 s |
 | `payment_failure_spike` | fenêtre glissante 5 min / 1 min, watermark 2 min | append | 10 s |
 | `abandoned_cart` | `session_window` 30 min, watermark 5 min | append | 10 s |
-| `warehouse_fill` | règle à état (unités par produit) | append | 10 s |
+| `warehouse_fill` | règle à état (unités par produit) | append | 1 s (cible logistics : écran p95 < 5 s) |
 | `order_peak` | fenêtre fixe 1 min, puis règle à état | append | 10 s |
 | `fraud_velocity` | fenêtre glissante 10 min / 1 min par client | append | 5 s |
 | `fraud_amount` | règle à état (historique par client) | append | 5 s |

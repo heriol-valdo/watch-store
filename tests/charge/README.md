@@ -154,3 +154,23 @@ Correctifs :
 - la règle est évaluée toutes les 2 s avec `for: 4s` (`observability/prometheus/rules.yml`).
 
 La condition `for: 4s` demande que la panne dure au moins 4 s, soit plusieurs collectes en échec de suite : un seul échec isolé ne déclenche pas d'alerte.
+
+## 6. Délais de bout en bout : logistique et catalogue
+
+`make latency-check` (script `tools/traffic-generator/latency_check.py`, 30 essais par mesure) :
+
+- **Logistique.** Une réception d'une unité de stock passe par PostgreSQL, l'outbox, Debezium, Kafka, Spark (`warehouse_fill`), `analytics.warehouse_fill` et l'API Dashboard. Le script mesure le délai jusqu'à l'API (chaîne de traitement seule) et jusqu'à l'écran. Pour l'écran, un second observateur relit le taux comme la console, chaque seconde, à un instant quelconque.
+- **Catalogue.** Un changement de prix fait par `catalog_manager` (mutation GraphQL `updateProduct`) est mesuré jusqu'au prix affiché par la boutique. Le prix d'origine est remis après chaque essai.
+
+| Mesure | Médiane | p95 | Max | Cible |
+|---|---|---|---|---|
+| Réception de stock jusqu'à l'API Logistique | 3,0 s | 3,3 s | 3,3 s | |
+| Réception de stock jusqu'à l'onglet Logistique | 3,4 s | **4,1 s** | 4,2 s | p95 < 5 s |
+| Changement de prix jusqu'à la boutique | 0,1 s | **0,1 s** | 0,1 s | < 60 s |
+
+**Le prix est pris en compte immédiatement.** La boutique lit le catalogue à chaque requête, sans cache.
+
+**La logistique ne tenait pas sa cible au départ :** 9 s en médiane et 11,2 s au p95 jusqu'à l'API, plus jusqu'à 10 s d'attente du rafraîchissement de la console. Deux réglages ont corrigé cela :
+
+- **Spark :** le déclencheur de `warehouse_fill` passe de 10 s à 1 s (`data/spark-streaming/jobs/warehouse_fill.py`). Le topic `inventory` est peu volumineux : un micro-lot vide coûte environ 8 ms, un micro-lot avec données environ 1,7 s. Le driver reste à environ 4 % de CPU au repos.
+- **Console :** l'onglet Logistique relit le taux de remplissage chaque seconde (`ui/console/src/pages/Logistics.tsx`). C'est une requête légère, très en dessous du quota. Les listes de commandes restent rafraîchies toutes les 10 s.
