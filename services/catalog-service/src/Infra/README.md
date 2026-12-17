@@ -56,7 +56,7 @@ Infra/
    `ServiceToken::get()` → Redis (succès) ou Auth puis Redis (une fois au plus par requête).
 2. Le jeton part dans l'en-tête `Authorization` des appels `ResilientClient` vers Inventory et Orders ;
    un échec (Auth ou Redis injoignable) devient l'erreur GraphQL `DEPENDENCY_UNAVAILABLE`.
-3. Fin de requête → `HttpMetrics::observe()` → Redis ; Prometheus lit `/metrics` toutes les 5 s.
+3. Fin de requête → `HttpMetrics::observe()` → Redis ; Prometheus lit `/metrics` toutes les 2 s.
 4. Spans → `BatchSpanProcessor` → `forceFlush()` en fin de requête → collecteur → Jaeger.
 
 ## 6. Démarrage et exécution

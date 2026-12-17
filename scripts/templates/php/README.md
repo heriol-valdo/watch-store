@@ -74,7 +74,7 @@ Fichiers ajoutés par le script dans le service généré (absents du modèle) :
    vérifier le jeton par Auth (ForwardAuth), puis transmet au conteneur sur le port 8000.
 2. FrankenPHP exécute `public/index.php`, qui écrit une ligne JSON sur stdout et renvoie 404 (route non
    implémentée).
-3. Docker envoie la ligne de log à Fluent Bit, puis Loki ; Prometheus lit `/metrics` toutes les 5 s.
+3. Docker envoie la ligne de log à Fluent Bit, puis Loki ; Prometheus lit `/metrics` toutes les 2 s.
 
 ## 6. Démarrage et exécution
 

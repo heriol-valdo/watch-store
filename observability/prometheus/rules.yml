@@ -1,20 +1,28 @@
 # observability/prometheus/rules.yml : règles d'enregistrement et d'alerte, chargées par rule_files de prometheus.yml
-# (évaluées toutes les 5 s). service:error_ratio:5m est lue par le service Dashboard (/v1/platform/health).
+# (toutes les 5 s ; 2 s pour le groupe disponibilite). service:error_ratio:5m est lue par le service Dashboard (/v1/platform/health).
 # Alertes : ServiceDown, ServiceErrorRateHigh, KafkaConsumerLagHigh, LogPipelineStalled, BatchJobNotSucceeded.
 # Statut « dégradé » (ADR-015). Seuils de départ repris du sujet, à ajuster après mesure.
 # Pas d'Alertmanager : aucune notification n'est envoyée. Les alertes se lisent dans Prometheus
 # (http://localhost:${PROMETHEUS_PORT}/alerts) et dans Grafana (Alerting > Alert rules, règles de la
 # source de données Prometheus), ainsi que par la requête ALERTS{alertstate="firing"}.
 groups:
+  # Disponibilité évaluée toutes les 2 s : panne vers alerte < 10 s (cible admin), mesurée par make alert-delay.
+  - name: disponibilite
+    interval: 2s
+    rules:
+      # Deux cas : service qui ne répond plus (up == 0, processus gelé) ; conteneur arrêté, dont la cible disparaît
+      # de la découverte Docker (vu dans la dernière heure, absent maintenant). Sans le second, un arrêt n'alerte jamais.
+      - alert: ServiceDown
+        expr: |
+          up{job=~"watchstore|pushgateway"} == 0
+          or (group by (job, service) (max_over_time(up{job="watchstore"}[1h])) unless on (service) up{job="watchstore"})
+        for: 4s
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.service }} ne répond plus" }
   - name: watchstore
     rules:
       - record: service:error_ratio:5m      # lue par le service Dashboard pour le statut OK / dégradé
         expr: sum by (instance, service) (rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum by (instance, service) (rate(http_requests_total[5m])), 1e-9)
-      - alert: ServiceDown
-        expr: up{job=~"watchstore|pushgateway"} == 0
-        for: 10s
-        labels: { severity: critical }
-        annotations: { summary: "{{ $labels.service }} ne répond plus" }
       - alert: ServiceErrorRateHigh
         expr: sum by (service) (rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum by (service) (rate(http_requests_total[5m])), 1e-9) > 0.01
         for: 2m

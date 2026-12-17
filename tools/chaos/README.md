@@ -8,6 +8,7 @@ propriétés exigées par le sujet :
 | Script | Cible make | Panne | Ce qu'on démontre |
 |---|---|---|---|
 | `stop_service.sh` | `make chaos-stock` (= `stop_service.sh inventory 60`) | Le service `inventory` est arrêté 60 s | Résilience de la Saga : timeouts, disjoncteur ouvert dans Orders, statut « dégradé » dans Grafana |
+| `alert_delay.sh` | `make alert-delay` (`s=payments m=stop` par défaut, ou `m=pause`) | Le service est arrêté (ou gelé), puis relancé | Délai panne vers statut dégradé et vers alerte `ServiceDown` (cible admin < 10 s) ; mesures dans `tests/charge/README.md` |
 | `kill_spark_streaming.sh` | `make chaos-spark` | `SIGKILL` du conteneur `spark-streaming` (le driver Spark), puis redémarrage | Reprise de chaque requête depuis son checkpoint, sans perte ni doublon en base (vérifiée par `make check-counts`) |
 
 Les scripts tournent **sur la machine** (pas dans un conteneur) et pilotent Docker Compose depuis la racine du dépôt.
@@ -16,7 +17,8 @@ Les scripts tournent **sur la machine** (pas dans un conteneur) et pilotent Dock
 
 ```mermaid
 flowchart LR
-  MK["Makefile<br/>chaos-stock, chaos-spark"] --> S1["stop_service.sh"]
+  MK["Makefile<br/>chaos-stock, chaos-spark, alert-delay"] --> S1["stop_service.sh"]
+  MK --> S3["alert_delay.sh"]
   MK --> S2["kill_spark_streaming.sh"]
   S1 -->|"docker compose stop / start"| INV["inventory"]
   S2 -->|"docker compose --profile stream kill -s SIGKILL / start"| TM["spark-streaming"]
@@ -35,6 +37,7 @@ réponses HTTP des services, dans Prometheus et Grafana (profil `obs`) et dans l
 ```
 tools/chaos/
 ├── README.md
+├── alert_delay.sh
 ├── kill_spark_streaming.sh
 └── stop_service.sh
 ```
@@ -42,6 +45,7 @@ tools/chaos/
 | Fichier | Rôle |
 |---|---|
 | `stop_service.sh` | `stop_service.sh <service> [secondes]` : `docker compose stop`, pause (60 s par défaut), `docker compose start`. Générique : fonctionne pour n'importe quel service. **Point d'entrée** de `make chaos-stock`. |
+| `alert_delay.sh` | `alert_delay.sh <service> [stop\|pause]` : panne, puis interrogation de l'API Prometheus (`PROMETHEUS_PORT`) toutes les 0,5 s jusqu'à `up` différent de 1 (statut dégradé) et `ALERTS{alertname="ServiceDown",alertstate="firing"}` ; relance et attend `up == 1`. Exige le profil `obs`. **Point d'entrée** de `make alert-delay`. |
 | `kill_spark_streaming.sh` | Lit `/status` (port 9108), `docker compose --profile stream kill -s SIGKILL spark-streaming`, pause de 10 s, `docker compose --profile stream start spark-streaming`, puis attend dans les logs le redémarrage des requêtes (jusqu'à 3 min). **Point d'entrée** de `make chaos-spark`. |
 
 ## 4. Fonctionnement technique et fonctionnel

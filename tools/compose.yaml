@@ -50,6 +50,7 @@ services:
       GATEWAY_URL: http://traefik:8080
       KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
       SVC_WEB_API_KEY: ${SVC_WEB_API_KEY}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}   # make load-test : compte analyst@watchstore.local (API Dashboard)
       ANALYTICS_DSN: postgresql://backup_ro:${BACKUP_DB_PWD}@postgres:5432/${POSTGRES_DB}
 
   backup:               # make backup-check : sauvegarde PostgreSQL + MongoDB vers MinIO, puis restauration vérifiée

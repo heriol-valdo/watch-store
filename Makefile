@@ -90,6 +90,8 @@ chaos-stock: ## Service Stock arrêté 60 s : circuit breaker ouvert, statut dé
 	bash tools/chaos/stop_service.sh inventory 60
 chaos-spark: ## Arrêt brutal (kill -9) du driver Spark Streaming : reprise depuis les checkpoints
 	bash tools/chaos/kill_spark_streaming.sh
+alert-delay: ## Délai panne vers alerte (cible < 10 s) : make alert-delay s=payments m=stop|pause
+	bash tools/chaos/alert_delay.sh $(or $(s),payments) $(or $(m),stop)
 check-counts: ## Comptages Kafka et PostgreSQL après une reprise (exactly-once)
 	$(DC) --profile stream --profile demo run --rm traffic-generator python compare_counts.py
 load-test: ## Test de charge : latences API (p50/p95/p99), intégrité de la base, quotas, EXPLAIN ANALYZE
