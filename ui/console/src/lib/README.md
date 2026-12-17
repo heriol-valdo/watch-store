@@ -1,4 +1,4 @@
-# ui/console/src/lib — session, temps réel et utilitaires
+# ui/console/src/lib : session, temps réel et utilitaires
 
 ## 1. Présentation et rôle
 
@@ -63,7 +63,7 @@ lib/
 - **SSE** : `EventSource` ne permet pas d'en-tête `Authorization`, d'où `fetch` + `TextDecoderStream`. Les
   événements sont séparés par une ligne vide ; seule la ligne `data: ` est décodée en JSON. Le serveur envoie un
   `: keep-alive` chaque seconde.
-- **Alertes** : son Web Audio — critique : 2 bips à 988 Hz puis 1319 Hz ; attention : 1 bip à 660 Hz ; info :
+- **Alertes** : son Web Audio. Critique : 2 bips à 988 Hz puis 1319 Hz ; attention : 1 bip à 660 Hz ; info :
   silencieux ; au plus un son toutes les 3 s (sauf test). Préférence dans `localStorage` (`watchstore.sound`).
   Activer le son joue un bip de confirmation (et débloque l'audio du navigateur par ce clic).
 - **Compteurs** : `critical`/`warning` = alertes de la dernière heure ; `lowStock`, `outOfStock` (disponible = 0) ;

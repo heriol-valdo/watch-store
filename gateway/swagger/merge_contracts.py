@@ -49,7 +49,7 @@ def main(contracts: Path, out: Path) -> None:
 
     merged = {
         "openapi": "3.1.0",
-        "info": {"title": "WatchStore — toutes les API", "version": "1.0.0", "description": ""},
+        "info": {"title": "WatchStore : toutes les API", "version": "1.0.0", "description": ""},
         "servers": [{"url": "http://localhost:8080/v1", "description": "Gateway Traefik"}],
         "tags": [], "paths": {}, "components": {},
     }

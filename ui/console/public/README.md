@@ -1,4 +1,4 @@
-# ui/console/public — fichiers statiques de la console
+# ui/console/public : fichiers statiques de la console
 
 ## 1. Présentation et rôle
 

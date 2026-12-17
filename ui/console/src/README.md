@@ -1,4 +1,4 @@
-# ui/console/src — code de la console SolidJS
+# ui/console/src : code de la console SolidJS
 
 ## 1. Présentation et rôle
 
