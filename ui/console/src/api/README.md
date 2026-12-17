@@ -1,4 +1,4 @@
-# ui/console/src/api — clients HTTP typés et GraphQL
+# ui/console/src/api : clients HTTP typés et GraphQL
 
 ## 1. Présentation et rôle
 

@@ -1,4 +1,4 @@
-# ui/console/src/components — composants réutilisables
+# ui/console/src/components : composants réutilisables
 
 ## 1. Présentation et rôle
 
@@ -121,7 +121,7 @@ Pas d'exécution autonome : composants importés par les pages. Vérification : 
 - Logo : le modifier dans `Brand.tsx` **et** `public/favicon.svg` (dessin dupliqué).
 - Styles : sections « Tableaux (components/DataTable.tsx) », « Formulaires » et « Chargements » de `styles.css` ;
   infobulles, `.hint-i`, squelettes de listes et bouton d'export dans `layout.css`.
-- Piège : `DataTable` ne pagine pas côté serveur ; il n'affiche — et n'exporte — que ce que la page a chargé
+- Piège : `DataTable` ne pagine pas côté serveur ; il n'affiche et n'exporte que ce que la page a chargé
   (ex. 100 commandes).
 - Piège : utiliser `resource.loading` au lieu de `pending(resource)` pour un loader le ferait clignoter à chaque
   rafraîchissement automatique.

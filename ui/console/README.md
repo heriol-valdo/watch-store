@@ -174,7 +174,7 @@ qu'un confort : une route saisie à la main affiche la page, mais l'API répond 
 | Vue d'ensemble | `GET /v1/dashboard/summary`, `GET /v1/dashboard/orders-hourly?day_offset=0` et `=1`, `GET /v1/inventory/low-stock`, GraphQL `products(first: 100)` (noms), `GET /v1/orders?limit=7`*, `GET /v1/logistics/warehouses/fill-rate`*, `GET /v1/platform/health`** | — | 15 s |
 | Commandes | `GET /v1/orders?limit=100&status=…&from=…` | `PATCH /v1/orders/{order_id}/status` | après chaque action |
 | Catalogue | GraphQL `products(filter: {search, category, status: ACTIVE}, first: 50)`, `product(productId)` | GraphQL `createProduct`, `updateProduct` | après enregistrement |
-| Logistique | `GET /v1/logistics/warehouses/fill-rate` | — | 10 s |
+| Logistique | `GET /v1/logistics/warehouses/fill-rate` | — | 1 s (remplissage), 10 s (commandes) |
 | Flux & orchestration | `GET /v1/platform/pipeline` | — | 5 s |
 | Observabilité | `GET /v1/platform/health`, `GET /v1/logs/services`, `GET /v1/logs/search`, `GET /v1/audit?limit=50`, `GET /v1/audit/verify` | — | santé : 5 s |
 | Outils | `GET /tools.json` (Nginx du front, pas d'API) | — | sondes : 15 s |
@@ -197,7 +197,7 @@ du catalogue (`contracts/graphql/catalog.v1.graphql`) n'est **pas** généré : 
 
 - `login()` : `POST /v1/auth/login {email, password}` → `access_token` (JWT RS256, 15 min), `refresh_token`,
   `expires_in`. `sub` et `roles` sont lus dans le payload du JWT (décodage base64url, **sans** vérification :
-  Traefik — ForwardAuth vers `auth` — puis chaque service vérifient la signature).
+  Traefik (ForwardAuth vers `auth`), puis chaque service vérifient la signature).
 - Session restaurée depuis `sessionStorage` : recharger la page dans le même onglet conserve la connexion ; fermer l'onglet efface la session. Le mot de passe n'est jamais stocké.
 - `accessToken()` est appelé avant chaque requête (middleware `bearer` de `client.ts`, `gql()`, SSE) : si le jeton
   expire dans moins d'une minute, `POST /v1/auth/refresh {refresh_token}` (refresh à usage unique côté auth) ; un

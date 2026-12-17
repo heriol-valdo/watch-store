@@ -1,4 +1,4 @@
-# ui/console/scripts — génération des types depuis les contrats
+# ui/console/scripts : génération des types depuis les contrats
 
 ## 1. Présentation et rôle
 
