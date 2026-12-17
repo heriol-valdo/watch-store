@@ -16,7 +16,7 @@ identifiants d'alerte déterministes et des seuils réglés par les variables `A
 | `payment_failure_spike` | `payment_failure_spike` | payments.v1 | fenêtre glissante 5 min, pas 1 min | 2 min | 10 s | analytics.alerts + alerts.v1 | Vue d'ensemble |
 | `order_peak` | `order_peak` | payments.v1 | fenêtre fixe 1 min, puis 5 dernières min contre les 30 min précédentes (règle à état) | 2 min | 10 s | analytics.alerts + alerts.v1 | Vue d'ensemble |
 | `abandoned_cart` | `abandoned_cart` | clickstream.v1 | `session_window` de 30 min d'inactivité | 5 min | 10 s | analytics.alerts + alerts.v1 | Vue d'ensemble |
-| `warehouse_fill` | `warehouse_fill` | inventory.v1 | règle à état : unités par produit, une valeur par minute où le stock a bougé | | 10 s | analytics.warehouse_fill + alerte > 90 % | Logistique |
+| `warehouse_fill` | `warehouse_fill` | inventory.v1 | règle à état : unités par produit, une valeur par minute où le stock a bougé | | 1 s | analytics.warehouse_fill + alerte > 90 % | Logistique |
 | `fraud_detection` | `fraud_velocity`, `fraud_amount` | payments.v1 (événements portant un `customer_id`) | par client : fenêtre glissante 10 min, pas 1 min ; état « paiements acceptés, somme » | 2 min | 5 s | analytics.alerts (`subject_id` = `customer_id`) + alerts.v1 | Vue d'ensemble ; boutique (blocage à la caisse) |
 | `dead_letters` | `dlq_payments`, `dlq_inventory`, `dlq_clickstream` | chaque topic lu | messages sans enveloppe valide | | 60 s | `<topic>.dlq` | |
 

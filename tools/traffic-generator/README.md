@@ -13,6 +13,7 @@ Il contient aussi `compare_counts.py`, qui prouve l'**exactly-once** après une 
 | `generate.py` | Sessions de navigation (Kafka `watchstore.clickstream.v1`) et commandes (`POST /v1/orders` via Traefik) |
 | `customers.py` | 160 clients fictifs déterministes |
 | `compare_counts.py` | Compare les `payment_captured` de Kafka et la somme `orders_count` calculée par Spark Structured Streaming |
+| `latency_check.py` | Délais de bout en bout (`make latency-check`) : stock vers onglet Logistique, prix vers boutique ; résultats dans `tests/charge/` |
 | `load_test.py` | Test de charge (`make load-test`) : latences p50/p95/p99, intégrité de la base sous charge, quotas, EXPLAIN ANALYZE ; résultats dans `tests/charge/` |
 | `Dockerfile` | Image `watchstore/traffic-generator:dev` |
 
@@ -49,6 +50,7 @@ tools/traffic-generator/
 ├── generate.py          point d'entrée par défaut (CMD de l'image)
 ├── customers.py         module importé par generate.py
 ├── compare_counts.py    point d'entrée de make check-counts
+├── latency_check.py     point d'entrée de make latency-check
 └── load_test.py         point d'entrée de make load-test
 ```
 

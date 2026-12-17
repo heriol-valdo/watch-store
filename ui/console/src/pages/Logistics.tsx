@@ -96,8 +96,11 @@ export default function Logistics() {
     : null;
 
   onMount(() => {
-    const timer = setInterval(() => { refetchFill(); refetchPaid(); refetchPreparing(); refetchShipped(); }, 10_000);
-    onCleanup(() => clearInterval(timer));
+    // Remplissage toutes les secondes (requête légère) : cible logistics « événement vers écran p95 < 5 s » (make latency-check, Spark à 2 s).
+    // Les listes de commandes, plus lourdes, restent à 10 s.
+    const fillTimer = setInterval(() => refetchFill(), 1_000);
+    const timer = setInterval(() => { refetchPaid(); refetchPreparing(); refetchShipped(); }, 10_000);
+    onCleanup(() => { clearInterval(fillTimer); clearInterval(timer); });
   });
 
   return (

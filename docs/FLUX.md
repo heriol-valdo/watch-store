@@ -627,7 +627,7 @@ Interface : http://localhost:4040 (onglet Structured Streaming). État des requ�
 - **Enveloppe** : `parse` lit `event_id`, `event_type`, `event_time` et `payload`. Un message illisible est écarté ;
   la requête DLQ de son topic l'écrit dans `<topic>.dlq`.
 - **Watermarks** sur `event_time` (`withWatermark`), avec la tolérance de retard propre à chaque job.
-- **Micro-lots** : déclencheur toutes les 10 s (5 s pour la fraude, 60 s pour les DLQ). Checkpoints dans MinIO
+- **Micro-lots** : déclencheur toutes les 10 s (5 s pour la fraude, 1 s pour le remplissage des entrepôts, 60 s pour les DLQ). Checkpoints dans MinIO
   (`s3a://watchstore-checkpoints/spark-streaming/<requête>`).
 - **Règles à état** (seuil franchi puis réarmé, historique d'un client, pic par rapport à une moyenne) : dans
   `foreachBatch`, sur le driver ; état dans un fichier JSON par micro-lot à côté du checkpoint. Un micro-lot rejoué
