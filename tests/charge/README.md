@@ -4,7 +4,8 @@
 
 Ce dossier documente le **test de charge** de la plateforme et conserve ses derniers résultats. Le test mesure :
 
-- la performance de l'API : latences p50, p95 et p99, débit ;
+- la performance de l'API : latences p50, p95 et p99, débit, y compris l'API Dashboard avec le compte analyst ;
+- la fraîcheur des KPI temps réel pendant le trafic ;
 - l'**intégrité de la base sous charge** ;
 - l'application des **quotas** ;
 - les **plans d'exécution** des requêtes clés.
@@ -37,7 +38,7 @@ Le test se rejoue donc sans vider le stock de la démonstration. Ses commandes r
 
 **Environnement.**
 
-- **Machine :** Docker Desktop sur un poste portable, machine virtuelle de 9,7 Go de RAM et 8 processeurs virtuels, une instance de chaque service, profil `stream`.
+- **Machine :** Docker Desktop sur un poste portable, machine virtuelle de 9,7 Go de RAM et 8 processeurs virtuels, une instance de chaque service, profils `stream` et `obs`.
 - **Paliers :** 30 s chacun.
 - **Quota Traefik :** 50 requêtes par seconde en moyenne, pointe 100 (`gateway/traefik/dynamic.yml`).
 
@@ -45,65 +46,111 @@ Le test se rejoue donc sans vider le stock de la démonstration. Ses commandes r
 
 | Clients simultanés | Réponses | Débit (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Erreurs 5xx |
 |---|---|---|---|---|---|---|
-| 5 | 855 | 28,5 | 154 | 310 | 407 | 0 % |
-| 10 | 1 088 | 36,3 | 263 | 459 | 572 | 0 % |
-| 20 | 1 134 | 37,8 | 497 | 799 | 1 055 | 0 % |
+| 5 | 1 391 | 46,4 | 95 | 189 | 256 | 0 % |
+| 10 | 1 434 | 47,8 | 194 | 357 | 487 | 0 % |
+| 20 | 1 572 | 52,4 | 362 | 653 | 827 | 0 % |
 
-### 2.2 Écritures : `POST /v1/orders`, Saga complète avec compensation
+### 2.2 Lectures : API Dashboard, compte analyst (`summary`, `orders-hourly`, `alerts`)
+
+| Clients simultanés | Réponses | Débit (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Erreurs 5xx | 429 rejoués |
+|---|---|---|---|---|---|---|---|
+| 5 | 1 586 | 52,9 | 21 | 70 | 132 | 0 % | 106 |
+| 10 | 1 531 | 51,0 | 23 | 81 | 131 | 0 % | 254 |
+| 20 | 1 560 | 52,0 | 22 | 100 | 164 | 0 % | 556 |
+
+### 2.3 Écritures : `POST /v1/orders`, Saga complète avec compensation
 
 | Clients simultanés | Réponses | Débit (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | Erreurs 5xx |
 |---|---|---|---|---|---|---|
-| 5 | 312 | 10,4 | 454 | 751 | 888 | 0 % |
-| 10 | 320 | 10,7 | 926 | 1 448 | 1 674 | 0 % |
-| 20 | 319 | 10,6 | 1 879 | 2 774 | 3 241 | 0 % |
+| 5 | 345 | 11,5 | 405 | 792 | 955 | 0 % |
+| 10 | 282 | 9,4 | 1 019 | 1 823 | 2 311 | 0 % |
+| 20 | 267 | 8,9 | 2 124 | 3 423 | 3 696 | 0 % |
 
-### 2.3 Intégrité de la base après la charge
+**Fraîcheur des KPI pendant les écritures.** Le premier recalcul arrive 9 s après les premières commandes. Ensuite, sur 83 mesures (une par seconde), l'âge du dernier calcul est de 3 s en médiane, 9 s au p95 et 13 s au maximum. La cible du rôle analyst est de moins de 60 s.
+
+### 2.4 Intégrité de la base après la charge
 
 | Contrôle | Attendu | Mesuré |
 |---|---|---|
-| Sagas terminées (402) retrouvées en base au statut `payment_failed` | 951 | 951 |
+| Sagas terminées (402) retrouvées en base au statut `payment_failed` | 894 | 894 |
 | Clé d'idempotence sans commande (orpheline) | 0 | 0 |
 | Commandes sans ligne | 0 | 0 |
 | 10 envois simultanés de la même `Idempotency-Key` | 1 commande | 1 (un 402, neuf 409 `IDEMPOTENCY_IN_PROGRESS`) |
 | Stocks négatifs, ou réservé supérieur au stock | 0 | 0 |
 | Lignes de stock modifiées après compensation (tout rendu) | 0 | 0 sur 74 |
 
-### 2.4 Quotas
+### 2.5 Quotas
 
-Une rafale de 1 000 requêtes sans jeton est envoyée par 4 clients en 7,6 s, soit 132 requêtes par seconde demandées :
+Une rafale de 1 000 requêtes sans jeton est envoyée par 4 clients en 9,5 s, soit 105 requêtes par seconde demandées :
 
-- **844 réponses 429 :** Traefik les refuse avant d'atteindre les services ;
-- **156 réponses 401 :** requêtes admises, puis refusées faute de jeton.
+- **850 réponses 429 :** Traefik les refuse avant d'atteindre les services ;
+- **150 réponses 401 :** requêtes admises, puis refusées faute de jeton.
 
-Un client authentifié qui reçoit un 429 lit `Retry-After` et rejoue. C'est ce que font le générateur de trafic et ce test.
+Un client authentifié qui reçoit un 429 lit `Retry-After` et rejoue. C'est ce que font le générateur de trafic et ce test (colonne « 429 rejoués » de la partie 2.2).
 
-### 2.5 Plans d'exécution (`EXPLAIN (ANALYZE, BUFFERS)`, après la charge)
+### 2.6 Plans d'exécution (`EXPLAIN (ANALYZE, BUFFERS)`, après la charge)
 
 | Requête | Index utilisé | Partitions lues | Durée (ms) |
 |---|---|---|---|
 | Commandes d'un client (onglet Commandes) | `(customer_id, created_at DESC)` | 18 / 18, un parcours d'index par partition | 1,2 |
-| Commandes par statut (console) | `(status, created_at DESC)` | 18 / 18, un parcours d'index par partition | 1,1 |
-| Commandes du mois | aucun (agrégat) | **5 / 18** (élagage des partitions par `created_at`) | 7,2 |
+| Commandes par statut (console) | `(status, created_at DESC)` | 18 / 18, un parcours d'index par partition | 1,0 |
+| Commandes du mois | aucun (agrégat) | **5 / 18** (élagage des partitions par `created_at`) | 12,9 |
 | Paiements d'une commande | `idx_pay_order` | sans objet | 0,2 |
-| Dernières alertes temps réel | `idx_alerts_recent` | sans objet | 0,2 |
+| Dernières alertes temps réel | `idx_alerts_recent` | sans objet | 0,1 |
 
 ## 3. Lecture des résultats
 
 - **Aucune erreur 5xx et aucune incohérence**, même au palier le plus haut. Sous concurrence :
   - les contraintes `CHECK` (`reserved <= on_hand`), le verrou optimiste du stock et la clé d'idempotence tiennent ;
   - la compensation de la Saga rend exactement le stock réservé.
-- **Capacité mesurée sur ce poste :**
-  - environ 37 lectures par seconde sur le catalogue ;
-  - environ 10,5 commandes par seconde, soit à peu près 630 par minute. Chaque commande enchaîne 4 appels : catalogue, réservation, paiement, mise à jour.
-- **Au-delà de cette capacité, le débit plafonne et la latence monte en proportion du nombre de clients** (loi de Little : 20 clients divisés par 37,8 req/s donnent environ 530 ms, le p50 mesuré est de 497 ms). Le système ralentit sans erreur ; il ne s'effondre pas.
-- **La cible de latence des API de lecture (p95 < 500 ms) est tenue jusqu'à 10 clients simultanés sur le catalogue.** Au-delà, il faut ajouter des répliques. Les services sont sans état (sessions dans le JWT, état partagé dans Redis), ce qui permet le passage à l'échelle horizontal derrière Traefik.
-- **Le quota (50 req/s) est au-dessus de la capacité d'une instance du catalogue.** Il protège donc les services d'un client trop gourmand sans brider l'usage normal. La valeur est conservée.
+- **API Dashboard (cible analyst : p95 < 500 ms) :** p95 de 70 à 100 ms, très en dessous de la cible. Elle lit des KPI déjà calculés par Spark. Son débit est plafonné par le quota de 50 requêtes par seconde (429 rejoués), pas par le service.
+- **Catalogue :** la cible p95 < 500 ms est tenue jusqu'à 10 clients simultanés ; à 20 clients, le débit atteint le quota (environ 50 requêtes par seconde).
+- **Écritures :** environ 10 commandes par seconde, soit à peu près 600 par minute. Chaque commande enchaîne 4 appels : catalogue, réservation, paiement, mise à jour.
+- **Au-delà de la capacité, le débit plafonne et la latence monte en proportion du nombre de clients** (loi de Little : 20 clients divisés par 8,9 commandes/s donnent environ 2,2 s, le p50 mesuré est de 2,1 s). Le système ralentit sans erreur ; il ne s'effondre pas. Pour aller au-delà, on ajoute des répliques : les services sont sans état (sessions dans le JWT, état partagé dans Redis), ce qui permet le passage à l'échelle horizontal derrière Traefik.
+- **Le quota (50 requêtes par seconde par adresse IP) protège les services** d'un client trop gourmand ; un usage normal (la console, la boutique) en reste loin.
 - **Les index composites servent bien les écrans :**
   - lecture des 20 premières lignes déjà triées, sans tri en mémoire (nœud `Limit` sur un parcours d'index) ;
   - le partitionnement mensuel limite la requête du mois à 5 partitions sur 18 (le mois courant, les mois futurs pré-créés et la partition par défaut).
 
-## 4. Exactly-once après une panne (17/12/2026)
+## 4. Exactly-once après une panne
 
 `make chaos-spark` (kill -9 du driver) pendant `make demo`, puis `make check-counts` au repos :
 3 109 `payment_captured` dans Kafka et 3 109 commandes comptées par Spark, soit un **écart de 0**. Pendant le trafic,
 l'écart est de quelques unités : ce sont les derniers paiements, pas encore traités par un micro-lot.
+
+## 5. Délai entre une panne et son alerte (cible admin : moins de 10 s)
+
+`make alert-delay` (script `tools/chaos/alert_delay.sh`) provoque la panne d'un service. Il chronomètre ensuite, en interrogeant Prometheus toutes les 0,5 s :
+
+- le passage au statut **dégradé** (onglet Observabilité, `GET /v1/platform/health`) ;
+- le déclenchement de l'**alerte `ServiceDown`**.
+
+Deux pannes sont testées :
+
+- **arrêt** du conteneur (`stop`) ;
+- **gel** du processus (`pause`), comme un service bloqué qui ne répond plus.
+
+| Service | Panne | Statut dégradé | Alerte `ServiceDown` |
+|---|---|---|---|
+| payments | arrêt | 1,5 s | 6,2 s |
+| payments | gel | 2,9 s | 7,6 s |
+| inventory | arrêt | 1,6 s | 6,9 s |
+| inventory | gel | 3,1 s | 8,4 s |
+| catalog | arrêt | 1,4 s | 6,1 s |
+| catalog | gel | 2,9 s | 7,6 s |
+
+**La cible est tenue dans les six cas (6 à 8,4 s).**
+
+Avant cette mesure, deux défauts passaient inaperçus :
+
+1. **Un conteneur arrêté ne déclenchait aucune alerte.** Sa cible disparaissait de la découverte Docker, il n'y avait donc plus de série `up == 0`. Il disparaissait aussi de l'onglet Observabilité au lieu d'apparaître en dégradé.
+2. **Un service gelé n'était signalé qu'au bout de 23 s.** Cela venait de la collecte toutes les 5 s, de l'évaluation toutes les 5 s et de la condition `for: 10s`.
+
+Correctifs :
+
+- `ServiceDown` couvre aussi les services vus dans la dernière heure et absents maintenant ;
+- le service Dashboard les affiche en dégradé ;
+- les services sont collectés toutes les 2 s, avec un délai d'attente de 1 s (`observability/prometheus/prometheus.yml`) ;
+- la règle est évaluée toutes les 2 s avec `for: 4s` (`observability/prometheus/rules.yml`).
+
+La condition `for: 4s` demande que la panne dure au moins 4 s, soit plusieurs collectes en échec de suite : un seul échec isolé ne déclenche pas d'alerte.

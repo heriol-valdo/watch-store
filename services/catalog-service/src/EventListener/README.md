@@ -46,7 +46,7 @@ EventListener/
    `http_requests_total` et `http_request_duration_seconds` dans Redis. Un échec est journalisé
    (`trace_export_failed`, `metrics_write_failed`) sans effet sur la réponse déjà envoyée.
 
-`/healthz` et `/metrics` sont exclus (sondes et collecte toutes les 5 s).
+`/healthz` et `/metrics` sont exclus (sondes et collecte toutes les 2 s).
 
 ## 5. Flux de données et interactions
 

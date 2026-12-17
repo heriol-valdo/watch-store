@@ -55,7 +55,7 @@ label `prometheus.path` (défaut `/metrics`) ; étiquettes `service` (nom du ser
 | Nom | Type | Expression (résumé) | Seuil, durée |
 |---|---|---|---|
 | `service:error_ratio:5m` | enregistrement | part des réponses 5xx par `instance, service` sur 5 min | lue par le Dashboard (statut OK / dégradé, ADR-015) |
-| `ServiceDown` | alerte critical | `up == 0` (jobs watchstore, pushgateway) | 10 s |
+| `ServiceDown` | alerte critical | `up == 0` (jobs watchstore, pushgateway), ou service vu dans la dernière heure et absent maintenant (conteneur arrêté) ; groupe `disponibilite` évalué toutes les 2 s | 4 s |
 | `ServiceErrorRateHigh` | alerte warning | 5xx > 1 % | 2 min |
 | `KafkaConsumerLagHigh` | alerte warning | `kafka_consumergroup_lag` > 1000 | 1 min |
 | `LogPipelineStalled` | alerte warning | Fluent Bit absent / muet, sortie Loki à 0 alors que l'entrée reçoit, ou échecs d'envoi | 2 min |
