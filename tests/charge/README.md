@@ -96,8 +96,14 @@ Un client authentifié qui reçoit un 429 lit `Retry-After` et rejoue. C'est ce 
   - environ 37 lectures par seconde sur le catalogue ;
   - environ 10,5 commandes par seconde, soit à peu près 630 par minute. Chaque commande enchaîne 4 appels : catalogue, réservation, paiement, mise à jour.
 - **Au-delà de cette capacité, le débit plafonne et la latence monte en proportion du nombre de clients** (loi de Little : 20 clients divisés par 37,8 req/s donnent environ 530 ms, le p50 mesuré est de 497 ms). Le système ralentit sans erreur ; il ne s'effondre pas.
-- **L'objectif du tableau de bord analyste (API p95 < 500 ms) est tenu jusqu'à 10 clients simultanés en lecture.** Au-delà, il faut ajouter des répliques. Les services sont sans état (sessions dans le JWT, état partagé dans Redis), ce qui permet le passage à l'échelle horizontal derrière Traefik.
+- **La cible de latence des API de lecture (p95 < 500 ms) est tenue jusqu'à 10 clients simultanés sur le catalogue.** Au-delà, il faut ajouter des répliques. Les services sont sans état (sessions dans le JWT, état partagé dans Redis), ce qui permet le passage à l'échelle horizontal derrière Traefik.
 - **Le quota (50 req/s) est au-dessus de la capacité d'une instance du catalogue.** Il protège donc les services d'un client trop gourmand sans brider l'usage normal. La valeur est conservée.
 - **Les index composites servent bien les écrans :**
   - lecture des 20 premières lignes déjà triées, sans tri en mémoire (nœud `Limit` sur un parcours d'index) ;
   - le partitionnement mensuel limite la requête du mois à 5 partitions sur 18 (le mois courant, les mois futurs pré-créés et la partition par défaut).
+
+## 4. Exactly-once après une panne (17/12/2026)
+
+`make chaos-spark` (kill -9 du driver) pendant `make demo`, puis `make check-counts` au repos :
+3 109 `payment_captured` dans Kafka et 3 109 commandes comptées par Spark, soit un **écart de 0**. Pendant le trafic,
+l'écart est de quelques unités : ce sont les derniers paiements, pas encore traités par un micro-lot.
