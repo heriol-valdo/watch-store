@@ -27,100 +27,6 @@ Sommaire : [1. Présentation](#1-présentation-et-rôle) · [2. Architecture](#2
 | Logs et observabilité                                                                                                   |                                       | Fluent Bit, Loki, Prometheus, Grafana, OpenTelemetry, Jaeger : `observability/` |
 | Administration                                                                                                           |                                       | pgAdmin, Mongo Express, Swagger UI                                                |
 
-. Data Storage Systems (SQL & NoSQL)
-Rappel du cours. Le module (dossier /home/kiboyou/EFREI/NoSQL_and_SQL) comprend des fiches d'installation (1 : kit Docker ; 2 : Oracle et SQL Developer ; 3 : MySQL et Workbench ; 4 : cluster MongoDB et etcd ; 5 : Redis, Cassandra, Elasticsearch, Neo4j ; 6 : dépannage) et le projet fil rouge « festival » (projet-festival-g04). Livrables : L1 modèle et DDL avec contraintes nommées ; L2 chargement staging par SQL*Loader, nettoyage, contrôles et requêtes métier ; L3 normalisation ; L4 triggers et audit, package PL/SQL de forfait « tout ou rien », concurrence entre deux sessions ; L5 performance (index, EXPLAIN) et sécurité (rôles, GRANT) ; L6 distribution (database links, répartition) ; L6-L7 NoSQL avec MongoDB, Redis et Neo4j ; bonus objet-relationnel. Dans le dépôt du festival, les README NoSQL ne sont que des gabarits (« à remplir »).
-
-Position de WatchStore. Oracle est remplacé par PostgreSQL, et seuls deux moteurs NoSQL du cours sont utilisés : MongoDB et Redis.
-
-1.1 Installation 1 : kit Docker et vérification
-Concepts du cours : moteurs de bases lancés en conteneurs, profils, vérification par healthcheck.
-Technologies : Docker, Docker Compose.
-Où dans le projet :
-docker-compose.yml : Compose racine, qui inclut data/databases/compose.yaml (PostgreSQL, MongoDB, Redis, MinIO).
-data/databases/compose.yaml : services de bases avec healthcheck (redis-cli ping ; rs.initiate fait par le healthcheck MongoDB).
-Comment nous l'avons appliqué : chaque moteur tourne dans un conteneur dont la version vient de .env (par exemple REDIS_VERSION). Les dépendances entre services s'expriment avec depends_on: condition: service_healthy (catalog-service et auth-service attendent Redis, par exemple).
-Pourquoi : même approche que le kit du cours, un environnement reproductible lancé en une commande. S'ajoute la contrainte de RAM bornée et de démarrage rapide : Redis tourne donc sans persistance (--save '' --appendonly no).
-1.2 Installations 2 et 3 (Oracle, MySQL) et SQL du festival (L1, L2, L3)
-Concepts du cours : modèle relationnel, DDL, contraintes nommées (PK, FK, CHECK, UNIQUE), chargement et nettoyage, requêtes métier, normalisation.
-Technologie : PostgreSQL, à la place d'Oracle et de MySQL.
-Où dans le projet :
-01_orders.sql : tables customers et orders, contraintes CHECK (regex sur l'email, par exemple).
-02_inventory.sql : warehouses, stock_levels (CHECK reserved <= on_hand), reservations, stock_movements, vue stock_available.
-03_payments.sql : payments, avec CHECK métier (method IN ..., refusal_reason obligatoire si le paiement est refusé).
-04_auth.sql : users, roles, user_roles, modèle N-N normalisé (RBAC).
-adr-001 : choix de PostgreSQL pour commandes, stock, paiement et authentification.
-Comment nous l'avons appliqué : schéma relationnel normalisé (3NF : table d'association user_roles, lignes de réservation séparées). Les invariants métier sont portés par des CHECK en base ; les montants sont stockés en centimes (bigint). Les scripts sont numérotés et exécutés à l'initialisation ; les évolutions passent par des migrations datées (data/databases/postgres/migrations/).
-Pourquoi : ADR-001, les données transactionnelles exigent des transactions ACID et l'intégrité référentielle. PostgreSQL a été préféré à Oracle et MySQL : libre, léger en conteneur, et il couvre partitionnement, CDC et pgvector.
-Écarts : ni Oracle, ni SQL*Loader, ni MySQL Workbench. Pas de phase de staging CSV comme dans L2 : les données arrivent par les API et par le seed (07_seed_reference.sql).
-1.3 Festival L4 : triggers, forfait « tout ou rien », concurrence
-Concepts du cours : transactions atomiques, verrouillage pessimiste et optimiste, sessions concurrentes, procédures stockées.
-Technologies : PL/pgSQL, SELECT ... FOR UPDATE, asyncpg.
-Où dans le projet :
-02_inventory.sql : verrou optimiste, colonne version incrémentée par la fonction reserve_line().
-stock_repository.py : SELECT status FROM reservations ... FOR UPDATE (verrou pessimiste).
-order_repository.py : FOR UPDATE / FOR UPDATE OF o sur les transitions de statut de commande.
-delivery_repository.py : verrou de ligne sur une livraison pendant la validation du code client.
-adr-012 : saga orchestrée, version distribuée du « tout ou rien ».
-Comment nous l'avons appliqué : le « tout ou rien » du forfait devient une réservation de stock multi-lignes dans une transaction, protégée par version et par CHECK reserved <= on_hand contre la survente. Les compensations entre services passent par la saga d'ADR-012. Les conflits concurrents se règlent par verrouillage de ligne (FOR UPDATE).
-Pourquoi : la concurrence entre deux sessions du TP correspond au pic de commandes sur une même montre. Le verrou optimiste ne bloque pas les lectures ; FOR UPDATE sérialise les transitions d'état critiques.
-Écarts : aucun trigger d'audit en base. L'audit passe par Kafka (topic watchstore.audit.v1) vers audit.events (09_audit.sql), écrit par le service Logs (ADR-020).
-1.4 Festival L5 : performance
-Concepts du cours : index, plans d'exécution (EXPLAIN), partitionnement.
-Technologies : index B-tree, partiels et GIN ; EXPLAIN ANALYZE ; PARTITION BY RANGE.
-Où dans le projet :
-demo_explain.sql : EXPLAIN (ANALYZE, BUFFERS) avant/après l'index idx_orders_customer_created.
-01_orders.sql : orders PARTITION BY RANGE (created_at).
-10_maintenance.sql : create_future_partitions() en SECURITY DEFINER.
-cron/create_partitions.sql : création planifiée des partitions.
-adr-004 : partitionnement mensuel des commandes.
-Comment nous l'avons appliqué :
-index partiels : idx_stock_low WHERE on_hand - reserved <= reorder_threshold, idx_resa_expiring WHERE status='active' ;
-index composites triés DESC : idx_pay_status_created ;
-index GIN sur tsvector : idx_chunks_tsv ;
-commandes partitionnées par mois, avec élagage de partitions.
-Pourquoi : ADR-004, les requêtes portent surtout sur des périodes récentes et la purge ou l'archivage par partition coûte peu. Les index partiels restent petits et ciblent exactement les requêtes des écrans (stock bas, réservations à expirer).
-1.5 Festival L5 : sécurité
-Concepts du cours : rôles, GRANT/REVOKE, moindre privilège.
-Technologies : rôles PostgreSQL, utilisateurs MongoDB.
-Où dans le projet :
-00_roles_and_schemas.sh : un schéma et un rôle par service.
-adr-003 : un serveur, un schéma et un rôle par service.
-09_audit.sql : GRANT SELECT à backup_ro, accès limité de svc_logs.
-10_maintenance.sql : REVOKE ALL ... FROM PUBLIC sur les fonctions SECURITY DEFINER.
-00_replica_and_users.js : svc_catalog (readWrite sur catalog), svc_cdc (lecture et clusterMonitor), backup.
-Comment nous l'avons appliqué : chaque microservice a son rôle (svc_orders, svc_auth, svc_cdc, backup_ro...) limité à son schéma. svc_cdc ne lit que les tables outbox. Les mots de passe viennent de .env et des secrets.
-Pourquoi : ADR-003, isoler les services comme s'ils avaient des bases séparées sans payer plusieurs serveurs (budget RAM), et limiter l'impact d'un service compromis.
-1.6 Festival L6 (distribution) et Installation 4 (cluster MongoDB, etcd)
-Concepts du cours : données réparties, réplication, replica set, consensus.
-Technologies : replica set MongoDB, change stream lu par Debezium.
-Où dans le projet :
-00_replica_and_users.js : replica set à un nœud rs0, nécessaire aux transactions et au change stream.
-adr-018 : Debezium lit l'outbox PostgreSQL et le change stream MongoDB.
-08_publication_cdc.sql : publication logique PostgreSQL pour le CDC.
-Comment nous l'avons appliqué : la distribution passe par la réplication logique et les événements, pas par des database links. Debezium publie dans Kafka les changements de l'outbox et du change stream.
-Pourquoi : en microservices, on préfère l'intégration par événements (outbox, ADR-018) aux liens directs entre bases. Un replica set à un nœud suffit à activer les change streams sans tripler la RAM.
-Écarts : ni sharding, ni replica set multi-nœuds, ni etcd ; pas de haute disponibilité réelle (budget RAM local).
-1.7 NoSQL documents : MongoDB
-Concepts du cours : modèle document, schéma flexible, validation JSON Schema, index.
-Technologie : MongoDB.
-Où dans le projet :
-01_catalog_collection.js : collection products avec validator, index uniques uq_product_id et uq_sku, idx_cat_status_price, index sparse idx_diametre sur attributes.diametre_mm.
-02_exemples_produits.json : exemples de fiches de montres.
-services/catalog-service/compose.yaml : le service Catalogue PHP lit catalog.products.
-adr-002 : justification de MongoDB pour le catalogue.
-Comment nous l'avons appliqué : chaque montre est un document. Ses attributs techniques sont hétérogènes, d'où le sous-document attributes et l'index sparse. Le validator impose un socle commun ; les index composés servent les filtres (catégorie, statut, prix).
-Pourquoi : ADR-002, les caractéristiques varient d'une montre à l'autre et le catalogue est surtout lu : un modèle document plutôt que des colonnes EAV en SQL.
-1.8 NoSQL clé-valeur : Redis
-Concepts du cours : clé-valeur en mémoire, compteurs atomiques, TTL, cache.
-Technologie : Redis.
-Où dans le projet :
-data/databases/compose.yaml : service redis sans persistance.
-ratelimit.py : limitation des tentatives de connexion par INCR et fenêtre d'expiration (LoginRateLimiter).
-services.yaml : connexion Redis partagée pour les métriques Prometheus (promphp), le circuit breaker Ganesha et le cache du jeton de service.
-Comment nous l'avons appliqué : Redis porte un état partagé éphémère : compteur de tentatives de connexion, état du disjoncteur vers inventory et orders, métriques et cache de jeton du catalogue PHP.
-Pourquoi : le cours présente Redis comme un store clé-valeur rapide avec TTL, exactement ce qu'il faut pour des compteurs atomiques et un état partagé entre workers PHP sans état. Ces données peuvent être perdues sans dommage : la persistance est désactivée.
-1.9 NoSQL colonnes : Cass
-
 Ce que fait la plateforme : vendre des montres (boutique en ligne publique, catalogue, commandes, stock réparti
 sur trois entrepôts, paiement simulé ou Stripe en mode test), publier chaque fait métier comme un événement,
 calculer des indicateurs et des alertes en temps réel (dont la détection de fraude par client, qui bloque un client
@@ -472,6 +378,7 @@ make hooks       # installe les vérifications pre-commit
 | `make chaos-spark` puis `make check-counts` | Arrêt brutal du driver Spark, reprise depuis les checkpoints sans écart |
 | `make restore-lake VERSION=n`                 | Retour à une version précédente du lake                                |
 | `make quality-report`                         | Rapport de qualité conservé du lake (lignes valides, rejetées, par règle) |
+| `make load-test`                              | Test de charge : latences p50/p95/p99, intégrité de la base sous charge, quotas (429), EXPLAIN ANALYZE |
 | `make test-e2e`                               | 401 sans jeton, 403 avec un mauvais rôle, 201 avec le bon                |
 | `make backup-check`                           | Sauvegarde PostgreSQL + MongoDB et restauration vérifiée                |
 
@@ -575,6 +482,9 @@ Chaque dossier du dépôt a son README (plan commun en 8 sections). Points d'ent
 | Dossier                         | README                                              | Contenu                                                                                                                                                                                                                                                                              |
 | ------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Guide d'utilisation             | [docs/GUIDE_UTILISATION.md](docs/GUIDE_UTILISATION.md) | Installer, se connecter, utiliser la console et la boutique, démonstrations, rapport de qualité |
+| Grille des compétences          | [docs/GRILLE_COMPETENCES.md](docs/GRILLE_COMPETENCES.md) | Chaque critère du bloc 1 relié à sa preuve et à sa commande |
+| Veille technologique            | [docs/VEILLE_TECHNOLOGIQUE.md](docs/VEILLE_TECHNOLOGIQUE.md) | Streaming et traitement : solutions comparées, choix, pistes |
+| Test de charge                  | [tests/charge/README.md](tests/charge/README.md) | Latences, intégrité sous charge, quotas, EXPLAIN ANALYZE (`make load-test`) |
 | Vue d'ensemble des flux         | [docs/FLUX.md](docs/FLUX.md)                         | Chemin des données de bout en bout, ports, rôles, Saga, topics, jobs, dépannage                                                                                                                                                                                                   |
 | `services/`                   | [services/README.md](services/README.md)             | Les microservices métier, structure en couches                                                                                                                                                                                                                                      |
 | `services/orders-service/`    | [README](services/orders-service/README.md)          | Commandes, clients, Saga, réconciliation                                                                                                                                                                                                                                            |

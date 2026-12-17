@@ -3,15 +3,16 @@
 ## 1. Présentation et rôle
 
 Ce dossier regroupe les tests qui **ne portent pas sur un seul module** : ils exercent la pile complète démarrée par
-Docker Compose, à travers la gateway, comme le ferait un client. Il ne contient aujourd'hui que `e2e/`, les parcours
+Docker Compose, à travers la gateway, comme le ferait un client. Il contient `e2e/`, les parcours
 de bout en bout qui apportent les preuves de sécurité et de Saga demandées par le sujet (401, 403, 201, 402,
-idempotence).
+idempotence), et `charge/`, le test de charge (latences, intégrité de la base sous charge, quotas, EXPLAIN ANALYZE).
 
 Les tests **unitaires** restent à côté du code qu'ils testent (règle du monorepo : chaque module est autonome) :
 
 | Tests | Où | Lancés par |
 |---|---|---|
 | Parcours de bout en bout | `tests/e2e/` | `make test-e2e`, job CI `e2e` |
+| Charge, intégrité sous charge, quotas, plans d'exécution | `tests/charge/` (script `tools/traffic-generator/load_test.py`) | `make load-test` |
 | Services Python | `services/{auth,orders,inventory,payments,logs}/tests/` | `make test` (auth, orders, payments, logs), job CI `python` (matrice des 6 services) |
 | Service PHP (Catalogue) | `services/catalog-service/tests/Unit/` | job CI `php` (`phpunit`) |
 | Jobs Spark Structured Streaming (PySpark) | `data/spark-streaming/tests/` | job CI `streaming` (`pytest -q`) |
