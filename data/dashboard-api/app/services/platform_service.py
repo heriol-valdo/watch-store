@@ -19,14 +19,20 @@ async def health() -> list[dict]:
         async with httpx.AsyncClient(timeout=2) as c:
             up = await prometheus.query(c, "up")
             err = await prometheus.query(c, "service:error_ratio:5m")
+            # Conteneur arrêté : sa cible disparaît de la découverte Docker, il n'a plus de série up.
+            # Vu dans la dernière heure et absent maintenant : affiché « degraded » (contrat : ok ou degraded) au lieu de disparaître de l'écran.
+            gone = await prometheus.query(c, 'group by (job, service, language) (max_over_time(up{job="watchstore"}[1h]))'
+                                             ' unless on (service) up{job="watchstore"}')
     except httpx.HTTPError:   # profil obs arrêté : réponse explicite plutôt qu'une 500
         raise ApiError(503, "DEPENDENCY_UNAVAILABLE", "Prometheus indisponible (profil obs)") from None
     errors = {e["metric"].get("instance"): float(e["value"][1]) for e in err}
     # service et language viennent des labels Docker (relabel_configs de Prometheus)
-    return sorted(({"target": r["metric"]["instance"], "job": r["metric"]["job"],
+    return sorted([{"target": r["metric"]["instance"], "job": r["metric"]["job"],
                     "service": r["metric"].get("service", r["metric"]["instance"]), "language": r["metric"].get("language"),
                     "status": "ok" if r["value"][1] == "1" and errors.get(r["metric"]["instance"], 0) <= 0.01 else "degraded"}
-                   for r in up), key=lambda h: h["service"])
+                   for r in up] + [{"target": r["metric"]["service"], "job": r["metric"].get("job"),
+                                    "service": r["metric"]["service"], "language": r["metric"].get("language"),
+                                    "status": "degraded"} for r in gone], key=lambda h: h["service"])
 
 
 def schedule(spec: str) -> str:

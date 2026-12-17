@@ -378,6 +378,7 @@ make hooks       # installe les vérifications pre-commit
 | `make chaos-spark` puis `make check-counts` | Arrêt brutal du driver Spark, reprise depuis les checkpoints sans écart |
 | `make restore-lake VERSION=n`                 | Retour à une version précédente du lake                                |
 | `make quality-report`                         | Rapport de qualité conservé du lake (lignes valides, rejetées, par règle) |
+| `make alert-delay`                            | Délai entre une panne et son alerte (statut dégradé, `ServiceDown`), cible < 10 s |
 | `make load-test`                              | Test de charge : latences p50/p95/p99, intégrité de la base sous charge, quotas (429), EXPLAIN ANALYZE |
 | `make test-e2e`                               | 401 sans jeton, 403 avec un mauvais rôle, 201 avec le bon                |
 | `make backup-check`                           | Sauvegarde PostgreSQL + MongoDB et restauration vérifiée                |

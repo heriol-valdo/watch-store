@@ -72,7 +72,7 @@ observability/
 
 Logs : stdout du conteneur, Fluent Bit, Loki (rétention `LOKI_RETENTION`). Audit : Fluent Bit, Kafka
 `watchstore.audit.v1`, service Logs, table `audit.events` chaînée par hachage (ADR-020). Métriques : Prometheus
-toutes les 5 s, lues par Grafana et par l'API Dashboard (écran Santé, écran Flux). Traces : OTLP vers
+toutes les 2 s pour les services (5 s pour le reste), lues par Grafana et par l'API Dashboard (écran Santé, écran Flux). Traces : OTLP vers
 `otel-collector:4317`, puis Jaeger.
 
 ## 6. Démarrage et exécution

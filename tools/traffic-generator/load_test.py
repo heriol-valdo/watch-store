@@ -4,6 +4,7 @@ Lancé par : make load-test (conteneur traffic-generator, profils stream et demo
 --levels (concurrences testées, ex. 5,10,20).
 Quatre parties, toutes par les vraies API derrière Traefik (compte technique svc-web), comme un client réel :
 1. Lectures : requête GraphQL du catalogue (MongoDB), N clients simultanés par palier ; latences p50/p95/p99, débit.
+   Puis l'API Dashboard avec le compte analyst (DEMO_PASSWORD), et la fraîcheur des KPI pendant les écritures.
 2. Écritures : POST /v1/orders, N clients simultanés ; carte de test 0000 : la Saga complète tourne (réservation, paiement
    refusé, compensation, outbox) et rend le stock, donc le test se rejoue sans vider le stock de la démo.
 3. Intégrité sous charge (lecture seule, rôle backup_ro) : chaque commande acceptée existe une fois en base, avec ses
@@ -153,9 +154,46 @@ async def main() -> None:
         print("## 1. Lectures (catalogue GraphQL, MongoDB)\n\n" + head)
         for c in levels:
             print((await run_level(c, a.duration, read_job)).row("GraphQL products", c, a.duration), flush=True)
+        # 1 bis. API Dashboard avec le compte analyste (cible du rôle analyst : p95 < 500 ms)
+        if os.environ.get("DEMO_PASSWORD"):
+            r = await client.post(f"{GATEWAY}/v1/auth/login",
+                                  json={"email": "analyst@watchstore.local", "password": os.environ["DEMO_PASSWORD"]})
+            if r.status_code == 200:
+                ha = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+                async def dash_job(st: Stats, i: str, k: int) -> None:
+                    path = ("/v1/dashboard/summary", "/v1/dashboard/orders-hourly", "/v1/dashboard/alerts")[k % 3]
+                    await call(client, st, "GET", f"{GATEWAY}{path}", headers=ha)
+
+                print("\n## 1 bis. API Dashboard (compte analyst : summary, orders-hourly, alerts)\n\n" + head)
+                for c in levels:
+                    print((await run_level(c, a.duration, dash_job)).row("API Dashboard", c, a.duration), flush=True)
+            else:
+                print(f"\n(API Dashboard non testée : connexion analyst refusée, {r.status_code})")
         print("\n## 2. Écritures (POST /v1/orders, Saga complète avec compensation)\n\n" + head)
+        fresh: list[tuple[float, int]] = []   # (secondes depuis le début des écritures, âge du dernier calcul)
+        sampling, w0 = True, time.monotonic()
+
+        async def sample_freshness() -> None:   # cible analyst : KPI recalculés depuis moins de 60 s
+            while sampling:
+                v = await conn.fetchval("SELECT EXTRACT(EPOCH FROM now() - MAX(computed_at))::int FROM analytics.kpi_windows")
+                if v is not None:
+                    fresh.append((time.monotonic() - w0, v))
+                await asyncio.sleep(1)
+
+        sampler = asyncio.create_task(sample_freshness())
         for c in levels:
             print((await run_level(c, a.duration, write_job)).row("Création de commande", c, a.duration), flush=True)
+        sampling = False
+        await sampler
+        # Sans trafic, les KPI ne sont pas recalculés : on sépare le premier recalcul (délai entre les premiers événements
+        # et l'écran) de la fraîcheur en régime établi (âge du dernier calcul une fois le flux en cours).
+        first = next((i for i, (t, v) in enumerate(fresh) if v <= t), None)
+        if first is not None:
+            steady = [v for _, v in fresh[first:]]
+            print(f"\nKPI : premier recalcul {fresh[first][0]:.0f} s après les premières commandes ; fraîcheur ensuite "
+                  f"({len(steady)} mesures, une par seconde) : médiane {pct(steady, 50):.0f} s, p95 {pct(steady, 95):.0f} s, "
+                  f"max {max(steady)} s (cible analyst < 60 s)")
 
         # Idempotence sous concurrence : 10 envois simultanés de la même clé
         key = f"load-{RUN}-dup"

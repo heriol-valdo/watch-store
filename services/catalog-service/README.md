@@ -72,7 +72,7 @@ flowchart LR
 |---|---|---|---|
 | Entrant | Front (via Traefik) | HTTP + GraphQL | `POST /v1/catalog/graphql`, jeton utilisateur |
 | Entrant | Orders | HTTP + GraphQL direct (`CATALOG_URL=http://catalog:8000`) | `productsByIds` pendant la Saga (`services/orders-service/app/saga.py`) |
-| Entrant | Prometheus | HTTP | `GET /metrics` toutes les 5 s (label `prometheus.scrape=true`) |
+| Entrant | Prometheus | HTTP | `GET /metrics` toutes les 2 s (label `prometheus.scrape=true`) |
 | Sortant | Auth | HTTP REST | `POST /v1/auth/token` (compte technique `svc-catalog`) |
 | Sortant | Inventory | HTTP REST | `PUT /v1/inventory/{id}` (stock initial), `GET /v1/inventory/{id}` (stock affiché) |
 | Sortant | Orders | HTTP REST | `GET /v1/order-lines/exists?product_id=` avant suppression |
