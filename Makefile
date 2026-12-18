@@ -130,7 +130,7 @@ hooks: ## Installe les vérifications avant commit (pre-commit : gitleaks, ruff,
 	@command -v pre-commit >/dev/null || { echo "pre-commit absent : pipx install pre-commit (ou uv tool install pre-commit)"; exit 1; }
 	pre-commit install
 test-e2e: ## Parcours de bout en bout sur la pile lancée (401, 403, Saga, idempotence)
-	SVC_WEB_API_KEY=$(SVC_WEB_API_KEY) DEMO_PASSWORD=$(DEMO_PASSWORD) pytest -q tests/e2e
+	@GATEWAY_URL=http://localhost:$(GATEWAY_PORT) SVC_WEB_API_KEY=$(SVC_WEB_API_KEY) DEMO_PASSWORD=$(DEMO_PASSWORD) pytest -q tests/e2e
 
 urls: ## Adresses utiles
 	@echo "Application        http://localhost:$(GATEWAY_PORT)   (admin@watchstore.local / DEMO_PASSWORD du .env)"
