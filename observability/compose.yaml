@@ -1,6 +1,7 @@
 # Métriques, tableaux de bord, traces. Profil « obs » : make up-obs
 # prometheus (observability/prometheus : découverte Docker, règles et alertes), pushgateway (métriques des jobs batch),
-# kafka-exporter (lag des consommateurs, a besoin de kafka du profil stream), grafana (observability/grafana :
+# kafka-exporter (lag des consommateurs, a besoin de kafka du profil stream), kafka-ui (topics, messages et groupes
+# en lecture seule sur KAFKA_UI_PORT), grafana (observability/grafana :
 # sources et tableaux provisionnés), otel-collector (observability/otel/collector.yml, reçoit les traces OTLP sur
 # otel-collector:4317) et jaeger (interface des traces sur JAEGER_PORT).
 # Lu par : le service Dashboard (GET /v1/platform/health et /pipeline interrogent Prometheus).
@@ -27,6 +28,21 @@ services:
     logging: *logging
     # Pas de label prometheus.scrape : collectée par le job dédié « pushgateway » de observability/prometheus/prometheus.yml,
     # avec honor_labels: true (garde les étiquettes job et job_name poussées par les jobs du lake).
+
+  kafka-ui:                          # interface web de Kafka : topics, messages, groupes et lag (a besoin du profil stream)
+    profiles: [obs]
+    image: ghcr.io/kafbat/kafka-ui:${KAFKA_UI_VERSION:-v1.3.0}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      KAFKA_CLUSTERS_0_NAME: watchstore
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_READONLY: "true"          # consultation seulement : ni création ni suppression de topic
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: debezium
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://kafka-connect:8083
+      JAVA_OPTS: "-Xms64m -Xmx256m"
+    mem_limit: 384m                              # budget RAM de la pile
+    ports: ["${BIND_ADDRESS}:${KAFKA_UI_PORT:-8089}:8080"]
 
   kafka-exporter:                    # lag des consommateurs (utile avec le profil stream)
     profiles: [obs]
