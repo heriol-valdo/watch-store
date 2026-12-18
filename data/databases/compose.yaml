@@ -88,8 +88,9 @@ services:
     volumes: [miniodata:/data]
     ports: ["${BIND_ADDRESS}:${MINIO_API_PORT}:9000", "${BIND_ADDRESS}:${MINIO_CONSOLE_PORT}:9001"]
     healthcheck:
-      # Silo fournit « mc » ou « mcli » selon la version : on prend celui qui existe
-      test: ["CMD-SHELL", "MC=$$(command -v mcli || command -v mc); $$MC alias set local http://localhost:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD >/dev/null && $$MC ready local"]
+      # Point de santé HTTP de MinIO : aucun fichier écrit. L'ancien test (mc alias set) réécrivait
+      # /tmp/.mc/config.json toutes les 10 s ; un arrêt brutal de Docker le laissait vide et MinIO restait « unhealthy ».
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:9000/minio/health/live"]
       interval: 10s
       timeout: 10s
       retries: 10
