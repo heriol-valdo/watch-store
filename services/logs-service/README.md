@@ -93,7 +93,7 @@ Mécanismes :
 - **Masquage** (`security/masking.py`) appliqué à chaque ligne renvoyée et au chemin des entrées d'audit : emails (sauf
   `@watchstore.local`), `Bearer ...`, JWT, numéros de carte, valeurs `password`, `api_key`, `secret`, `refresh_token`.
 - **Chaîne d'audit** (`services/audit_chain.py`, `services/audit_service.py`, `clients/audit_consumer.py`) : `hash = SHA-256(prev_hash + JSON canonique)`, premier
-  `prev_hash` = 64 zéros ; verrou `SHARE ROW EXCLUSIVE` = un seul écrivain ; `source_key` (SHA-256 du message) UNIQUE =
+  `prev_hash` = 64 zéros ; verrou consultatif `pg_advisory_xact_lock` = un seul écrivain ; `source_key` (SHA-256 du message) UNIQUE =
   pas de doublon en cas de relecture ; offset Kafka validé **après** l'insertion.
 - **Droits** (`data/databases/postgres/sql/09_audit.sql`) : `svc_logs` n'a ni UPDATE ni DELETE ni TRUNCATE sur `audit.events`.
 

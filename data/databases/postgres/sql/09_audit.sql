@@ -35,7 +35,8 @@ GRANT SELECT, INSERT ON audit.events TO svc_logs;
 GRANT SELECT ON audit.events TO backup_ro;
 -- Séquence de la colonne identité : pg_dump (make backup-check, rôle backup_ro) lit sa valeur courante
 GRANT SELECT ON SEQUENCE audit.events_id_seq TO backup_ro;
--- LOCK ... SHARE ROW EXCLUSIVE (écrivain unique de la chaîne) exige un droit d'écriture : INSERT suffit.
+-- Écrivain unique de la chaîne : verrou consultatif pg_advisory_xact_lock (aucun droit de table requis).
+-- LOCK ... SHARE ROW EXCLUSIVE exigerait UPDATE, DELETE ou TRUNCATE : INSERT ne suffit pas.
 REVOKE UPDATE, DELETE, TRUNCATE ON audit.events FROM svc_logs;
 
 -- Test à rejouer en soutenance :

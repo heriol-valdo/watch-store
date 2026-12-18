@@ -66,8 +66,11 @@ services:
     image: jaegertracing/all-in-one:${JAEGER_VERSION}
     restart: unless-stopped
     logging: *logging
-    # Stockage en mémoire : sans plafond, il grossit tant que la pile tourne (les plus anciennes sont oubliées)
-    environment: { MEMORY_MAX_TRACES: "10000" }
+    # Stockage en mémoire : sans plafond, il grossit tant que la pile tourne (les plus anciennes sont oubliées).
+    # Le plafond compte des traces, pas des octets : 10 000 traces de Saga (make load-test) occupaient 1,5 Go.
+    # 2 000 traces suffisent pour suivre une démonstration ; mem_limit borne le reste (budget RAM de la pile).
+    environment: { MEMORY_MAX_TRACES: "2000" }
+    mem_limit: 512m
     ports: ["${BIND_ADDRESS}:${JAEGER_PORT}:16686"]
 
 volumes:
