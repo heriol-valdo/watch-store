@@ -234,7 +234,12 @@
           "rawSql": "SELECT detected_at AS time, alert_type, severity, subject_id, message FROM analytics.alerts WHERE alert_type IN ('low_stock','warehouse_saturation') AND $__timeFilter(detected_at) ORDER BY detected_at DESC LIMIT 50"
         }
       ],
-      "id": 11
+      "id": 11,
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Aucune alerte sur la période"
+        }
+      }
     },
     {
       "type": "row",
@@ -336,7 +341,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(traefik_service_requests_total{service=~\"catalog.*\"}[1m])) by (code)",
+          "expr": "sum(rate(traefik_service_requests_total{exported_service=~\"catalog.*\"}[1m])) by (code)",
           "legendFormat": "{{code}}"
         }
       ],
@@ -358,7 +363,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~\"catalog.*\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{exported_service=~\"catalog.*\"}[5m])))",
           "legendFormat": "p95"
         }
       ],
