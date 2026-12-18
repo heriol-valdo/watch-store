@@ -142,5 +142,6 @@ urls: ## Adresses utiles
 	@echo "Traefik            http://localhost:$(TRAEFIK_DASHBOARD_PORT)"
 	@echo "Grafana     (obs)  http://localhost:$(GRAFANA_PORT)"
 	@echo "Jaeger      (obs)  http://localhost:$(JAEGER_PORT)"
+	@echo "Kafka UI    (obs)  http://localhost:$(or $(KAFKA_UI_PORT),8089)"
 	@echo "Spark UI (stream)  http://localhost:$(or $(SPARK_UI_PORT),4040)"
 	@echo "Assistant          http://localhost:$(or $(STOREFRONT_PORT),8090)/assistant   (profil assistant : make up-assistant)"
